@@ -2,78 +2,75 @@
 #include <dev.h>
 #include <mm.h>
 #include <klog.h>
-#include <font8x16.h>
+#include <nova/splash.h>
 
 static u64 phys, vram = 0;
 static u32 width, height, pitch, format;
 static u32 *fb;
-static bool text_on;
-static u32 cx, cy;
+static bool text_on, painted;           /* painted: the logo is on the screen */
+static u32 cx, cy, reached;
 static volatile u16 *dispi;
 
 #define DISPI(i) dispi[0x500 / 2 + (i)]
 
 void fb_init(struct boot_info *bi) {
     if (!bi->fb_phys) { klog("fb: no framebuffer\n"); return; }
-    phys = bi->fb_phys; width = bi->fb_width; height = bi->fb_height; pitch = bi->fb_pitch; format = bi->fb_format;
+    char opt[4];
+    phys = bi->fb_phys; width = bi->fb_width; height = bi->fb_height; pitch = bi->fb_pitch;
+    format = bi->fb_format ^ cmdline_get("swap-colours", opt, sizeof opt); /* for firmware that states the wrong order */
     vram = ALIGN_UP((u64)pitch * height, PAGE_SIZE);
     fb = vmm_map_mmio(phys, vram, PTE_WC);
+    reached = bi->splash;
+    painted = reached != 0;
     klog("fb: %ux%u pitch %u at %lx (%s)\n", width, height, pitch, phys, format ? "RGBX" : "BGRX");
 }
 
-static u32 px(u32 rgb) { return format ? (rgb & 0xFF00) | (rgb >> 16 & 0xFF) | (rgb & 0xFF) << 16 : rgb; }
+static struct splash screen(void) { return (struct splash){fb, width, height, pitch / 4, format}; }
+static u32 px(u32 rgb) { struct splash s = {.rgbx = format}; return splash_px(&s, rgb); }
 static void fill(u32 x, u32 y, u32 w, u32 h, u32 c) {
     for (u32 j = y; j < y + h && j < height; j++)
         for (u32 i = x; i < x + w && i < width; i++) fb[j * (pitch / 4) + i] = px(c);
 }
-static u32 blend(u32 bg, u32 fg, u32 a) {
-    u32 c = 0;
-    for (int s = 0; s < 24; s += 8) c |= (((fg >> s & 255) * a + (bg >> s & 255) * (255 - a)) / 255) << s;
-    return c;
-}
 static void glyph(u32 x, u32 y, char ch, u32 fg, u32 bg) {
     const u8 *g = font8x16[ch >= 32 && ch < 127 ? ch - 32 : '?' - 32];
-    for (u32 j = 0; j < 16; j++) for (u32 i = 0; i < 8; i++) fb[(y + j) * (pitch / 4) + x + i] = px(blend(bg, fg, g[j * 8 + i]));
+    for (u32 j = 0; j < 16; j++) for (u32 i = 0; i < 8; i++) fb[(y + j) * (pitch / 4) + x + i] = px(splash_mix(bg, fg, g[j * 8 + i]));
 }
 
+static char text[135][240];             /* what is on the screen: reading video memory would be slow */
 void fb_console_enable(bool on) {
-    if (on && !text_on && fb) { fill(0, 0, width, height, 0x0C0D11); cx = cy = 0; }
+    if (on && !text_on && fb) { fill(0, 0, width, height, 0x0C0D11); memset(text, 0, sizeof text); cx = cy = 0; }
     text_on = on;
 }
 void fb_console_write(const char *s, size_t n) {
     if (!fb || !text_on) return;
-    u32 cols = width / 8, rows = height / 16;
+    u32 cols = MIN(width / 8, 240u), rows = MIN(height / 16, 135u), up = rows / 3;
     for (; n--; s++) {
         if (*s == '\n' || cx >= cols) {
             cx = 0;
-            if (++cy >= rows) cy = 0;   /* wrap instead of scrolling: reading video memory is slow */
-            fill(0, cy * 16, width, 16, 0x0C0D11);
+            if (++cy >= rows) {         /* scrolls by a third of the screen: rarely enough not to hold anything up */
+                memmove(text, text[up], (rows - up) * sizeof text[0]);
+                memset(text[rows - up], 0, up * sizeof text[0]);
+                fill(0, 0, width, height, 0x0C0D11);
+                for (u32 y = 0; y < rows - up; y++) for (u32 x = 0; x < cols && text[y][x]; x++) glyph(x * 8, y * 16, text[y][x], 0xE4E7EC, 0x0C0D11);
+                cy = rows - up;
+            }
         }
-        if (*s != '\n') glyph(cx++ * 8, cy * 16, *s, 0xE4E7EC, 0x0C0D11);
+        if (*s != '\n') { text[cy][cx] = *s; glyph(cx++ * 8, cy * 16, *s, 0xE4E7EC, 0x0C0D11); }
     }
 }
 
-/* Boot screen: the logo and a slim progress bar on black; the desktop fades in from the same black. */
-void fb_splash(int percent) {
-    static bool drawn;
+void fb_splash(u32 percent) {
     if (!fb || text_on) return;
-    u32 lx = (width - LOGO_W) / 2, ly = height * 2 / 5 - LOGO_H / 2;
-    if (!drawn) {
-        fill(0, 0, width, height, 0);
-        for (u32 y = 0; y < LOGO_H; y++)
-            for (u32 x = 0; x < LOGO_W; x++) if (logo[y * LOGO_W + x]) fb[(ly + y) * (pitch / 4) + lx + x] = px(blend(0, 0xF5F7FA, logo[y * LOGO_W + x]));
-        drawn = true;
-    }
-    u32 bw = 220, bx = (width - bw) / 2, by = height * 2 / 3, on = bw * (u32)percent / 100;
-    for (u32 y = 0; y < 5; y++) { /* the outer rows are shorter and paler: round ends */
-        u32 in = y == 0 || y == 4 ? 2 : y == 1 || y == 3 ? 1 : 0;
-        for (u32 x = in; x < bw - in; x++) fb[(by + y) * (pitch / 4) + bx + x] = px(x < on ? 0xF5F7FA : 0x3A3C42);
-    }
+    struct splash s = screen();
+    if (!painted) splash_logo(&s);
+    painted = true;
+    reached = MAX(reached, percent);
+    splash_bar(&s, reached);
 }
 
 int fb_info(struct display_info *i) {
-    if (!fb || format) return -ENODEV; /* user space expects BGRX */
-    *i = (struct display_info){width, height, pitch, dispi != NULL, NULL};
+    if (!fb) return -ENODEV;
+    *i = (struct display_info){width, height, pitch, dispi != NULL, NULL, format, 0};
     return 0;
 }
 u64 fb_phys(void) { return phys; }

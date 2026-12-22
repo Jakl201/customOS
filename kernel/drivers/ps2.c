@@ -61,18 +61,21 @@ static void mouse_byte(u8 b) {
 static void ps2_irq(void *arg) {
     (void)arg;
     u8 st;
-    while ((st = inb(0x64)) & 1) {
+    for (int i = 0; i < 32 && ((st = inb(0x64)) & 1) && st != 0xFF; i++) {
         u8 b = inb(0x60);
         if (st & 0x20) mouse_byte(b); else key_byte(b);
     }
 }
 
 void ps2_init(void) {
-    cmd(0xAD);
-    cmd(0xA7);
-    while (inb(0x64) & 1) inb(0x60);
-    cmd(0x20);
-    int cfg = rd();
+    int cfg = -1;
+    if (inb(0x64) != 0xFF) { /* newer computers have none, then all bits are set */
+        cmd(0xAD);
+        cmd(0xA7);
+        for (int i = 0; i < 64 && inb(0x64) & 1; i++) { inb(0x60); udelay(20); }
+        cmd(0x20);
+        cfg = rd();
+    }
     if (cfg < 0) { klog("ps2: no controller\n"); return; }
     cmd(0x60);
     data((u8)((cfg & ~0x33) | 0x40)); /* irqs off, clocks on, translation on */
@@ -80,17 +83,20 @@ void ps2_init(void) {
     cmd(0xA8);
     data(0xF4);                       /* keyboard: enable scanning */
     int k = rd();
-    mouse_cmd(0xF6);
-    static const u8 rates[3] = {200, 100, 80}; /* magic sequence that unlocks the wheel */
-    for (int i = 0; i < 3; i++) { mouse_cmd(0xF3); mouse_cmd(rates[i]); }
-    mouse_cmd(0xF2);
-    if (rd() == 3) mouse_size = 4;
-    mouse_cmd(0xF3);
-    mouse_cmd(100);
-    int m = mouse_cmd(0xF4);
+    int m = mouse_cmd(0xF6);
+    if (m == 0xFA) {
+        static const u8 rates[3] = {200, 100, 80}; /* magic sequence that unlocks the wheel */
+        for (int i = 0; i < 3; i++) { mouse_cmd(0xF3); mouse_cmd(rates[i]); }
+        mouse_cmd(0xF2);
+        if (rd() == 3) mouse_size = 4;
+        mouse_cmd(0xF3);
+        mouse_cmd(100);
+        m = mouse_cmd(0xF4);
+    }
     irq_isa(1, ps2_irq, NULL, "keyboard");
     irq_isa(12, ps2_irq, NULL, "mouse");
     cmd(0x60);
     data((u8)((cfg & ~0x30) | 0x43));
+    input_present(k == 0xFA, m == 0xFA);
     klog("ps2: keyboard %s, mouse %s%s\n", k == 0xFA ? "ok" : "?", m == 0xFA ? "ok" : "missing", mouse_size == 4 ? " with wheel" : "");
 }

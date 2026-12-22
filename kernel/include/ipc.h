@@ -29,6 +29,12 @@ void port_proc_exit(int pid);
 
 /* Input routing: keyboard and mouse drivers call these. */
 int  input_attach(struct file *port);
+bool input_attached(void);                      /* somebody gets the events */
 void input_key(int code, bool down);
+void input_key_held(int code, bool down);       /* for keyboards that do not repeat a key by themselves */
+void input_tick(void);                          /* 250 times a second */
+bool input_caps(void);
+void input_present(int keyboards, int mice);    /* what has been plugged in (+1) or pulled out (-1) */
+u32  input_kinds(void);                         /* INPUT_KEYBOARD | INPUT_MOUSE */
 void input_mouse(const struct mouse_event *e);
 int  input_set_keymap(int map);

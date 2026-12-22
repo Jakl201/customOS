@@ -7,7 +7,7 @@ enum { USER, NETWORK, SOUND, DISPLAY, LOOK, WALLPAPER, DOCK, KEYS, TIME, STORAGE
 static const struct { const char *arg, *name, *sym; bool gap; } page_list[PAGES] = {
     {"user", "User", "person"}, {"network", "Network", "network"}, {"sound", "Sound", "speaker.2"}, {"display", "Display", "desktop"},
     {"appearance", "Appearance", "sun", true}, {"wallpaper", "Wallpaper", "photo"}, {"desktop", "Desktop & Dock", "window"},
-    {"keyboard", "Keyboard", "keyboard", true}, {"time", "Date & Time", "clock"}, {"storage", "Storage", "drive"}, {"about", "About", "info"},
+    {"keyboard", "Keyboard & Mouse", "keyboard", true}, {"time", "Date & Time", "clock"}, {"storage", "Storage", "drive"}, {"about", "About", "info"},
 };
 static int page = LOOK, off, height, X, W;      /* scroll position, height of the page, left edge and width of the content */
 static struct netinfo net;
@@ -15,7 +15,7 @@ static struct sysinfo si;
 static struct hwinfo hw;
 static struct statfs vol;
 static struct audioinfo snd;
-static bool no_net;
+static bool no_net, other_net;          /* other_net: there is hardware for it, but no driver */
 static char gpu[64];
 
 /* ---- storing ---- */
@@ -94,7 +94,7 @@ static int network_page(struct ui *u, int y) {
     card(u, &y, 64);
     icon_draw(&u->c, on ? "tile:network:2A8CFF" : "tile:network.off:7C818C", (float)X + 16, (float)y - 86 + 15, 34);
     g_text(&u->c, F_MED, X + 62, y - 86 + 15, "Wired Connection", T.text);
-    g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? "No network adapter was found" : !net.up ? "The cable is unplugged" : on ? "Connected" : "Waiting for an address", T.muted);
+    g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? (other_net ? "The network adapter of this computer is not supported yet" : "No network adapter was found") : !net.up ? "The cable is unplugged" : on ? "Connected" : "Waiting for an address", T.muted);
     if (!no_net) g_disc(&u->c, (float)(X + W) - 26, (float)y - 86 + 32, 5, on ? T.good : T.faint);
     if (no_net) return y;
     heading(u, &y, "Address");
@@ -144,6 +144,14 @@ static int display_page(struct ui *u, int y) {
     if (slider(u, "Brightness", "sun", "sun", &light, 80)) apply_soon("brightness", light + 20);
     if (toggle(u, "Night Light", "Warmer colours that are easier on the eyes in the evening", &night)) apply_int("night", night);
     heading(u, &y, "Resolution");
+    if (!hw.can_modeset) {
+        card(u, &y, 54);
+        struct rect q = row(u, "Set by the computer", "The firmware has chosen it when the computer was started");
+        snprintf(r, sizeof r, "%u × %u", hw.width, hw.height);
+        g_text_fit(&u->c, F_UI, q, r, T.muted, 1);
+        g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), gpu, T.muted, -1);
+        return y + 10;
+    }
     card(u, &y, (int)ARRAY_LEN(m) * 44);
     snprintf(r, sizeof r, "%ux%u", hw.width, hw.height);
     for (int i = 0; i < (int)ARRAY_LEN(m); i++) {
@@ -249,7 +257,15 @@ static int keyboard_page(struct ui *u, int y) {
     static int map = -1;
     static char test[128];
     if (map < 0) { char v[8]; map = config_get("keymap", v, sizeof v) && !strcmp(v, "de"); }
-    heading(u, &y, "Input");
+    static const int speed[] = {25, 40, 60, 80, 100, 135, 180, 240, 320};
+    static int step = -1;
+    if (step < 0) { int now = get_int("mousespeed", 100); for (step = 0; step < (int)ARRAY_LEN(speed) - 1 && speed[step] < now; step++); }
+    heading(u, &y, "Mouse");
+    card(u, &y, 44);
+    int was = step;
+    slider(u, "Pointer speed", "minus", "plus", &step, (int)ARRAY_LEN(speed) - 1);
+    if (step != was) apply_int("mousespeed", speed[step]);
+    heading(u, &y, "Keyboard");
     card(u, &y, 2 * 44 + 6);
     struct rect r = row(u, "Layout", NULL);
     if (ui_segmented(u, R(r.x + r.w - 230, r.y + 7, 230, 30), maps, 2, &map)) { SC(keymap, map ? KEYMAP_DE : KEYMAP_US); config_set("keymap", map ? "de" : "us"); }
@@ -278,10 +294,15 @@ static int time_page(struct ui *u, int y) {
     config_get("timezone", v, sizeof v);
     heading(u, &y, "Time Zone");
     card(u, &y, (int)ARRAY_LEN(z) * 44);
-    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (choice(u, z[i].city, z[i].area, !strcmp(v, z[i].value))) apply("timezone", z[i].value);
+    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (choice(u, z[i].city, z[i].area, !strcmp(v, z[i].value))) { apply("timezone", z[i].value); clock_apply(); }
     snprintf(t, sizeof t, "%s%d:%02d from UTC now. Summer time is applied automatically.", o < 0 ? "−" : "+", ABS(o) / 60, ABS(o) % 60);
     g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), t, T.muted, -1);
-    return y + 10;
+    y += 18;
+    heading(u, &y, "Clock");
+    card(u, &y, 54);
+    bool local = config_get("clock", t, sizeof t) && !strcmp(t, "local");
+    if (toggle(u, "The computer keeps local time", "As Windows does. Turn this on if the time is wrong by your time zone", &local)) { apply("clock", local ? "local" : "utc"); clock_apply(); }
+    return y;
 }
 
 /* Storage: the sizes are added up by a second thread. */
@@ -301,7 +322,7 @@ static void add_up(const char *p, int k) {
 static void count_all(void *arg) { (void)arg; add_up("/apps", S_APPS); add_up("/home", S_OTHER); sizes.done = true; }
 static int storage_page(struct ui *u, int y) {
     static const struct { const char *name; u32 light, dark; } part[S_COUNT] = {{"System", 0xFF257DE0, 0xFF338CED}, {"Applications", 0xFFF47230, 0xFFE76624}, {"Documents", 0xFF00B894, 0xFF00A888}, {"Pictures", 0xFFF2A600, 0xFFD28E05}, {"Other files", 0xFFEE7FAC, 0xFFE24D8B}, {"Trash", 0xFF008A17, 0xFF0AAC23}};
-    char a[24], b[24], t[80];
+    char a[24], b[24], t[120];
     u64 total = vol.blocks * vol.block_size, used = total - vol.free_blocks * vol.block_size, sum = 0;
     if (!sizes.started) { sizes.started = true; if (thread_start(&sizes.t, count_all, NULL) < 0) sizes.done = true; }
     if (!sizes.done) u->moving = true;
@@ -333,7 +354,7 @@ static int storage_page(struct ui *u, int y) {
         format_size(a, sizeof a, sizes.size[i]);
         g_text_fit(&u->c, F_UI, q, sizes.done ? a : "Measuring…", T.muted, 1);
     }
-    snprintf(t, sizeof t, "%s with a journal, %lu files and folders", vol.type, (unsigned long)(vol.inodes - vol.free_inodes));
+    snprintf(t, sizeof t, "%s with a journal, %lu files and folders%s", vol.type, (unsigned long)(vol.inodes - vol.free_inodes), hw.live ? ", kept in memory until the computer is switched off" : "");
     g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), t, T.muted, -1);
     return y + 10;
 }
@@ -352,7 +373,7 @@ static int about_page(struct ui *u, int y) {
     snprintf(a, sizeof a, "%u.%02u GHz, %u %s", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10, hw.cpus, hw.cpus == 1 ? "processor" : "processors (1 used)"); fact(u, "Speed", a);
     format_size(a, sizeof a, si.mem_total); fact(u, "Memory", a);
     fact(u, "Graphics", gpu);
-    format_size(b, sizeof b, vol.blocks * vol.block_size); snprintf(a, sizeof a, "%s, %s", b, vol.type); fact(u, "Startup disk", a);
+    format_size(b, sizeof b, vol.blocks * vol.block_size); snprintf(a, sizeof a, "%s%s, %s", hw.live ? "In memory, " : "", b, vol.type); fact(u, "Startup disk", a);
     if (*hw.firmware) fact(u, "Firmware", hw.firmware);
     heading(u, &y, "Software");
     card(u, &y, 3 * 44);
@@ -428,11 +449,12 @@ int main(int argc, char **argv) {
     static struct app a = {.title = "System Settings", .icon = "settings", .w = 800, .h = 620, .min_w = 640, .min_h = 420, .frame = frame, .tick = tick, .tick_ms = 1000};
     static struct pciinfo pci[64];
     int n = (int)SC(pcilist, pci, 64);
-    strlcpy(gpu, "Unknown", sizeof gpu);
+    strlcpy(gpu, "Set up by the firmware", sizeof gpu);
     for (int i = 0; i < n; i++) if (pci[i].cls == 3) { snprintf(gpu, sizeof gpu, "%s (%04x:%04x)", pci[i].vendor == 0x1234 ? "QEMU Standard VGA" : pci[i].vendor == 0x8086 ? "Intel Graphics" : pci[i].vendor == 0x10DE ? "NVIDIA Graphics" : pci[i].vendor == 0x1002 ? "AMD Graphics" : pci[i].vendor == 0x15AD ? "VMware SVGA" : "Graphics adapter", pci[i].vendor, pci[i].device); break; }
     if (!config_get("wallpaper", wall, sizeof wall)) wall[0] = 0;
     if (!config_get("username", user_name, sizeof user_name) || !*user_name) strlcpy(user_name, "nova", sizeof user_name);
     for (int i = 0; i < PAGES && argc > 1; i++) if (!strcmp(argv[1], page_list[i].arg)) page = i;
+    for (int i = 0; i < n; i++) other_net |= pci[i].cls == 2;
     refresh();
     return app_run(&a);
 }

@@ -2,7 +2,8 @@
 
   python tools/test.py [GROUP...] [-j N] [--no-report]     results: console and TEST_RESULTS.md
 
-This file: kernel, shell, storage, network. The desktop and its programs are in test_desktop.py, what all share in testkit.py.
+This file: kernel, shell, storage, network. The desktop and its programs are in test_desktop.py, the live system, USB and unusual
+computers in test_live.py, what all share in testkit.py.
 """
 import datetime, os, random, re, subprocess, threading, time, urllib.request
 from testkit import *
@@ -156,5 +157,5 @@ def net_hw(t): net_run(t, vm.default_accel())
 def net_tcg(t): net_run(t, 'tcg')
 
 if __name__ == '__main__':
-    import test_desktop # adds its groups
+    import test_desktop, test_live # they add their groups
     main()

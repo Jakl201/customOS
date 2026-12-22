@@ -145,6 +145,7 @@ static int commit(struct nfs *n) {
         b->data[blk / 8 % NFS_BLOCK] &= (u8)~(1 << blk % 8);
         mark(n, b, true);
         n->sb.free_blocks++;
+        if (n->dev->release) n->dev->release(n->dev, (u64)blk * SPB);
     }
     n->npend = 0;
     struct buf *s = bread(n, 0);
@@ -231,6 +232,7 @@ static u32 balloc(struct nfs *n) {
             if (!~w) continue;
             u32 bit = (u32)__builtin_ctzll(~w), blk = bm * NFS_BLOCK * 8 + i * 64 + bit;
             if (blk >= n->sb.blocks) break;
+            if (n->dev->claim && !n->dev->claim(n->dev, (u64)blk * SPB)) return 0;
             ((u64 *)b->data)[i] |= 1ull << bit;
             mark(n, b, true);
             n->sb.free_blocks--;
@@ -575,9 +577,10 @@ static int n_readdir(struct inode *dir, u64 *cookie, struct dirent *out) {
 static int n_sync(struct fs *fs) { return commit(fs->priv); }
 static int n_statfs(struct fs *fs, struct statfs *o) {
     struct nfs *n = fs->priv;
+    u64 avail = n->sb.free_blocks + n->npend, can = n->dev->spare ? MIN(avail, n->dev->spare(n->dev)) : avail;
     o->block_size = NFS_BLOCK;
-    o->blocks = n->sb.blocks;
-    o->free_blocks = n->sb.free_blocks + n->npend;
+    o->blocks = n->sb.blocks - avail + can; /* what is used and what could be used */
+    o->free_blocks = can;
     o->inodes = n->sb.inodes;
     o->free_inodes = n->sb.free_inodes;
     return 0;

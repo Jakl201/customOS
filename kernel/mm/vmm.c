@@ -65,16 +65,22 @@ void vmm_init(struct boot_info *bi) {
     /* Pre-create every upper-half PDPT so all address spaces can share them by copying PML4 entries. */
     for (int i = 256; i < 512; i++) top[i] = pmm_alloc_zero() | PTE_P | PTE_W;
 
-    /* Direct map of all RAM, never executable. */
-    u64 nx = cpu.nx ? PTE_NX : 0, end = 1ull << 32;
-    for (u32 i = 0; i < bi->mem_count; i++)
-        if (bi->mem[i].type <= BMEM_ACPI) end = MAX(end, bi->mem[i].base + bi->mem[i].pages * PAGE_SIZE);
-    for (u64 pa = 0; pa < end; pa += 1ull << 21) {
-        u64 *t = phys_to_virt(top[((HHDM_BASE + pa) >> 39) & 511] & PTE_ADDR);
-        u64 *e = &t[((HHDM_BASE + pa) >> 30) & 511];
-        if (!(*e & PTE_P)) *e = pmm_alloc_zero() | PTE_P | PTE_W;
-        t = phys_to_virt(*e & PTE_ADDR);
-        t[(pa >> 21) & 511] = pa | PTE_P | PTE_W | PTE_PS | PTE_G | nx;
+    /* Direct map of all RAM, never executable. What the firmware keeps for itself and the registers of devices stay out of it:
+     * a large page over memory of different kinds, or a cached view of a device, has no defined behaviour. */
+    u64 nx = cpu.nx ? PTE_NX : 0, mapped = 0;
+    for (u32 i = 0; i < bi->mem_count; i++) {
+        if (bi->mem[i].type > BMEM_ACPI) continue;
+        u64 pa = bi->mem[i].base, end = pa + bi->mem[i].pages * PAGE_SIZE;
+        while (i + 1 < bi->mem_count && bi->mem[i + 1].type <= BMEM_ACPI && bi->mem[i + 1].base == end) end += bi->mem[++i].pages * PAGE_SIZE;
+        mapped += end - pa;
+        while (pa < end) {
+            u64 va = HHDM_BASE + pa, *t = phys_to_virt(top[(va >> 39) & 511] & PTE_ADDR), *e = &t[(va >> 30) & 511];
+            if (pa & ((1ull << 21) - 1) || end - pa < 1ull << 21) { vmm_map(kernel_pml4, va, pa, PTE_W | PTE_G | nx); pa += PAGE_SIZE; continue; }
+            if (!(*e & PTE_P)) *e = pmm_alloc_zero() | PTE_P | PTE_W;
+            t = phys_to_virt(*e & PTE_ADDR);
+            t[(va >> 21) & 511] = pa | PTE_P | PTE_W | PTE_PS | PTE_G | nx;
+            pa += 1ull << 21;
+        }
     }
     /* Kernel image with W^X permissions. */
     for (u64 va = KERNEL_VBASE; va < (u64)__kernel_end; va += PAGE_SIZE) {
@@ -84,7 +90,14 @@ void vmm_init(struct boot_info *bi) {
         vmm_map(kernel_pml4, va, va - KERNEL_VBASE + kernel_phys_base, fl);
     }
     write_cr3(kernel_pml4);
-    klog("vmm: direct map %lu GiB, kernel at %lx, W^X active\n", end >> 30, kernel_phys_base);
+    klog("vmm: direct map %lu MiB, kernel at %lx, W^X active\n", mapped >> 20, kernel_phys_base);
+}
+
+/* Tables of the firmware usually lie in memory that is part of the direct map, but not always. */
+void *vmm_table(phys_t pa, size_t len) {
+    for (u64 p = pa & ~PAGE_MASK; p < pa + len; p += PAGE_SIZE)
+        if (!vmm_lookup(kernel_pml4, HHDM_BASE + p) && !vmm_map(kernel_pml4, HHDM_BASE + p, p, PTE_NX | PTE_G)) panic("no memory to map a table");
+    return phys_to_virt(pa);
 }
 
 /* ---- kernel virtual ranges ---- */

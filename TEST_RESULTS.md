@@ -1,12 +1,12 @@
 # Test results
 
-Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine.
+Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` the USB driver runs against a model of the hardware instead.
 
-- Date: 2026-12-22 19:29
-- Result: **568 of 568 checks passed**, 39 groups, 141 s
+- Date: 2026-12-22 23:31
+- Result: **806 of 806 checks passed**, 50 groups, 168 s
 - Accelerator: whpx (groups ending in `_tcg` use full emulation)
 
-## kernel_hw (6.9 s)
+## kernel_hw (6.7 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -20,7 +20,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: rootfs   ok
 - pass user-space test program (2148 checks)
 
-## kernel_tcg (10.8 s)
+## kernel_tcg (11.4 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -34,7 +34,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: rootfs   ok
 - pass user-space test program (2148 checks)
 
-## shell (6.0 s)
+## shell (5.6 s)
 
 - pass echo and variables of the environment
 - pass pipes
@@ -51,46 +51,46 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass kill ends a spinning process
 - pass Ctrl+C stops the foreground program
 - pass devices found
-- pass real-time clock (Tue 2026-12-22 18:27:18 UTC+0)
+- pass real-time clock (Tue 2026-12-22 22:28:34 UTC+0)
 - pass no memory lost over 30 processes
 
-## fuzz_hw_1 (19.7 s)
+## fuzz_hw_1 (16.4 s)
 
-- pass system call fuzzing, seed 1 (41543 calls)
-- pass system call fuzzing, seed 2 (42287 calls)
-- pass system call fuzzing, seed 3 (42508 calls)
-- pass system call fuzzing, seed 4 (38990 calls)
+- pass system call fuzzing, seed 1 (39363 calls)
+- pass system call fuzzing, seed 2 (34347 calls)
+- pass system call fuzzing, seed 3 (41168 calls)
+- pass system call fuzzing, seed 4 (40712 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_hw_2 (19.5 s)
+## fuzz_hw_2 (14.7 s)
 
-- pass system call fuzzing, seed 5 (40640 calls)
-- pass system call fuzzing, seed 6 (39408 calls)
-- pass system call fuzzing, seed 7 (41665 calls)
-- pass system call fuzzing, seed 8 (41418 calls)
+- pass system call fuzzing, seed 5 (42536 calls)
+- pass system call fuzzing, seed 6 (39626 calls)
+- pass system call fuzzing, seed 7 (39022 calls)
+- pass system call fuzzing, seed 8 (41604 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_tcg (31.5 s)
+## fuzz_tcg (34.2 s)
 
-- pass system call fuzzing, seed 11 (42479 calls)
-- pass system call fuzzing, seed 12 (42265 calls)
-- pass system call fuzzing, seed 13 (43645 calls)
-- pass system call fuzzing, seed 14 (42471 calls)
+- pass system call fuzzing, seed 11 (41989 calls)
+- pass system call fuzzing, seed 12 (42437 calls)
+- pass system call fuzzing, seed 13 (42655 calls)
+- pass system call fuzzing, seed 14 (39133 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## small_memory (3.5 s)
+## small_memory (3.4 s)
 
 - pass desktop and editor run with 160 MB
 
-## panic (4.2 s)
+## panic (4.0 s)
 
 - pass panic report with a backtrace
 - pass panic screen is visible
 
-## persistence (5.5 s)
+## persistence (5.3 s)
 
 - pass reboot command restarts the machine
 - pass small file after the reboot
@@ -102,29 +102,29 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass host reads the same data
 - pass deleted file is gone
 
-## crash_1 (21.1 s)
+## crash_1 (20.3 s)
 
-- pass power loss 1.1 after sync 130: volume consistent
+- pass power loss 1.1 after sync 131: volume consistent
 - pass power loss 1.1: synced data survived
-- pass power loss 1.2 after sync 396: volume consistent
+- pass power loss 1.2 after sync 416: volume consistent
 - pass power loss 1.2: synced data survived
-- pass power loss 1.3 after sync 343: volume consistent
+- pass power loss 1.3 after sync 393: volume consistent
 - pass power loss 1.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## crash_2 (21.8 s)
+## crash_2 (21.0 s)
 
-- pass power loss 2.1 after sync 489: volume consistent
+- pass power loss 2.1 after sync 470: volume consistent
 - pass power loss 2.1: synced data survived
-- pass power loss 2.2 after sync 423: volume consistent
+- pass power loss 2.2 after sync 456: volume consistent
 - pass power loss 2.2: synced data survived
-- pass power loss 2.3 after sync 73: volume consistent
+- pass power loss 2.3 after sync 93: volume consistent
 - pass power loss 2.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## net_hw (5.9 s)
+## net_hw (5.3 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -137,7 +137,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_tcg (6.8 s)
+## net_tcg (6.7 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -150,7 +150,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## windows (24.5 s)
+## windows (23.5 s)
 
 - pass Super opens the applications
 - pass search and start with the keyboard
@@ -191,7 +191,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Alt+F4 closes
 - pass no window is left
 
-## menu_bar (29.9 s)
+## menu_bar (29.8 s)
 
 - pass menu bar without a window
 - pass menu bar of Terminal
@@ -220,7 +220,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass all programs have ended
 - pass the menu bar is the one of the desktop again
 
-## menus (31.4 s)
+## menus (30.8 s)
 
 - pass a click opens a menu
 - pass the pointer moves on to the next menu
@@ -261,7 +261,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets can be hidden
 - pass and shown
 
-## dock (30.1 s)
+## dock (29.1 s)
 
 - pass icons in the Dock
 - pass it is in the middle
@@ -297,25 +297,25 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and opens them
 - pass a click elsewhere closes the overview
 
-## monkey_1 (34.9 s)
+## monkey_1 (34.8 s)
 
-- pass 251 random actions with files, terminal, editor: no program has crashed
+- pass 263 random actions with files, terminal, editor: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_2 (34.9 s)
+## monkey_2 (34.7 s)
 
-- pass 258 random actions with settings, monitor, calculator: no program has crashed
+- pass 273 random actions with settings, monitor, calculator: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_3 (34.9 s)
+## monkey_3 (34.2 s)
 
-- pass 241 random actions with paint, browser, player, snake: no program has crashed
+- pass 252 random actions with paint, browser, player, snake: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## panels (25.2 s)
+## panels (25.7 s)
 
 - pass volume symbol: shows the sound device
 - pass a click on the slider sets the volume
@@ -333,6 +333,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a notification appears
 - pass the pictures are in the folder
 - pass a click dismisses it
+- pass a text that is too long is cut off
 - pass the clock opens the calendar with the current month
 - pass and the last notifications
 - pass a new one is added to the open list and covers nothing
@@ -348,13 +349,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets show processor, memory, disk and running time
 - pass the memory shown is the real one
 
-## battery (5.1 s)
+## battery (8.6 s)
 
 - pass the menu bar shows a battery
 - pass its panel says what is known
 - pass fastfetch too
+- pass a battery that is described as missing is not shown
 
-## finder_look (21.0 s)
+## finder_look (20.8 s)
 
 - pass sidebar: Applications
 - pass sidebar: Desktop
@@ -389,7 +391,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a long folder scrolls
 - pass programs start from Applications
 
-## finder_files (25.5 s)
+## finder_files (24.2 s)
 
 - pass New Folder
 - pass New Text File
@@ -418,7 +420,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Open With
 - pass drag from one window to another
 
-## terminal (23.7 s)
+## terminal (22.3 s)
 
 - pass help lists the commands in groups
 - pass pwd
@@ -455,7 +457,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and every command listed exists
 - pass help NAME explains one
 
-## editor (20.9 s)
+## editor (20.1 s)
 
 - pass unsaved changes are marked
 - pass typing, undo, redo and save
@@ -480,15 +482,16 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a file of 3000 lines
 - pass scrolls with the wheel
 
-## old_faults (9.1 s)
+## old_faults (11.4 s)
 
 - pass a notification dismissed right after the start is gone at once
 - pass the first click after a closed menu counts
 - pass and after a context menu
 - pass the volume is shown although a panel is still closing
+- pass a press does not stop a window halfway to its new size
 - pass a menu command shows its final picture at once
 
-## calculator (13.1 s)
+## calculator (12.1 s)
 
 - pass 7 × 8 − 6 with the mouse
 - pass goes on with the result
@@ -507,7 +510,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass paste
 - pass the layout is remembered
 
-## paint_shapes (26.9 s)
+## paint_shapes (26.0 s)
 
 - pass Line
 - pass with Shift it is straight
@@ -524,7 +527,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Escape keeps the size
 - pass a picture dropped on the window opens
 
-## paint (27.9 s)
+## paint (27.0 s)
 
 - pass a new picture is white
 - pass the brush draws
@@ -549,7 +552,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Set as Wallpaper
 - pass and it is there
 
-## snake (17.2 s)
+## snake (19.6 s)
 
 - pass the snake eats and grows (3)
 - pass Space pauses
@@ -559,7 +562,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass New Game
 - pass the fast game runs into the wall sooner
 
-## settings (24.7 s)
+## settings (24.2 s)
 
 - pass light appearance
 - pass dark appearance
@@ -577,6 +580,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and shown
 - pass German keyboard: y and z change places
 - pass English again
+- pass fastest pointer
 - pass time zone: the clock goes four hours forward
 - pass the shell agrees
 - pass and the menu bar
@@ -588,7 +592,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass closes
 - pass the new name is in the prompt
 
-## web_viewer (25.4 s)
+## web_viewer (24.3 s)
 
 - pass start page with favourites
 - pass an address opens the page
@@ -620,7 +624,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass files of this computer
 - pass Esc stops loading
 
-## monitor (24.1 s)
+## monitor (25.0 s)
 
 - pass the overview shows all four graphs
 - pass a program that computes without end shows in the load
@@ -635,7 +639,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the load has gone down again
 - pass devices: as many as lspci lists
 
-## robustness (13.9 s)
+## robustness (13.8 s)
 
 - pass the kernel test program passes beside a running desktop
 - pass the window of a program that was stopped disappears
@@ -646,7 +650,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and work as before
 - pass Shut Down from the menu switches the computer off
 
-## ps2_mouse (9.1 s)
+## ps2_mouse (8.9 s)
 
 - pass no tablet in this machine
 - pass a click opens the system menu
@@ -655,15 +659,17 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the wheel scrolls down
 - pass and up
 
-## desktop_tcg (12.0 s)
+## desktop_tcg (32.6 s)
 
 - pass typing
 - pass moving
 - pass quick drags lose nothing
 - pass Zoom
+- pass two quick clicks are a double click even if the desktop gets to the second one much later
+- pass two slow ones are none even if it handles them together
 - pass closing
 
-## sound (20.0 s)
+## sound (20.2 s)
 
 - pass the Player shows what it plays
 - pass time goes on
@@ -680,7 +686,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and both mixed
 - pass at volume 0 nothing can be heard
 
-## sound_interface (25.4 s)
+## sound_interface (28.6 s)
 
 - pass a file dropped on the Player is played
 - pass silence while nothing happens
@@ -690,4 +696,269 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass without a sound card: the symbol in the menu bar is crossed out
 - pass and the Player says so
 - pass volume says so too
+
+## usb_model (1.0 s)
+
+- pass scenes
+- pass computer: the scene has been played
+- pass computer: found: port 9: 1003:0003, full speed, mouse
+- pass computer: found: port 10: 1002:0002, low speed, mouse
+- pass computer: found: port 11: 1005:0005, high speed, hub with 4 ports
+- pass computer: found: port 11.4: 1001:0001, low speed, keyboard
+- pass computer: found: port 14: 1004:0004, full speed, no driver
+- pass computer: one keyboard and two mice are counted
+- pass computer: the lights are set at the start: num lock
+- pass computer: each device uses its own reports, not the simple ones
+- pass computer: shift and a in one report: shift comes first
+- pass computer: more keys and releases
+- pass computer: too many keys at once: nothing changes
+- pass computer: all keys released
+- pass computer: a mouse with numbered reports
+- pass computer: a second mouse: the buttons of both count
+- pass computer: buttons released
+- pass computer: a report without news is no event
+- pass computer: a report with an unknown number is left alone
+- pass computer: the light of caps lock goes on
+- pass computer: and off
+- pass computer: caps lock
+- pass computer: a short report: nothing is left of the one before
+- pass computer: 700 fast movements arrive one by one
+- pass computer: keyboard pulled out: its keys are let go
+- pass computer: and plugged into another port
+- pass computer: it works there
+- pass computer: the whole hub pulled out
+- pass computer: the button of a mouse is let go too
+- pass computer: no memory is lost
+- pass computer: nothing is left to work with
+- pass computer: hub and keyboard plugged in again
+- pass computer: no mistake in the use of the controller
+- pass computer: every event came with an interrupt
+- pass stubborn: the scene has been played
+- pass stubborn: the firmware is told that the controller is taken
+- pass stubborn: ports are switched on
+- pass stubborn: found: port 2: 2002:0001, low speed, keyboard
+- pass stubborn: found: port 3: 2003:0002, full speed, mouse
+- pass stubborn: found: port 4: 2004:0001, full speed, keyboard
+- pass stubborn: found: port 5: 2005:0002, low speed, mouse
+- pass stubborn: found: port 7: 2007:0001, low speed, keyboard
+- pass stubborn: found: port 1 does not answer
+- pass stubborn: found: port 6 does not answer
+- pass stubborn: devices that do not answer hold the others up for less than three seconds
+- pass stubborn: simple reports for those that do not describe their own
+- pass stubborn: simple keyboard and mouse reports
+- pass stubborn: the others
+- pass stubborn: no mistake in the use of the controller
+- pass stubborn: every event came with an interrupt
+- pass hubs: the scene has been played
+- pass hubs: found: port 1.3: 1005:0005, full speed, hub
+- pass hubs: found: port 1.3.2: 1001:0001, low speed, keyboard
+- pass hubs: found: port 1.3.1: 1002:0002, full speed, mouse
+- pass hubs: found: port 1.1.7: 3001:0001, high speed, keyboard
+- pass hubs: found: port 2.1.1.1.1: 1005:0005, high speed, hub
+- pass hubs: found: port 2.1.1.1.1.2: 3003:0002, low speed, mouse
+- pass hubs: found: port 2.1.1.1.1.1: 1005:0005, high speed, hub
+- pass hubs: a device behind a sixth hub is out of reach
+- pass hubs: reports through several hubs
+- pass hubs: after an error nothing is lost
+- pass hubs: the same after two refusals
+- pass hubs: the hub is asked about itself
+- pass hubs: one more key
+- pass hubs: too many errors: the device is started again
+- pass hubs: and its key let go
+- pass hubs: after plugging the hubs in again
+- pass hubs: a port that the hub has switched off gets its power back
+- pass hubs: and its keyboard works again
+- pass hubs: no mistake in the use of the controller
+- pass hubs: every event came with an interrupt
+- pass neighbours: the scene has been played
+- pass neighbours: the good ones are found
+- pass neighbours: the others are not
+- pass neighbours: and they work
+- pass neighbours: translators are cleaned after a broken transfer
+- pass neighbours: no mistake in the use of the controller
+- pass neighbours: every event came with an interrupt
+- pass slow: the scene has been played
+- pass slow: it is found
+- pass slow: and works
+- pass slow: no mistake in the use of the controller
+- pass slow: every event came with an interrupt
+- pass off: the scene has been played
+- pass off: the controller has been stopped and reset
+- pass off: and stays that way
+- pass off: no mistake in the use of the controller
+- pass off: every event came with an interrupt
+- pass garbage: the scene has been played
+- pass garbage: found: usages
+- pass garbage: found: ranges
+- pass garbage: found: depth
+- pass garbage: found: saved
+- pass garbage: found: no bits
+- pass garbage: found: many reports
+- pass garbage: found: long lights
+- pass garbage: found: 32 bits
+- pass garbage: found: huge
+- pass garbage: found: cut off
+- pass garbage: found: long item
+- pass garbage: found: twelve interfaces
+- pass garbage: nothing is lost or left over
+- pass garbage: most of them were tried
+- pass garbage: the good keyboard still works
+- pass garbage: no mistake in the use of the controller
+- pass garbage: every event came with an interrupt
+- pass remapping: the scene has been played
+- pass remapping: all of it is off, the rest as it was
+- pass remapping: what is off or missing is left alone
+- pass remapping: the log tells
+- pass remapping: no mistake in the use of the controller
+- pass remapping: every event came with an interrupt
+- pass silent: the scene has been played
+- pass silent: found
+- pass silent: a key
+- pass silent: a movement
+- pass silent: interrupts
+- pass silent: no mistake in the use of the controller
+- pass failure: the scene has been played
+- pass failure: the key is let go
+- pass failure: everything works again
+- pass failure: no memory is lost
+- pass failure: given up after too many failures
+- pass failure: and stopped
+- pass failure: no mistake in the use of the controller
+- pass failure: every event came with an interrupt
+- pass vanished: the scene has been played
+- pass vanished: the driver notices and ends
+- pass vanished: the key is let go
+- pass vanished: no mistake in the use of the controller
+- pass vanished: every event came with an interrupt
+- pass reports: the scene has been played
+- pass reports: found: 4001:0001, full speed, keyboard
+- pass reports: found: 4002:0002, full speed, mouse
+- pass reports: found: 4003:0003, full speed, no driver
+- pass reports: found: 4004:0002, full speed, mouse
+- pass reports: found: 4005:0005, full speed, keyboard and mouse
+- pass reports: found: 4006:0002, full speed, mouse
+- pass reports: found: 4007:0002, full speed, mouse
+- pass reports: broken descriptions: the simple reports are used
+- pass reports: a keyboard with one bit for each key
+- pass reports: its modifiers
+- pass reports: louder, while the letter is still held
+- pass reports: both released
+- pass reports: axes of 12 bits
+- pass reports: an absolute position
+- pass reports: keyboard and mouse in one receiver, reports longer than a packet
+- pass reports: a game pad is no mouse
+- pass reports: no mistake in the use of the controller
+- pass reports: every event came with an interrupt
+- pass bounce: the scene has been played
+- pass bounce: a bouncing plug is one device, reset once
+- pass bounce: another device in its place
+- pass bounce: found in the end
+- pass bounce: and it works
+- pass bounce: nothing is counted twice
+- pass bounce: no memory is lost
+- pass bounce: no mistake in the use of the controller
+- pass bounce: every event came with an interrupt
+
+## live_image (11.7 s)
+
+- pass volume of a CD
+- pass its files
+- pass start entry for UEFI
+- pass partition table
+- pass its copy at the end
+- pass partition and start entry are the same volume
+- pass it holds the same files
+- pass programs are complete
+- pass a stick with copies of the files starts
+- pass a larger stick that the image was written to starts
+- pass an incomplete copy is explained
+- pass and a key leads back to the firmware
+
+## live_cd (10.2 s)
+
+- pass it runs from memory and leaves the disks alone
+- pass a notification tells what that means
+- pass files can be created
+- pass a file of 51 MB
+- pass it takes space
+- pass About names the memory
+- pass the question before switching off warns
+- pass it switches off
+- pass both disks are exactly as before
+
+## live_usb (11.9 s)
+
+- pass typed text arrives
+- pass a key that is held repeats
+- pass Shift and Caps Lock
+- pass a keyboard is unplugged
+- pass and plugged in elsewhere
+- pass it works at once
+- pass stick, hub and tablet are unplugged
+- pass the system goes on without the stick
+- pass a mouse is plugged in
+- pass it tells movements instead of places (speed 100 %)
+
+## live_usb_old (12.6 s)
+
+- pass typed text arrives
+- pass a key that is held repeats
+- pass Shift and Caps Lock
+- pass a keyboard is unplugged
+- pass and plugged in elsewhere
+- pass it works at once
+- pass stick, hub and tablet are unplugged
+- pass the system goes on without the stick
+- pass a mouse is plugged in
+- pass it tells movements instead of places (speed 50 %)
+
+## clocks (9.6 s)
+
+- pass HPET
+- pass without HPET: ACPI timer
+- pass only the old PIT
+- pass full emulation
+- pass three seconds are three seconds (HPET)
+- pass three seconds are three seconds (ACPI timer)
+- pass three seconds are three seconds (PIT)
+- pass three seconds are three seconds (HPET)
+
+## computers (10.6 s)
+
+- pass nothing but a CD and a screen
+- pass sound: a second controller has the speakers
+- pass 6 GB of memory and 4 processors
+- pass a remapping unit for devices
+- pass a processor without newer features
+- pass an interrupt controller in its newer mode
+- pass interrupts of USB arrive there too
+
+## other_screens (18.1 s)
+
+- pass red and blue the other way round
+- pass a screen whose size cannot be changed
+
+## own_clock (11.3 s)
+
+- pass the notification is shown completely
+- pass summer time, the clock is right
+- pass another zone: still the time of this computer
+- pass switched to UTC: two hours later
+- pass and back
+
+## power_button (17.3 s)
+
+- pass without a desktop it switches off
+- pass the desktop asks
+- pass an installed system asks as well
+- pass Cancel
+- pass a second press means yes
+- pass files are written first
+- pass a missing keyboard and mouse are reported
+- pass without them there is no question
+
+## messages (26.2 s)
+
+- pass "verbose" shows it from the beginning
+- pass no desktop after 20 seconds: the log appears
 

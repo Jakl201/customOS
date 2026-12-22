@@ -2,6 +2,7 @@
 
 ## Open tasks
 
+- [ ] Start the live system on physical computers and collect what does not work
 - [ ] Find out who requests interrupt vector 0 at start under WHPX (harmless so far)
 - [ ] Fuzz network packets and damaged NovaFS images. Only system calls and program files are fuzzed today.
 - [ ] Move the test programs `fuzz`, `fsstress`, `hang` and `utest` out of the normal image
@@ -13,9 +14,13 @@
 
 **Hardware**
 - One processor core; further cores stay unused.
-- Disks: SATA (AHCI) only. Network: Intel e1000e only, no Wi-Fi. Sound: Intel HD Audio, playback only. Input: PS/2 and virtio only. No USB, NVMe or 3D acceleration.
+- Disks: SATA (AHCI) only, no NVMe. Network: a few Intel adapters (e1000e), no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
+- USB: controllers of the xHCI type only. Keyboards and mice, directly or behind hubs; no sticks, disks, sound devices or game controllers. Devices behind a USB 3 hub are reached through its USB 2 half.
+- No sleep mode. The lid and the brightness of a notebook are not handled.
+- The size of the screen can be changed in QEMU only. On a real computer it is the one the firmware sets at the start.
+- NovaOS cannot install itself on a computer. The live system forgets everything when the computer is switched off.
 - A battery is recognised by its entry in the ACPI tables. Its charge is not read, because this needs an interpreter for ACPI's byte code. The menu bar says so.
-- Tested only in QEMU 11 on Windows, with WHPX and with full emulation. Never started on a physical computer.
+- Tested only in QEMU 11 on Windows, with WHPX and with full emulation. No start on a physical computer has been reported yet.
 
 **Security**
 - No users and no file permissions. The user name in System Settings is only a name.
@@ -35,6 +40,8 @@
 - One workspace. The language of the interface is English.
 
 **Tests**
+- The USB driver was tested with two emulated controllers and with a model written from the specification. Both may share a misunderstanding with the driver that a real controller would reveal.
+- Taking the speed of the processor from the processor itself (`timer=cpu`) was never tested, because virtual processors do not state it.
 - A power cut is simulated by killing QEMU. This cuts off a series of writes, but does not reorder them as the cache of a real disk might.
 - Network tests use servers on the host. Pages from the public internet were not opened.
 - The look of the desktop was judged from screenshots by eye. Automated tests check behaviour, positions, the texts on the screen and some colours.

@@ -9,6 +9,15 @@ static bool bol = true;
 static bool screen = false;
 
 void klog_screen(bool on) { screen = on; }
+void klog_show(void) {
+    u64 f = irq_save();
+    fb_console_enable(true);
+    u64 from = head > sizeof ring ? head - sizeof ring : 0;
+    for (u64 n = 0, i = head; i > from; i--) if (ring[(i - 1) % sizeof ring] == '\n' && ++n == 60) { from = i; break; } /* as much as fits on a screen */
+    for (; from < head; from++) fb_console_write(&ring[from % sizeof ring], 1);
+    screen = true;
+    irq_restore(f);
+}
 
 static void emit(const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) {

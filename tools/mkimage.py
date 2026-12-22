@@ -4,6 +4,7 @@ import novafs
 
 SEC = 512; MB = 1024*1024
 ESP_MB, ROOT_MB = 40, 256
+FOLDERS = 'bin', 'apps', 'etc', 'home', 'home/Documents', 'sys', 'tmp', 'dev'
 MANIFEST = 'sys/manifest'       # the files that were installed, with their checksums
 LEGACY = dict.fromkeys(['apps/launcher', 'bin/sysfetch'] + ['sys/fonts/%s.nf' % f for f in 'bold huge large mono monobold small title ui'.split()], '-') # images from before there was a list
 LEGACY['home/Welcome.txt'] = '9ece7021'
@@ -46,10 +47,10 @@ def fat32(size, files):
     for k in (0, 1): o = (resv + k*fatsz)*SEC; img[o:o+len(raw)] = raw
     return bytes(img)
 
-def gpt(f, sectors, parts):
+def gpt(f, sectors, parts, disk='disk.novaos'):
     ents = b''.join(struct.pack('<16s16sQQQ72s', t.bytes_le, uuid.uuid5(uuid.NAMESPACE_DNS, n + '.novaos').bytes_le, a, b, 0, n.encode('utf-16le')) for t, n, a, b in parts).ljust(128*128, b'\0')
     def hdr(me, other, table):
-        h = struct.pack('<8sIIIIQQQQ16sQIII', b'EFI PART', 0x10000, 92, 0, 0, me, other, 34, sectors-34, uuid.uuid5(uuid.NAMESPACE_DNS, 'disk.novaos').bytes_le, table, 128, 128, binascii.crc32(ents))
+        h = struct.pack('<8sIIIIQQQQ16sQIII', b'EFI PART', 0x10000, 92, 0, 0, me, other, 34, sectors-34, uuid.uuid5(uuid.NAMESPACE_DNS, disk).bytes_le, table, 128, 128, binascii.crc32(ents))
         return h[:16] + struct.pack('<I', binascii.crc32(h)) + h[20:]
     mbr = bytearray(512); mbr[446:462] = struct.pack('<B3sB3sII', 0, b'\0\2\0', 0xEE, b'\xff\xff\xff', 1, sectors-1); mbr[510:] = b'\x55\xAA'
     f.seek(0); f.write(mbr + hdr(1, sectors-1, 2).ljust(512, b'\0') + ents)
@@ -66,6 +67,14 @@ def host_timezone():
     m = -time.timezone // 60
     return {0: 'GMT', 60: 'CET', 120: 'EET', -300: 'EST', -360: 'CST', -420: 'MST', -480: 'PST'}.get(m, str(m)) if time.daylight else str(m)
 
+def host_clock():
+    """Windows keeps the clock of the computer in local time unless it has been told otherwise."""
+    if os.name != 'nt': return 'utc'
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\TimeZoneInformation') as k: return 'utc' if winreg.QueryValueEx(k, 'RealTimeIsUniversal')[0] else 'local'
+    except OSError: return 'local'
+
 def build(out, efi, kern, root, fresh=False, image=None, conf=None):
     """conf: settings for a new image, instead of those of this computer."""
     image = image or os.path.join(out, 'novaos.img'); read = lambda p: open(p, 'rb').read()
@@ -81,7 +90,7 @@ def build(out, efi, kern, root, fresh=False, image=None, conf=None):
         fs = novafs.NovaFS(f, root0*SEC, ROOT_MB*MB, fmt=new); n = 0
         old = fs.find(MANIFEST); mine = {}
         before = {} if new else dict(l.rsplit(' ', 1) for l in fs.read(old).decode().split('\n') if l) if old else LEGACY
-        for d in ('bin', 'apps', 'etc', 'home', 'home/Documents', 'sys', 'tmp', 'dev'): fs.mkdir(d)
+        for d in FOLDERS: fs.mkdir(d)
         for base in (root, 'rootfs'):
             for dp, _, fn in os.walk(base):
                 for x in fn:

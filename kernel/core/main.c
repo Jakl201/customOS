@@ -9,7 +9,7 @@
 static struct boot_info boot; /* private copy: the original lives in reclaimable memory */
 int selftest_run(void);
 
-/* key=value lookup in the kernel command line (boot.cfg plus QEMU fw_cfg). */
+/* The kernel command line is the text of boot.cfg, plus QEMU's fw_cfg. */
 bool cmdline_get(const char *key, char *out, size_t cap) {
     size_t kl = strlen(key);
     bool found = false;
@@ -32,6 +32,7 @@ bool cmdline_get(const char *key, char *out, size_t cap) {
 /* QEMU can append kernel options: -fw_cfg name=opt/nova/cmdline,string="..." */
 static void fw_cfg_cmdline(void) {
     char sig[4];
+    if (!cpu.hypervisor) return; /* on a real computer these ports may belong to something else */
     outw(0x510, 0);
     for (int i = 0; i < 4; i++) sig[i] = (char)inb(0x511);
     if (memcmp(sig, "QEMU", 4)) return;
@@ -53,9 +54,9 @@ static void fw_cfg_cmdline(void) {
 }
 
 void machine_info(struct hwinfo *o) {
-    *o = (struct hwinfo){.battery = acpi_has_battery(), .cpus = (u32)cpu_count, .cpu_mhz = (u32)tsc_mhz()};
+    *o = (struct hwinfo){.battery = acpi_has_battery(), .cpus = (u32)cpu_count, .cpu_mhz = (u32)tsc_mhz(), .live = boot.root_phys != 0, .input = input_kinds()};
     struct display_info d;
-    if (!fb_info(&d)) { o->width = d.width; o->height = d.height; }
+    if (!fb_info(&d)) { o->width = d.width; o->height = d.height; o->can_modeset = d.can_modeset; }
     strlcpy(o->maker, boot.maker, sizeof o->maker);
     strlcpy(o->product, boot.product, sizeof o->product);
     strlcpy(o->firmware, boot.firmware, sizeof o->firmware);
@@ -63,6 +64,8 @@ void machine_info(struct hwinfo *o) {
 
 static void mount_root(void) {
     struct fs *root = NULL;
+    struct blockdev *ram = boot.root_phys ? ramdisk_create(boot.root_phys, boot.root_size) : NULL;
+    if (ram && !novafs_mount(ram, &root)) klog("live system: files are kept in memory only\n");
     for (struct blockdev *d = blockdevs; d && !root; d = d->next)
         if (d->parent && !novafs_mount(d, &root)) klog("root filesystem on %s\n", d->name);
     if (!root) {
@@ -95,16 +98,25 @@ static void start_init(void) {
     klog("init: %s is pid %d\n", prog, pid);
 }
 
+/* If nobody has taken the screen after a while something is wrong. What has happened so far says more than a logo. */
+static void watch_start(void) {
+    for (int i = 0; i < 200; i++) { if (display_taken()) return; sleep_ns(100000000); }
+    klog_show();
+}
+
 /* Everything that may sleep runs here, as the first thread. */
 static void kinit(void *arg) {
     (void)arg;
     char opt[16];
     fb_splash(20);
-    pci_init();
+    acpi_button_init();
     fb_probe_modeset();
+    xhci_init(); /* before the PS/2 ports: firmware likes to imitate them for USB keyboards */
     ps2_init();
     virtio_input_init();
-    ahci_init();
+    if (boot.root_phys) klog("live system: the disks of this computer are not touched\n");
+    else if (cmdline_get("live", opt, sizeof opt)) panic("the image of the live system is missing");
+    else ahci_init();
     fb_splash(50);
     mount_root();
     devfs_add("cmdline", &cmdline_ops, NULL);
@@ -120,6 +132,7 @@ static void kinit(void *arg) {
     }
     fb_splash(90);
     start_init();
+    watch_start();
 }
 
 void kmain(struct boot_info *bi) {
@@ -132,7 +145,6 @@ void kmain(struct boot_info *bi) {
     cpu_init_features();
     pmm_init(&boot);
     vmm_init(&boot);
-    pmm_reclaim_boot();
     fw_cfg_cmdline();
     klog("cmdline: %s\n", boot.cmdline);
     fb_init(&boot);
@@ -142,6 +154,9 @@ void kmain(struct boot_info *bi) {
     acpi_init(boot.rsdp);
     apic_init();
     time_init();
+    pci_init();
+    iommu_off();
+    pmm_reclaim_boot(); /* not before: network adapters may have gone on receiving into the memory of the firmware until now */
     cpu_init_syscall();
     sched_init();
     kthread_create("kinit", kinit, NULL);

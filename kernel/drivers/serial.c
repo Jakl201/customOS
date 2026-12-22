@@ -23,7 +23,7 @@ void serial_putc(char c) {
 }
 static void serial_irq(void *arg) {
     (void)arg;
-    while (inb(COM1 + 5) & 1) tty_console_input((char)inb(COM1));
+    for (int i = 0; i < 256 && inb(COM1 + 5) & 1; i++) tty_console_input((char)inb(COM1));
 }
 void serial_enable_irq(void) {
     if (!present) return;

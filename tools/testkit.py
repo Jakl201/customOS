@@ -1,5 +1,5 @@
 """What the tests share: checks, virtual machines, a web server, the runner and the report."""
-import concurrent.futures, datetime, glob, http.server, math, os, random, re, struct, sys, threading, time, traceback
+import concurrent.futures, datetime, glob, http.server, itertools, math, os, random, re, struct, sys, threading, time, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm, build
@@ -7,6 +7,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = build.OUT; TMP = os.path.join(OUT, 'test')
 IMG = os.path.join(TMP, 'base-%d.img' % os.getpid())    # a new system with neutral settings: results do not depend on what the user has changed
 GROUPS = {}
+ISOS = {}; _isos = threading.Lock()
+def live_iso(**conf):
+    """An ISO image of the live system from what has been built, with neutral settings. Made once for each choice of settings."""
+    conf = {'keymap': 'us', 'timezone': '0', 'theme': 'dark', **conf}; key = tuple(sorted(conf.items()))
+    with _isos:
+        if key not in ISOS: path = os.path.join(TMP, 'live-%d-%d.iso' % (os.getpid(), len(ISOS))); build.live_iso(path, conf); ISOS[key] = path
+        return ISOS[key]
 
 def group(limit=70):
     """Marks a function as a group of checks. limit: seconds after which its machines are stopped."""
@@ -15,9 +22,9 @@ def group(limit=70):
 
 class T:
     """Collects checks of one group."""
-    def __init__(self, name, limit): self.name, self.limit, self.checks, self.vms = name, limit, [], []
+    def __init__(self, name, limit): self.name, self.limit, self.checks, self.vms, self.number = name, limit, [], [], itertools.count()
     def ok(self, what, cond, detail=''):
-        self.checks.append((what, bool(cond), '' if cond else str(detail)[-1500:])); return bool(cond)
+        s = '' if cond else str(detail); self.checks.append((what, bool(cond), s if len(s) < 1500 else s[:400] + ' [...] ' + s[-1000:])); return bool(cond)
     def eq(self, what, got, want): return self.ok(what, got == want, 'got %r, expected %r' % (got, want))
     def becomes(self, what, get, want, by=0, timeout=4):
         """Wait until a value is what it should be (numbers: within `by`)."""
@@ -25,10 +32,11 @@ class T:
         return self.ok(what, wait(same, timeout), 'is %r, expected %r' % (get(), want))
     def near(self, what, got, want, by): return self.ok(what, all(abs(a - b) <= by for a, b in zip(got, want)), 'got %r, expected %r within %r' % (got, want, by))
     def vm(self, **kw):
-        kw.setdefault('limit', self.limit); kw.setdefault('image', IMG)
-        v = vm.VM(log=open(os.path.join(TMP, '%s-%d.log' % (self.name, len(self.vms))), 'wb'), **kw); self.vms.append(v); return v
+        kw.setdefault('limit', self.limit)
+        if 'args' not in kw: kw.setdefault('image', IMG)
+        v = vm.VM(log=open(os.path.join(TMP, '%s-%d.log' % (self.name, next(self.number))), 'wb'), **kw); self.vms.append(v); return v
     def desktop(self, **kw):
-        v = self.vm(**kw); v.expect(r'desktop: \d+x\d+, ready', 40); v.pos = 0; v.shell_ready(); return v
+        v = self.vm(**kw); m = v.expect(r'desktop: (\d+)x(\d+), ready', 40); v.size = int(m[1]), int(m[2]); v.pos = 0; v.shell_ready(); return v
     def shot(self, v, name): return v.shot(os.path.join(TMP, name + '.png'))
 
 def wait(cond, timeout=8):
@@ -101,7 +109,7 @@ def run(name):
 def report(ts, total):
     n = sum(len(t.checks) for t in ts); bad = sum(not c[1] for t in ts for c in t.checks)
     with open(os.path.join(ROOT, 'TEST_RESULTS.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine.\n\n')
+        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` the USB driver runs against a model of the hardware instead.\n\n')
         f.write('- Date: %s\n- Result: **%d of %d checks passed**, %d groups, %.0f s\n- Accelerator: %s (groups ending in `_tcg` use full emulation)\n\n' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), n - bad, n, len(ts), total, vm.default_accel()))
         for t in ts:
             f.write('## %s (%.1f s)\n\n' % (t.name, t.time)); f.writelines('- %s %s%s\n' % ('pass' if ok else '**FAIL**', w, '' if ok else ': `%s`' % d.replace('\n', ' ')[:300].replace('`', "'")) for w, ok, d in t.checks); f.write('\n')
@@ -116,12 +124,12 @@ def main():
         if x not in GROUPS: sys.exit('unknown group %s, available: %s' % (x, ' '.join(GROUPS)))
     os.makedirs(TMP, exist_ok=True)
     old = [p for k in ('*.png', '*.log') for p in glob.glob(os.path.join(TMP, k)) if len(names) == len(GROUPS) and time.time() - os.path.getmtime(p) > 600] # a complete run starts with an empty folder
-    for p in old + glob.glob(os.path.join(TMP, 'base-*.img')): # images are left behind by a run that was stopped; one that is in use stays
+    for p in old + [p for k in ('base-*.img', 'live-*.iso', 'disk-*.img') for p in glob.glob(os.path.join(TMP, k))]: # images are left behind by a run that was stopped; one that is in use stays
         try: os.remove(p)
         except OSError: pass
     build.test_image(IMG); vm.default_accel(); vm.firmware(); t0 = time.time()
     try:
         with concurrent.futures.ThreadPoolExecutor(jobs) as ex: ts = list(ex.map(run, names))
-    finally: discard(IMG)
+    finally: [discard(p) for p in (IMG, *ISOS.values())]
     if rep and len(names) == len(GROUPS): report(ts, time.time() - t0)
     bad = sum(not c[1] for t in ts for c in t.checks); print('%d checks, %d failed, %.0f s' % (sum(len(t.checks) for t in ts), bad, time.time() - t0)); sys.exit(bad > 0)

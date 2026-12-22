@@ -309,16 +309,17 @@ static void present(struct rect r) {
     if (r_empty(r)) return;
     int b = bright * fade >> 8;
     u16 k[3] = {(u16)(b * (256 - warm * 110 / 256) >> 8), (u16)(b * (256 - warm * 42 / 256) >> 8), (u16)b};
-    bool plain = b == 256 && !warm;
+    bool dim = b != 256 || warm;
     struct rect cr = cursor_rect(mx, my);
     struct canvas *cc = &cur[shape].c;
     for (int y = r.y; y < r.y + r.h; y++) {
         u32 *s = scr.px + y * scr.stride + r.x, *d = (u32 *)((u8 *)di.fb + (size_t)y * di.pitch) + r.x;
         bool ptr = y >= cr.y && y < cr.y + cr.h && cr.x < r.x + r.w && cr.x + cr.w > r.x && fade;
-        if (plain && !ptr) { memcpy(d, s, (size_t)r.w * 4); continue; }
+        if (!dim && !ptr && !di.swapped) { memcpy(d, s, (size_t)r.w * 4); continue; }
         memcpy(line, s, (size_t)r.w * 4);
         if (ptr) for (int x = 0; x < cr.w; x++) { int q = cr.x + x - r.x; if (q >= 0 && q < r.w) line[q] = px_over(line[q], cc->px[(y - cr.y) * cc->stride + x]); }
-        if (!plain) g_dim(line, r.w, k);
+        if (dim) g_dim(line, r.w, k);
+        if (di.swapped) for (int x = 0; x < r.w; x++) line[x] = (line[x] & 0xFF00FF00) | (line[x] >> 16 & 0xFF) | (line[x] & 0xFF) << 16;
         memcpy(d, line, (size_t)r.w * 4);
     }
 }

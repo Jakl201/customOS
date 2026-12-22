@@ -1,14 +1,20 @@
 /* NovaOS UEFI loader.
  *
- * Loads \nova\kernel.elf from the EFI system partition, picks a graphics mode,
- * builds the initial page tables (identity map, direct map, kernel image),
- * leaves boot services and jumps to the kernel. */
+ * Picks a graphics mode and shows the logo, loads \nova\kernel.elf and, for a live system, \nova\root.img from the volume
+ * it was started from, builds the initial page tables (identity map, direct map, kernel image), leaves boot services and
+ * jumps to the kernel. The key V, pressed while it works, makes the kernel show its messages. */
 #include "efi.h"
 #include <nova/boot.h>
 #include <nova/elf.h>
+#include <nova/splash.h>
 
+static efi_handle IMAGE;
 static struct efi_system_table *ST;
 static struct efi_boot_services *BS;
+static struct efi_gop *gop;
+static efi_handle gop_handle;
+static u32 old_mode;
+static struct splash screen;
 
 void *memset(void *d, int c, size_t n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
 void *memcpy(void *d, const void *s, size_t n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
@@ -16,8 +22,11 @@ void *memcpy(void *d, const void *s, size_t n) { u8 *p = d; const u8 *q = s; whi
 static const efi_guid GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 static const efi_guid GUID_SIMPLE_FS    = {0x964e5b22, 0x6459, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static const efi_guid GUID_GOP          = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
-static const efi_guid GUID_SMBIOS3       = {0xF2FD1544, 0x9794, 0x4A2C, {0x99,0x2E,0xE5,0xBB,0xCF,0x20,0xE3,0x94}};
-static const efi_guid GUID_SMBIOS        = {0xEB9D2D31, 0x2D88, 0x11D3, {0x9A,0x16,0x00,0x90,0x27,0x3F,0xC1,0x4D}};
+static const efi_guid GUID_CONSOLE_OUT  = {0xd3b36f2c, 0xd551, 0x11d4, {0x9a,0x46,0x00,0x90,0x27,0x3f,0xc1,0x4d}};
+static const efi_guid GUID_EDID_ACTIVE  = {0xbd8c1056, 0x9f36, 0x44ec, {0x92,0xa8,0xa6,0x33,0x7f,0x81,0x79,0x86}};
+static const efi_guid GUID_EDID_FOUND   = {0x1c0c34f6, 0xd380, 0x41fa, {0xa0,0x49,0x8a,0xd0,0x6c,0x1a,0x66,0xaa}};
+static const efi_guid GUID_SMBIOS3      = {0xF2FD1544, 0x9794, 0x4A2C, {0x99,0x2E,0xE5,0xBB,0xCF,0x20,0xE3,0x94}};
+static const efi_guid GUID_SMBIOS       = {0xEB9D2D31, 0x2D88, 0x11D3, {0x9A,0x16,0x00,0x90,0x27,0x3F,0xC1,0x4D}};
 static const efi_guid GUID_ACPI20       = {0x8868e871, 0xe4f1, 0x11d3, {0xbc,0x22,0x00,0x80,0xc7,0x3c,0x88,0x81}};
 
 static void puts16(const char *s) {
@@ -31,12 +40,19 @@ static void puts16(const char *s) {
     ST->con_out->output_string(ST->con_out, buf);
 }
 
+/* Only while boot services run. After a key the firmware goes on with its next boot entry, usually the installed system. */
 static NORETURN void fail(const char *msg, efi_status st) {
     char hex[24] = " (0x0000000000000000)\n";
+    struct efi_key k;
     for (int i = 0; i < 16; i++) hex[19 - i] = "0123456789abcdef"[(st >> (i * 4)) & 15];
+    if (screen.fb) { gop->set_mode(gop, old_mode); ST->con_out->clear_screen(ST->con_out); }
     puts16("NovaOS loader error: ");
     puts16(msg);
     puts16(hex);
+    puts16("Press a key to leave.\n");
+    while (ST->con_in && !EFI_ERR(ST->con_in->read_key(ST->con_in, &k))) {}
+    while (!ST->con_in || EFI_ERR(ST->con_in->read_key(ST->con_in, &k))) BS->stall(20000);
+    BS->exit(IMAGE, st ? st : EFI_LOAD_ERROR, 0, NULL);
     for (;;) __asm__ volatile("hlt");
 }
 
@@ -54,8 +70,8 @@ static bool guid_eq(const efi_guid *a, const efi_guid *b) {
     return true;
 }
 
-/* Read a whole file; NULL when missing. */
-static void *read_file(struct efi_file *root, const char16 *path, u64 *size_out) {
+/* Read a whole file; NULL when missing. The bar moves from `from` to `to` percent meanwhile. */
+static void *read_file(struct efi_file *root, const char16 *path, u64 *size_out, u32 from, u32 to) {
     struct efi_file *f;
     if (EFI_ERR(root->open(root, &f, path, 1, 0))) return NULL;
     u64 size = 0;
@@ -64,11 +80,12 @@ static void *read_file(struct efi_file *root, const char16 *path, u64 *size_out)
     f->set_position(f, 0);
     u8 *buf = alloc_pages((size + PAGE_SIZE) / PAGE_SIZE);
     u64 got = 0;
-    while (got < size) {
-        u64 n = size - got;
+    while (got < size) { /* in small pieces: some firmware cannot read many megabytes at once */
+        u64 n = MIN(size - got, 256ull << 10);
         efi_status s = f->read(f, &n, buf + got);
         if (EFI_ERR(s) || !n) fail("file read error", s);
         got += n;
+        if (screen.fb && to) splash_bar(&screen, from + (u32)((to - from) * got / size));
     }
     f->close(f);
     *size_out = size;
@@ -94,7 +111,7 @@ static void map_4k(u64 *pml4, u64 va, u64 pa) {
     next_table(pd, (va >> 21) & 511)[(va >> 12) & 511] = pa | PTE_P | PTE_W;
 }
 
-/* "key=WxH" style lookup inside the command line. */
+/* "resolution=1440x900" in boot.cfg. Anything else, like "auto", leaves the choice to the loader. */
 static bool cfg_resolution(const char *s, u32 *w, u32 *h) {
     static const char key[] = "resolution=";
     for (; *s; s++) {
@@ -113,27 +130,87 @@ static bool cfg_resolution(const char *s, u32 *w, u32 *h) {
     return false;
 }
 
-static void setup_graphics(struct boot_info *bi) {
-    struct efi_gop *gop;
-    if (EFI_ERR(BS->locate_protocol(&GUID_GOP, NULL, (void **)&gop))) return;
-    u32 want_w = 1440, want_h = 900;
-    cfg_resolution(bi->cmdline, &want_w, &want_h);
-    for (u32 m = 0; m < gop->mode->max_mode; m++) {
-        struct efi_gop_mode_info *mi;
-        u64 sz;
-        if (EFI_ERR(gop->query_mode(gop, m, &sz, &mi))) continue;
-        if (mi->width == want_w && mi->height == want_h && mi->format <= 1) {
-            gop->set_mode(gop, m);
-            break;
-        }
+/* The native size of the monitor from its EDID: the first detailed timing. */
+static bool monitor_size(u32 *w, u32 *h) {
+    static const u8 magic[8] = {0, 255, 255, 255, 255, 255, 255, 0};
+    const efi_guid *g[2] = {&GUID_EDID_ACTIVE, &GUID_EDID_FOUND};
+    for (int k = 0; k < 2; k++) {
+        struct efi_edid *e;
+        if (EFI_ERR(BS->handle_protocol(gop_handle, g[k], (void **)&e)) || e->size < 128 || !e->data) continue;
+        const u8 *d = e->data;
+        bool ok = d[54] || d[55]; /* pixel clock */
+        for (int i = 0; i < 8; i++) ok &= d[i] == magic[i];
+        *w = d[56] | (d[58] & 0xF0u) << 4;
+        *h = d[59] | (d[61] & 0xF0u) << 4;
+        if (ok && *w && *h) return true;
     }
-    struct efi_gop_mode_info *mi = gop->mode->info;
-    if (mi->format > 1) return; /* no linear 32-bit framebuffer */
+    return false;
+}
+
+/* -> 0 BGRX, 1 RGBX, -1 no frame buffer with 32 bits per pixel that we know */
+static int pixel_format(const struct efi_gop_mode_info *mi) {
+    if (mi->format <= 1) return mi->format == 0;
+    if (mi->format != 2 || mi->masks[1] != 0xFF00) return -1;
+    return mi->masks[0] == 0xFF0000 && mi->masks[2] == 0xFF ? 0 : mi->masks[0] == 0xFF && mi->masks[2] == 0xFF0000 ? 1 : -1;
+}
+
+/* A computer may have several graphics outputs, some without a monitor. The firmware marks those it writes its own text to. */
+static bool find_output(void) {
+    efi_handle *h;
+    u64 n;
+    int best = 0;
+    if (EFI_ERR(BS->locate_handles(2, &GUID_GOP, NULL, &n, &h))) return false;
+    for (u64 i = 0; i < n; i++) {
+        struct efi_gop *g;
+        struct efi_gop_mode_info *mi;
+        void *used;
+        u64 sz;
+        bool ok = false;
+        if (EFI_ERR(BS->handle_protocol(h[i], &GUID_GOP, (void **)&g)) || !g->mode) continue;
+        for (u32 m = 0; m < g->mode->max_mode && !ok; m++) ok = !EFI_ERR(g->query_mode(g, m, &sz, &mi)) && pixel_format(mi) >= 0;
+        int rank = !ok ? 0 : EFI_ERR(BS->handle_protocol(h[i], &GUID_CONSOLE_OUT, &used)) ? 1 : 2;
+        if (rank > best) { best = rank; gop = g; gop_handle = h[i]; }
+    }
+    return best > 0;
+}
+
+/* The size given in boot.cfg, or that of the monitor, or the largest usual one. Everything is painted by the processor and
+ * in one size, so on very fine screens half their size is the better choice. */
+static void setup_graphics(struct boot_info *bi) {
+    struct efi_gop_mode_info *mi;
+    if (!find_output()) return;
+    u32 w = 0, h = 0, best = old_mode = gop->mode->mode, large = best, area = 0;
+    bool fixed = cfg_resolution(bi->cmdline, &w, &h), found = false;
+    if (!fixed && monitor_size(&w, &h) && (w > 2560 || h > 1600)) { w /= 2; h /= 2; }
+    for (u32 m = 0; m < gop->mode->max_mode && !found; m++) {
+        u64 sz;
+        if (EFI_ERR(gop->query_mode(gop, m, &sz, &mi)) || pixel_format(mi) < 0) continue;
+        if (mi->width == w && mi->height == h) { best = m; found = true; }
+        else if (mi->width <= 1920 && mi->height <= 1200 && mi->width * mi->height > area) { area = mi->width * mi->height; large = m; }
+    }
+    if (!found && !fixed) best = large;
+    if (best != old_mode || !gop->mode->info) gop->set_mode(gop, best);
+    mi = gop->mode->info;
+    if (!mi || pixel_format(mi) < 0 || mi->width < 640 || mi->height < 400) return;
     bi->fb_phys = gop->mode->fb_base;
     bi->fb_width = mi->width;
     bi->fb_height = mi->height;
     bi->fb_pitch = mi->pixels_per_line * 4;
-    bi->fb_format = mi->format == 0 ? 1 : 0;
+    bi->fb_format = (u32)pixel_format(mi);
+    screen = (struct splash){(u32 *)bi->fb_phys, mi->width, mi->height, mi->pixels_per_line, bi->fb_format};
+    splash_logo(&screen);
+    splash_bar(&screen, bi->splash = 1);
+}
+
+/* V turns the messages of the kernel on. Keys that were pressed while files were loading are still waiting. */
+static void check_keys(struct boot_info *bi) {
+    static const char word[] = " verbose";
+    struct efi_key k;
+    bool on = false;
+    while (ST->con_in && !EFI_ERR(ST->con_in->read_key(ST->con_in, &k))) on |= k.ch == 'v' || k.ch == 'V';
+    u64 n = 0;
+    while (bi->cmdline[n]) n++;
+    for (u32 i = 0; on && n + sizeof word < sizeof bi->cmdline && i < sizeof word; i++) bi->cmdline[n + i] = word[i];
 }
 
 /* Name of the machine and of its firmware from the SMBIOS tables. */
@@ -166,10 +243,13 @@ static void read_smbios(struct boot_info *bi, const u8 *entry, bool v3) {
 }
 
 efi_status efi_main(efi_handle image, struct efi_system_table *st) {
+    IMAGE = image;
     ST = st;
     BS = st->bs;
     BS->set_watchdog(0, 0, 0, NULL);
-    puts16("NovaOS UEFI loader\n");
+    u64 cr4;
+    __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
+    if (cr4 >> 12 & 1) fail("the firmware uses 5-level page tables, which are not supported", 0);
 
     struct efi_loaded_image *li;
     struct efi_simple_fs *fs;
@@ -185,12 +265,13 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
     bi->magic = BOOT_MAGIC;
 
     u64 size;
-    char *cfg = read_file(root, u"\\nova\\boot.cfg", &size);
+    char *cfg = read_file(root, u"\\nova\\boot.cfg", &size, 0, 0);
     if (cfg)
         for (u64 i = 0; i < size && i < sizeof bi->cmdline - 1; i++)
             bi->cmdline[i] = cfg[i] < ' ' ? ' ' : cfg[i];
+    setup_graphics(bi);
 
-    u8 *elf = read_file(root, u"\\nova\\kernel.elf", &size);
+    u8 *elf = read_file(root, u"\\nova\\kernel.elf", &size, 1, 4);
     if (!elf) fail("\\nova\\kernel.elf not found", 0);
     struct elf64_ehdr *eh = (void *)elf;
     if (*(u32 *)elf != ELF_MAGIC || eh->machine != EM_X86_64) fail("kernel is not an x86_64 ELF", 0);
@@ -210,6 +291,10 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
             memcpy(kmem + (ph[i].vaddr - lo), elf + ph[i].offset, ph[i].filesz);
     bi->kernel_phys = (u64)kmem;
     bi->kernel_size = kpages * PAGE_SIZE;
+    if (bi->splash) bi->splash = 4;
+
+    bi->root_phys = (u64)read_file(root, u"\\nova\\root.img", &bi->root_size, 4, 45);
+    if (bi->root_phys && bi->splash) bi->splash = 45;
 
     for (u64 i = 0; i < st->config_count; i++)
         if (guid_eq(&st->config[i].guid, &GUID_ACPI20)) bi->rsdp = (u64)st->config[i].table;
@@ -217,8 +302,7 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
         bool v3 = guid_eq(&st->config[i].guid, &GUID_SMBIOS3);
         if (v3 || guid_eq(&st->config[i].guid, &GUID_SMBIOS)) read_smbios(bi, st->config[i].table, v3);
     }
-
-    setup_graphics(bi);
+    check_keys(bi);
 
     /* Memory map buffer first: size it generously, the map grows as we allocate. */
     u64 map_cap = 32 * PAGE_SIZE, map_size = map_cap, key, dsize;
@@ -227,9 +311,9 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
     s = BS->get_memory_map(&map_size, map, &key, &dsize, &dver);
     if (EFI_ERR(s)) fail("get_memory_map", s);
     u64 top = 1ull << 32;
-    for (u64 o = 0; o < map_size; o += dsize) {
+    for (u64 o = 0; o < map_size; o += dsize) { /* all memory, not only what is free: this code and its stack may lie at the very end */
         struct efi_mem_desc *d = (void *)(map + o);
-        if (d->type == EFI_CONVENTIONAL) top = MAX(top, d->phys + d->pages * PAGE_SIZE);
+        if (d->type == EFI_CONVENTIONAL || (d->type >= EFI_LOADER_CODE && d->type <= EFI_BS_DATA)) top = MAX(top, d->phys + d->pages * PAGE_SIZE);
     }
 
     u64 *pml4 = alloc_pages(1);

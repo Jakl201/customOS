@@ -7,11 +7,13 @@ static u64 *bitmap;
 static u64 nwords, hint, total_pages, free_pages;
 static struct boot_mem *map;
 static u32 map_count;
-static u64 kern_lo, kern_hi;
+static u64 kern_lo, kern_hi, root_lo, root_hi;
+#define LOW 256     /* never handed out: page 0, and the rest of the first megabyte, where some firmware goes on writing */
 
 static void mark_free(u64 base, u64 pages) {
     for (u64 p = base >> 12; pages--; p++) {
-        if (!p || (p >= kern_lo && p < kern_hi)) continue; /* never hand out page 0 or the kernel image */
+        if (p < LOW || (p >= kern_lo && p < kern_hi)) continue;
+        if (p >= root_lo && p < root_hi) { total_pages++; continue; } /* the live system: in use from the beginning */
         u64 bit = 1ull << (p & 63);
         if (bitmap[p >> 6] & bit) { bitmap[p >> 6] &= ~bit; free_pages++; total_pages++; }
     }
@@ -22,13 +24,15 @@ void pmm_init(struct boot_info *bi) {
     map_count = bi->mem_count;
     kern_lo = bi->kernel_phys >> 12;
     kern_hi = (bi->kernel_phys + bi->kernel_size) >> 12;
+    root_lo = bi->root_phys >> 12;
+    root_hi = (bi->root_phys + bi->root_size + PAGE_SIZE - 1) >> 12;
     u64 top = 0;
     for (u32 i = 0; i < map_count; i++)
         if (map[i].type <= BMEM_RECLAIM) top = MAX(top, map[i].base + map[i].pages * PAGE_SIZE);
     nwords = ALIGN_UP(top >> 12, 64) / 64;
     u64 bytes = ALIGN_UP(nwords * 8, PAGE_SIZE), at = 0;
     for (u32 i = 0; i < map_count && !at; i++)
-        if (map[i].type == BMEM_FREE && map[i].base && map[i].pages * PAGE_SIZE >= bytes) at = map[i].base;
+        if (map[i].type == BMEM_FREE && map[i].base >= LOW * PAGE_SIZE && map[i].pages * PAGE_SIZE >= bytes) at = map[i].base;
     if (!at) panic("no room for the page bitmap");
     bitmap = phys_to_virt(at);
     memset(bitmap, 0xFF, bytes);

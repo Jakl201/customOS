@@ -39,7 +39,7 @@ enum gui_msg {
 };
 enum { MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP, MOUSE_WHEEL, MOUSE_LEAVE };
 enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS };
-enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8 };
+enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8, WS_MOVES = 16 }; /* WS_MOVES: on its way to the place and size that are listed */
 #define WIN_FIXED 1         /* not resizable */
 
 #define READ_FILE "/tmp/.window"

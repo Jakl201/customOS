@@ -1,21 +1,21 @@
 # Architecture
 
-About 21,000 lines of C with some x86-64 assembly, and 1,800 lines of Python for the build and test tools.
+About 23,000 lines of C with some x86-64 assembly, and 2,900 lines of Python for the build and test tools.
 
 | Folder | Contents |
 |---|---|
 | `boot/` | UEFI loader and `boot.cfg` |
 | `include/nova/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
-| `kernel/arch` | CPU setup, interrupts, ACPI, timers, entry code |
+| `kernel/arch` | CPU setup, interrupts, ACPI, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
-| `kernel/drivers` | AHCI, e1000e, framebuffer, Intel HD Audio, PCI, PS/2, serial, virtio-input |
+| `kernel/drivers` | AHCI, e1000e, framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
 | `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system; network stack |
 | `user/lib` | C library, maths, HTTP and DNS, sound; drawing, text, icons, wallpapers, toolkit |
 | `user/bin`, `user/apps` | Commands; desktop and applications |
 | `rootfs/` | Files for the disk: help pages, lists of applications and commands |
 | `assets/fonts` | The two typefaces as outlines, with their licence |
-| `tools/` | Image builder, host implementation and checker of NovaFS, virtual machine control, tests |
+| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, model of a USB controller |
 
 ## Booting
 
@@ -24,16 +24,49 @@ About 21,000 lines of C with some x86-64 assembly, and 1,800 lines of Python for
 - UEFI starts in 64-bit mode, reads files from a FAT partition and hands over the graphics mode, memory map and ACPI tables. A BIOS boot sector has to do all of this in 16-bit code for an interface that new computers no longer have.
 - An existing loader would have saved about 300 lines. Writing them keeps the whole path from firmware to desktop in the project, and the hand-off structure (`include/nova/boot.h`) contains exactly what this kernel needs.
 
-Sequence: the firmware starts `\EFI\BOOT\BOOTX64.EFI`. The loader reads `\nova\boot.cfg` and `\nova\kernel.elf`, sets the graphics mode, builds page tables, leaves the firmware's boot services and jumps to `kmain`. The kernel builds its own page tables, starts its devices, mounts the file systems and runs `/bin/init`, which starts the desktop and a shell on the serial port. It restarts the shell whenever it ends, and the desktop up to four times.
+Sequence: the firmware starts `\EFI\BOOT\BOOTX64.EFI`. The loader reads `\nova\boot.cfg` and `\nova\kernel.elf`, sets the graphics mode, shows the logo with a progress bar, builds page tables, leaves the firmware's boot services and jumps to `kmain`. The kernel builds its own page tables, starts its devices, mounts the file systems and runs `/bin/init`, which starts the desktop and a shell on the serial port. It restarts the shell whenever it ends, and the desktop up to four times.
 
-Useful words in `boot.cfg`: `resolution=1280x800`, `nogui` (no desktop), `init=/path`.
+Words in `boot.cfg`, separated by spaces:
+
+| Word | Effect |
+|---|---|
+| `resolution=1280x800` | Size of the screen. `auto` takes the size the monitor reports, or half of it on very fine screens. |
+| `live` | Run from memory, never start the disk driver |
+| `verbose` | Show the messages of the kernel, as the key `V` does |
+| `swap-colours` | Red and blue the other way round, for firmware that names them wrongly |
+| `timer=hpet`, `acpi`, `pit` or `cpu` | Measure the time with this clock only |
+| `x2apic` | Use the newer mode of the interrupt controller, even if the firmware did not switch it on |
+| `nogui`, `init=/path`, `selftest` | No desktop; another first program; tests of the kernel at the start |
+
+### The live system
+
+`python build.py --iso` writes `NovaOS.iso`. One FAT volume holds the loader, the kernel and `root.img`, a NovaFS volume cut off behind its last used block. The image describes this volume three times, so that the same file works in three ways:
+
+| Started from | What the firmware reads |
+|---|---|
+| a CD | The El Torito entry, which points to the FAT volume |
+| a stick the image was written to | The GPT at the beginning, whose only partition is the FAT volume |
+| a stick with copied files | The files. An ISO 9660 directory points into the FAT volume, so every system can open the image and copy them. |
+
+The loader copies `root.img` to memory, and the kernel mounts it like a disk (`ramdisk.c`). A block gets memory when the file system claims it and gives it back when it is released; an eighth of the memory always stays free for programs. The live system does not start the driver for disks at all, so a mistake in it cannot damage the computer's own data.
+
+### On real computers
+
+QEMU forgives much that hardware does not. These parts exist only for real computers:
+
+- **The state the firmware leaves behind.** Processor features that the kernel does not use are switched off, sleeping devices are woken, the USB controller is taken over from the firmware, and network adapters stop writing to memory before the memory of the firmware is used again. Units that translate the addresses of devices (VT-d) are switched off, because the drivers use physical addresses.
+- **Clocks.** The speed of the processor's counter is measured with the HPET, or else the ACPI timer, the old PIT, or taken from the processor itself, because not every computer has all of them. The hardware clock can keep UTC or local time, as Windows does.
+- **Screens.** With several graphics outputs the loader takes the one the firmware writes to. Both orders of colours work.
+- **Sound.** Graphics cards contain a sound controller too. The driver tries all until one has an analogue output.
+- **Power button.** There is no interpreter for ACPI's byte code. The button and the switch-off registers are described in plain tables, which is enough.
+- **When nothing happens.** If no desktop has taken the screen after 20 seconds, the messages of the kernel appear.
 
 ## Memory
 
 | Address | Use |
 |---|---|
 | `0x400000` to `0x7FFF_FFFF_FFFF` | The running program |
-| from `0xFFFF_8000_0000_0000` | All physical memory, mapped directly, never executable |
+| from `0xFFFF_8000_0000_0000` | All physical memory, mapped directly, never executable. Areas of the firmware and of devices are left out. |
 | from `0xFFFF_C900_0000_0000` | Thread stacks and device registers, each followed by an unmapped guard page |
 | from `0xFFFF_FFFF_8000_0000` | Kernel image |
 
@@ -51,9 +84,19 @@ Useful words in `boot.cfg`: `resolution=1280x800`, `nogui` (no desktop), `init=/
 
 ## Communication
 
-- **Ports** are message queues with a name and fixed-size messages. The desktop uses one named `desktop`. Mouse movements that wait in a queue are joined, so a slow program never lags behind the pointer; a press or a release always keeps the place where it happened.
+- **Ports** are message queues with a name and fixed-size messages. The desktop uses one named `desktop`. Mouse movements that wait in a queue are joined, so a slow program never lags behind the pointer; a press or a release always keeps the place where it happened, and every event the time. Programs can fill a queue only up to three quarters; the rest is kept for input and for the news that a program has ended.
 - **Shared memory** can be opened only by its owner and by processes the owner names.
 - Pipes, pseudo-terminals and futexes complete the set. `poll` waits for any of them.
+
+## USB
+
+**Choice: xHCI only.** Older computers have up to three other kinds of controllers (UHCI, OHCI, EHCI), each with a driver of its own. xHCI handles all speeds itself and is in every PC since about 2012.
+
+- `xhci.c` runs the controller. Driver and controller exchange blocks of 16 bytes through rings in memory. If the controller reports a failure, it is started again, up to five times.
+- `usb.c` finds out what was plugged in, also behind hubs, and cleans up when something is pulled out. One thread per controller does this and may wait. A device that does not answer correctly is tried several times and then switched off, so that it cannot disturb its neighbours.
+- `usb_hid.c` reads the description that keyboards and mice give of their reports. That is why wheels, additional buttons and keyboards with unusual reports work. Reports arrive in the interrupt handler.
+
+A mistake here would show only on real devices, which behave differently from those of QEMU. Therefore `tools/usbmodel` contains a second counterpart: the driver files are compiled for the development computer and run against a **model of a controller** in Python. It follows the specification strictly, writes down everything the driver should not have done, and its devices misbehave on purpose: they answer slowly or not at all, describe themselves with nonsense, or disappear in the middle of a question.
 
 ## Files
 
@@ -129,6 +172,8 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 `tools/test.py` starts private virtual machines, several at a time, each with a copy or a temporary overlay of the disk. It types commands, moves the mouse, reads results from the serial port and examines screenshots.
 
 - **Desktop tests** (`tools/test_desktop.py`) work like a person: they look for a text on the screen with `windows -l` and click there. Three groups press random keys and buttons, then check that everything still works.
+- **Live system** (`tools/test_live.py`): the image is started as a CD, written to a stick, and as copies of its files; with everything connected through USB; and on machines that lack parts or have unusual ones. One test compares the disks of the computer before and after.
+- **USB model** (`usb_model`): 13 scenes with the strict controller described above, without a virtual machine.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
 - **Fuzz tests** make random system calls with hostile arguments and start damaged programs.
 - **Old faults** (`old_faults`, kernel self-test `mouse`) are faults that were fixed once and that other tests would notice only by chance.

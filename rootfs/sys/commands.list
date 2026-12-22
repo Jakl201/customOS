@@ -44,6 +44,7 @@ dmesg|System|dmesg|Show the messages of the kernel.
 lspci|System|lspci|List the devices of the computer.
 windows|System|windows [-l [ID]] [-f]|List the open windows; -l shows what is on one, with positions, -f how fast the desktop draws.
 keymap|System|keymap [us or de]|Show or change the keyboard layout until the next restart.
+notify|System|notify TITLE [TEXT]|Show a notification on the desktop, for example when something long is done: "wget ADDRESS; notify Ready".
 volume|System|volume [0-100, mute or unmute]|Show or change the volume.
 play|System|play FILE.wav|Play a sound. Without a file it plays a short tone.
 reboot|System|reboot|Restart the computer at once.
@@ -57,5 +58,5 @@ httpd|Network|httpd [PORT] [FOLDER]|Serve a folder over HTTP.
 init|Internal|init|The first process. The kernel starts it.
 utest|Internal|utest|Self test of the system calls.
 fuzz|Internal|fuzz [SEED] [ROUNDS]|Calls the kernel with random arguments.
-hang|Internal|hang [window]|Runs without ever answering, for the tests.
+hang|Internal|hang [window] or hang desktop MS|Runs without ever answering, or keeps the desktop busy for a while. For the tests.
 fsstress|Internal|fsstress|Writes files without a pause, for power loss tests.

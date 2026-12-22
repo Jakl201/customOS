@@ -28,6 +28,10 @@ void pci_enable(struct pci_dev *d);             /* memory, I/O and bus mastering
 int  pci_msi(struct pci_dev *d, irq_fn fn, void *arg, const char *name); /* MSI or MSI-X vector 0 */
 
 void ahci_init(void);
+struct blockdev;
+struct blockdev *ramdisk_create(u64 phys, u64 size); /* NULL: not a volume */
+void xhci_init(void);
+void usb_stop(void);                            /* before the machine goes off */
 void ps2_init(void);
 void virtio_input_init(void);
 void e1000e_init(void);
@@ -40,8 +44,9 @@ void machine_info(struct hwinfo *o);
 void fb_init(struct boot_info *bi);
 void fb_console_write(const char *s, size_t n);
 void fb_console_enable(bool on);
-void fb_splash(int percent);
+void fb_splash(u32 percent);                    /* never moves backwards */
 int  fb_info(struct display_info *i);
 u64  fb_phys(void);
 int  fb_set_mode(u32 w, u32 h);
 void fb_probe_modeset(void);
+bool display_taken(void);                       /* by the desktop */

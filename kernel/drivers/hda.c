@@ -221,32 +221,28 @@ int audio_info(struct audioinfo *o) {
 }
 void audio_set(int volume_, int muted_) { if (volume_ >= 0) volume = (u32)MIN(volume_, 100); if (muted_ >= 0) muted = muted_ != 0; }
 
-void hda_init(void) {
-    struct pci_dev *p = pci_devs;
-    devfs_add("audio", &audio_ops, NULL);
-    while (p && !(p->cls == 4 && p->sub == 3)) p = p->next;
-    if (!p) return;
+static void reset(bool on) { /* off: it lets go of our memory */
+    R32(GCTL) = on;
+    for (int i = 0; i < 1000 && (R32(GCTL) & 1) != on; i++) udelay(10);
+}
+static bool controller_init(struct pci_dev *p, phys_t ring) {
     u64 size, bar = pci_bar(p, 0, &size);
-    if (!bar || size < 0x100 || !(regs = vmm_map_mmio(bar, size, PTE_UC))) return;
+    if (!bar || size < 0x100 || !(regs = vmm_map_mmio(bar, size, PTE_UC))) return false;
     pci_enable(p);
-    pci_write(p, 0x44, pci_read(p, 0x44) & ~7u); /* traffic class 0, the only one that is always snooped */
-    R32(GCTL) = 0;
-    for (int i = 0; i < 1000 && (R32(GCTL) & 1); i++) udelay(10);
+    /* Everything it reads has to come through the caches: traffic class 0 and never "no snoop". */
+    if (p->vendor == 0x8086) pci_write(p, 0x44, pci_read(p, 0x44) & ~7u);
+    u8 express = pci_find_cap(p, 0x10, 0);
+    if (express) pci_write(p, express + 8, pci_read(p, express + 8) & 0xFFFF & ~(1u << 11));
+    reset(false);
     udelay(200);
-    R32(GCTL) = 1;
-    for (int i = 0; i < 1000 && !(R32(GCTL) & 1); i++) udelay(10);
-    udelay(1000); /* codecs announce themselves */
+    reset(true);
+    for (int i = 0; i < 10 && !R16(STATESTS); i++) udelay(1000); /* codecs announce themselves */
+    udelay(1000);
     u16 cap = R16(GCAP), found = R16(STATESTS);
     sd_index = cap >> 8 & 15;
     sd = 0x80 + sd_index * 0x20;
-    phys_t ring = pmm_alloc_zero(), run = pmm_alloc_run(PERIODS * PERIOD / PAGE_SIZE, 1);
-    bdl_phys = pmm_alloc_zero();
-    if (!(R32(GCTL) & 1) || !found || !(cap >> 12) || !ring || !run || !bdl_phys) { klog("hda: no usable codec\n"); return; }
-    corb = phys_to_virt(ring);
-    rirb = (void *)((u8 *)corb + 2048);
-    dma = phys_to_virt(run); bdl = phys_to_virt(bdl_phys);
-    memset(dma, 0, PERIODS * PERIOD);
-    for (int i = 0; i < PERIODS; i++) { bdl[i].addr = run + (u64)i * PERIOD; bdl[i].len = PERIOD; bdl[i].ioc = 1; }
+    if (R32(GCTL) == ~0u || !(R32(GCTL) & 1) || !found || !(cap >> 12)) { reset(false); return false; }
+    memset(corb, 0, PAGE_SIZE);
     R8(CORBCTL) = 0; R8(RIRBCTL) = 0;
     R8(CORBSIZE) = 2; R8(RIRBSIZE) = 2; /* 256 entries */
     R32(CORBL) = (u32)ring; R32(CORBU) = (u32)(ring >> 32);
@@ -261,8 +257,29 @@ void hda_init(void) {
     R16(RINTCNT) = 1;
     R8(RIRBCTL) = 3;
     R8(CORBCTL) = 2;
-    for (int c = 0; c < 15; c++) if (found >> c & 1) present |= codec_init(c);
-    if (!present || !stream_reset()) { present = false; klog("hda: no output found\n"); return; }
-    if (pci_msi(p, hda_irq, NULL, "hda") < 0) { present = false; return; }
+    bool ok = false;
+    for (int c = 0; c < 15; c++) if (found >> c & 1) ok |= codec_init(c);
+    if (!ok || !stream_reset() || pci_msi(p, hda_irq, NULL, "hda") < 0) { reset(false); return false; }
     p->driver = "hda";
+    return true;
+}
+void hda_init(void) { /* the first controller with something to listen to: graphics cards have one for the monitor */
+    phys_t ring = 0, run = 0;
+    bool any = false;
+    devfs_add("audio", &audio_ops, NULL);
+    for (struct pci_dev *p = pci_devs; p && !present; p = p->next) {
+        if (p->cls != 4 || p->sub != 3) continue;
+        if (!any) {
+            any = true;
+            ring = pmm_alloc_zero(); run = pmm_alloc_run(PERIODS * PERIOD / PAGE_SIZE, 1); bdl_phys = pmm_alloc_zero();
+            if (!ring || !run || !bdl_phys) return;
+            corb = phys_to_virt(ring);
+            rirb = (void *)((u8 *)corb + 2048);
+            dma = phys_to_virt(run); bdl = phys_to_virt(bdl_phys);
+            memset(dma, 0, PERIODS * PERIOD);
+            for (int i = 0; i < PERIODS; i++) { bdl[i].addr = run + (u64)i * PERIOD; bdl[i].len = PERIOD; bdl[i].ioc = 1; }
+        }
+        present = controller_init(p, ring);
+        if (!present) klog("hda: nothing to listen to at %02x:%02x.%x\n", p->bus, p->dev, p->fn);
+    }
 }

@@ -104,6 +104,7 @@ void sort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *
 struct tm { int year, mon, day, hour, min, sec, wday; };
 void time_split(i64 t, struct tm *out);
 int  timezone_offset(void);                                  /* seconds, from /etc/nova.conf */
+void clock_apply(void);                                      /* after a change of "timezone" or "clock" (utc or local) */
 
 /* ---- configuration (/etc/nova.conf, key=value) ---- */
 bool config_get(const char *key, char *out, size_t cap);

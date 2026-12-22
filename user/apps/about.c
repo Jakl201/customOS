@@ -12,6 +12,7 @@ static void load(void) {
     SC(hwinfo, &hw);
     SC(statfs, "/", &fs);
     int n = (int)SC(pcilist, pci, 64);
+    strlcpy(gpu, "Set up by the firmware", sizeof gpu);
     for (int i = 0; i < n; i++) if (pci[i].cls == 3) {
         const char *v = pci[i].vendor == 0x1234 ? "QEMU Standard VGA" : pci[i].vendor == 0x8086 ? "Intel Graphics" : pci[i].vendor == 0x10DE ? "NVIDIA Graphics" : pci[i].vendor == 0x1002 ? "AMD Graphics" : pci[i].vendor == 0x15AD ? "VMware SVGA" : "Graphics";
         snprintf(gpu, sizeof gpu, "%s (%04x:%04x)", v, pci[i].vendor, pci[i].device);
@@ -42,7 +43,7 @@ static void frame(struct ui *u) {
     line(u, &y, "Memory", a);
     line(u, &y, "Graphics", gpu);
     format_size(a, sizeof a, fs.blocks * fs.block_size); format_size(b, sizeof b, fs.free_blocks * fs.block_size);
-    snprintf(t, sizeof t, "%s, %s available", a, b);
+    if (hw.live) snprintf(t, sizeof t, "In memory, %s available", b); else snprintf(t, sizeof t, "%s, %s available", a, b);
     line(u, &y, "Startup Disk", t);
     u64 m = si.uptime_ns / 60000000000ull;
     if (m >= 60) snprintf(t, sizeof t, "%lu h %lu min", (unsigned long)(m / 60), (unsigned long)(m % 60)); else snprintf(t, sizeof t, "%lu min", (unsigned long)m);

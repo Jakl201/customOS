@@ -154,6 +154,7 @@ static bool owns_display(void) {
     if (display_owner && !proc_find(display_owner)) display_owner = 0;
     return !display_owner || display_owner == current->proc->pid;
 }
+bool display_taken(void) { return display_owner != 0; }
 static i64 sys_display_acquire(u64 u) {
     if (!owns_display()) return -EBUSY;
     struct display_info i;
@@ -310,9 +311,7 @@ static i64 dispatch(struct regs *r) {
     case SYS_pcilist: return sys_list(a, (int)b, true);
     case SYS_power:
         klog("power: %s requested by %s\n", a == POWER_REBOOT ? "reboot" : "shutdown", current->proc->name);
-        vfs_sync();
-        novafs_shutdown();
-        if (a == POWER_REBOOT) machine_reboot(); else machine_poweroff();
+        machine_shutdown(a == POWER_REBOOT);
     case SYS_klog: {
         char *k = kmalloc(65536);
         if (!k) return -ENOMEM;
@@ -322,6 +321,7 @@ static i64 dispatch(struct regs *r) {
         return e ? e : (i64)n;
     }
     case SYS_hwinfo: { struct hwinfo hw; machine_info(&hw); return copy_to_user((void *)a, &hw, sizeof hw); }
+    case SYS_settime: return realtime_set((i64)a);
     case SYS_audio: {
         struct audioinfo ai;
         if (a == AUDIO_VOLUME) { audio_set((int)MIN(b, 100ul), -1); return 0; }

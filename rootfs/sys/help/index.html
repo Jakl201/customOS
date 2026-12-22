@@ -3,7 +3,7 @@
 <h1>NovaOS Help</h1>
 <p>A short tour of the desktop. There are two more pages: <a href="keys.html">Keyboard Shortcuts</a> and <a href="terminal.html">Terminal Guide</a>.</p>
 <ul>
-<li><a href="#menubar">Menu bar</a></li><li><a href="#dock">Dock</a></li><li><a href="#windows">Windows</a></li><li><a href="#finder">Finder</a></li><li><a href="#look">Appearance and settings</a></li><li><a href="#sound">Sound</a></li><li><a href="#network">Network and web pages</a></li><li><a href="#trouble">When something goes wrong</a></li><li><a href="#type">Typefaces</a></li>
+<li><a href="#menubar">Menu bar</a></li><li><a href="#dock">Dock</a></li><li><a href="#windows">Windows</a></li><li><a href="#finder">Finder</a></li><li><a href="#look">Appearance and settings</a></li><li><a href="#sound">Sound</a></li><li><a href="#network">Network and web pages</a></li><li><a href="#live">When NovaOS runs from memory</a></li><li><a href="#trouble">When something goes wrong</a></li><li><a href="#type">Typefaces</a></li>
 </ul>
 
 <h2 id="menubar">Menu bar</h2>
@@ -40,10 +40,15 @@
 <p>NovaOS plays through Intel High Definition Audio. Several programs can play at the same time. Open a WAV file in the Finder to hear it, or use <code>play song.wav</code> in the Terminal.</p>
 
 <h2 id="network">Network and web pages</h2>
-<p>A wired connection is set up automatically. Web Viewer reads pages over plain HTTP. It does not support encrypted pages (https), scripts and style sheets, so many modern web sites cannot be opened.</p>
+<p>A wired connection is set up automatically if NovaOS knows the network adapter of the computer. There is no Wi-Fi. Web Viewer reads pages over plain HTTP. It does not support encrypted pages (https), scripts and style sheets, so many modern web sites cannot be opened.</p>
+
+<h2 id="live">When NovaOS runs from memory</h2>
+<p>Started from a CD or a USB stick, NovaOS lies in the memory of the computer. It does not touch the disks. Everything you save is gone when you switch the computer off. The stick may be pulled out as soon as the desktop is there.</p>
+<p>Keyboards and mice can be plugged in at any time. If the pointer is too fast or too slow, change it in <em>System Settings, Keyboard &amp; Mouse</em>. If the clock is wrong by whole hours, look at <em>System Settings, Date &amp; Time</em>: some computers keep local time, others universal time.</p>
 
 <h2 id="trouble">When something goes wrong</h2>
 <p>A program that does not answer can be ended in <em>System Monitor, Processes</em>. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Delete</kbd> to open it. Kernel messages are shown by the command <code>dmesg</code>. The file system keeps a journal, so it stays intact when the power fails.</p>
+<p>The power button of the computer asks whether to switch it off. Pressed a second time it does so at once.</p>
 
 <h2 id="type">Typefaces</h2>
 <p>The interface is set in Aileron by Sora Sagano (CC0, no rights reserved). Terminal and Text Editor use JetBrains Mono, copyright 2020 The JetBrains Mono Project Authors, under the <a href="../fonts/OFL.txt">SIL Open Font License 1.1</a>.</p>

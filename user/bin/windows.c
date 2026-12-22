@@ -18,12 +18,12 @@ int main(int argc, char **argv) {
         printf("%d frames in %.1f s, %.1f ms each, longest %.1f ms\n", m.d[0], m.d[3] / 1000., m.d[1] / 1000., m.d[2] / 1000.);
         return 0;
     }
-    port_send(d, &m);
+    while (port_send(d, &m) == -EAGAIN) sleep_ms(5); /* it has a lot to do */
     while (n < 64 && !port_recv(p.fd, &w[n], 2000) && w[n].type == GUI_WINDOW && w[n].d[0]) n++;
     if (!look) {
         for (int i = 0; i < n; i++)
-            printf("%d pid=%d %d,%d %dx%d %s%s%s%s \"%s\"\n", w[i].d[0], w[i].d[1], w[i].d[2], w[i].d[3], w[i].d[4], w[i].d[5], w[i].d[6] & WS_FOCUS ? "focused" : "-",
-                w[i].d[6] & WS_MIN ? " minimized" : "", w[i].d[6] & WS_MAX ? " maximized" : "", w[i].d[6] & WS_SNAP ? " snapped" : "", w[i].s + 28);
+            printf("%d pid=%d %d,%d %dx%d %s%s%s%s%s \"%s\"\n", w[i].d[0], w[i].d[1], w[i].d[2], w[i].d[3], w[i].d[4], w[i].d[5], w[i].d[6] & WS_FOCUS ? "focused" : "-",
+                w[i].d[6] & WS_MIN ? " minimized" : "", w[i].d[6] & WS_MAX ? " maximized" : "", w[i].d[6] & WS_SNAP ? " snapped" : "", w[i].d[6] & WS_MOVES ? " moving" : "", w[i].s + 28);
         return 0;
     }
     int k = -1;

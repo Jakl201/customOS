@@ -26,15 +26,24 @@ static const char logo_menu[] =
 static const char help_menu[] = "1I0NovaOS Help\t\n1I0Keyboard Shortcuts\t\n1I0Terminal Commands\t\n";
 static const char *app_name(void) { const struct appinfo *a = focus ? app_by_icon(focus->icon) : app_by_icon("files"); return a ? a->name : focus ? focus->title : "Finder"; }
 
+static struct hwinfo hw;
 static void restart_now(void) { session_end(POWER_REBOOT); }
 static void shutdown_now(void) { session_end(POWER_OFF); }
+static void ask_power(bool again) {
+    static const char *const saved = "Open applications are asked to close first, so you can save your work.", *const live = "NovaOS is running from memory. Every file you have created or changed is lost, except what you have sent elsewhere.";
+    if (again) confirm("computer", "Restart NovaOS?", hw.live ? live : saved, "Restart", restart_now);
+    else confirm("computer", "Shut down NovaOS?", hw.live ? live : saved, "Shut Down", shutdown_now);
+}
+void power_button(void) { /* a second press means yes, and nobody can answer without a keyboard and a mouse */
+    SC(hwinfo, &hw);
+    if (confirming(shutdown_now) || !hw.input) shutdown_now(); else { menu_close(); ask_power(false); }
+}
 static void pick_logo(const char *l) {
     if (!strncmp(l, "About", 5)) launch("/apps/about", NULL);
     else if (!strncmp(l, "System", 6)) launch("/apps/settings", NULL);
     else if (!strncmp(l, "Appl", 4)) apps_toggle();
     else if (!strncmp(l, "Force", 5)) launch("/apps/monitor", NULL);
-    else if (!strncmp(l, "Restart", 7)) confirm("computer", "Restart NovaOS?", "Open applications are asked to close first, so you can save your work.", "Restart", restart_now);
-    else confirm("computer", "Shut down NovaOS?", "Open applications are asked to close first, so you can save your work.", "Shut Down", shutdown_now);
+    else ask_power(!strncmp(l, "Restart", 7));
 }
 static void empty_trash_now(void) { if (!trash_empty()) sound_play(SND_TRASH); dock_badge(); }
 static void pick_app(const char *l) {
@@ -356,7 +365,6 @@ void bar_tick(void) {
     bar.dirty = true;
 }
 void bar_init(void) {
-    struct hwinfo hw;
     if (!SC(hwinfo, &hw)) has_battery = hw.battery;
     panel_init(&bar, Z_BAR, SH_NONE, frame);
     bar.l.hit = bar_hit;

@@ -2,7 +2,7 @@
 #pragma once
 #include <nova/types.h>
 
-#define BOOT_MAGIC 0x32544F4F4241564Eull /* "NVABOOT2" */
+#define BOOT_MAGIC 0x33544F4F4241564Eull /* "NVABOOT3" */
 
 #define KERNEL_VBASE 0xFFFFFFFF80000000ull
 #define HHDM_BASE    0xFFFF800000000000ull
@@ -29,6 +29,8 @@ struct boot_info {
     u32 fb_format;       /* 0 = BGRX, 1 = RGBX */
     u64 rsdp;            /* physical */
     u64 kernel_phys, kernel_size;
+    u64 root_phys, root_size; /* live system: the root volume in memory, cut off behind its last used block; 0 = there is none */
+    u32 splash, pad0;    /* percent of the progress bar the loader has drawn, 0 = nothing is on the screen */
     char cmdline[256];
     char maker[40], product[48], firmware[64]; /* SMBIOS strings, may be empty */
     u32 mem_count, pad;

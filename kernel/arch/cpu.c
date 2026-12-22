@@ -45,7 +45,7 @@ void gdt_init(void) {
 
 void cpu_set_kernel_stack(u64 rsp) { tss.rsp[0] = rsp; percpu.kstack = rsp; }
 
-static void tidy(char *s) { /* "12th Gen Intel(R) Core(TM) i5-12400 CPU @ 2.50GHz": without the trademarks and the speed, which is measured */
+static void tidy(char *s) { /* "11th Gen Intel(R) Core(TM) i7-11700K CPU @ 3.60GHz": without the trademarks and the speed, which is measured */
     static const char *const noise[] = {"(R)", "(TM)", "(r)", "(tm)"};
     char *p, *o = s;
     for (int i = 0; i < 4; i++) while ((p = strstr(s, noise[i]))) memmove(p, p + strlen(noise[i]), strlen(p + strlen(noise[i])) + 1);
@@ -67,6 +67,7 @@ void cpu_init_features(void) {
     tidy(cpu.brand);
     cpuid(1, 0, r);
     cpu.pge = r[3] >> 13 & 1;
+    cpu.mce = r[3] >> 7 & 1;
     cpu.hypervisor = r[2] >> 31 & 1;
     cpu.rdrand = r[2] >> 30 & 1;
     cpuid(0x80000001, 0, r);
@@ -80,7 +81,8 @@ void cpu_init_features(void) {
     }
     if (cpu.nx) wrmsr(MSR_EFER, rdmsr(MSR_EFER) | 1 << 11);
     write_cr0((read_cr0() | 1 << 16 | 1 << 5 | 1 << 1) & ~(1ull << 2 | 1ull << 3)); /* WP, NE, MP; no EM/TS */
-    u64 c4 = read_cr4() | 1 << 9 | 1 << 10; /* FXSR, unmasked SIMD exceptions */
+    /* FXSR, unmasked SIMD exceptions, machine checks. Firmware may leave more switched on: FSGSBASE, PCIDE, OSXSAVE, protection keys, CET. */
+    u64 c4 = (read_cr4() & ~(1ull << 16 | 1ull << 17 | 1ull << 18 | 1ull << 22 | 1ull << 23 | 1ull << 24)) | 1 << 9 | 1 << 10 | (u64)cpu.mce << 6;
     if (cpu.pge) c4 |= 1 << 7;
     if (cpu.smep) c4 |= 1 << 20;
     if (cpu.smap) c4 |= 1 << 21;

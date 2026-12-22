@@ -1,8 +1,9 @@
-/* Local APIC, I/O APIC, and time keeping (TSC calibrated against HPET or PIT, CMOS clock). */
+/* Local APIC, I/O APIC, and time keeping (TSC, measured with a clock of known speed; CMOS clock). */
 #include <irq.h>
 #include <mm.h>
 #include <klog.h>
 #include <sched.h>
+#include <ipc.h>
 
 int cpu_count;
 
@@ -50,6 +51,10 @@ void apic_init(void) {
 
     for (u32 i = 0; i < 16; i++) isa[i].gsi = i;
     u64 base = rdmsr(MSR_APIC_BASE);
+    u32 r[4];
+    char opt[8];
+    cpuid(1, 0, r);
+    if (r[2] >> 21 & 1 && cmdline_get("x2apic", opt, sizeof opt)) base |= 1 << 10; /* what some firmware has done already */
     x2apic = base >> 10 & 1;
     wrmsr(MSR_APIC_BASE, base | 1 << 11);
     lapic = vmm_map_mmio(base & 0xFFFFFF000ull, PAGE_SIZE, PTE_UC);
@@ -58,7 +63,7 @@ void apic_init(void) {
     if (!m) panic("no ACPI MADT: cannot route interrupts");
     for (u8 *p = (u8 *)m + 44; p < (u8 *)m + m->len; p += p[1]) {
         if (p[1] < 2) break;
-        if (p[0] == 0 && (p[4] & 1)) cpu_count++;
+        if ((p[0] == 0 && (p[4] & 1)) || (p[0] == 9 && (p[8] & 1))) cpu_count++; /* with an old or a new, longer number */
         if (p[0] == 1 && nioapic < 4) {
             ioapics[nioapic].mmio = vmm_map_mmio(*(u32 *)(p + 4), PAGE_SIZE, PTE_UC);
             ioapics[nioapic].base = *(u32 *)(p + 8);
@@ -69,7 +74,9 @@ void apic_init(void) {
         if (p[0] == 2 && p[3] < 16) { isa[p[3]].gsi = *(u32 *)(p + 4); isa[p[3]].flags = *(u16 *)(p + 8); }
     }
     lw(0x80, 0);              /* accept all priorities */
+    lw(0x350, 1 << 16);       /* nothing from the legacy PICs */
     lw(0xF0, 0x1FF);          /* enable, spurious vector 0xFF */
+    lw(0x320, 1 << 16);       /* the timer of the firmware stops; one that waits for a TSC value would not count for us */
     klog("apic: %s id %u, %d I/O APIC(s), %d CPU(s) present, 1 used\n", x2apic ? "x2APIC" : "xAPIC", apic_id(), nioapic, cpu_count);
 }
 
@@ -83,15 +90,19 @@ i64 realtime(void) { return epoch0 + (i64)(now_ns() / 1000000000); }
 void udelay(u64 us) { u64 end = now_ns() + us * 1000; while (now_ns() < end) cpu_relax(); }
 
 static u8 cmos(u8 r) { outb(0x70, r | 0x80); return inb(0x71); }
+static void cmos_time(u8 v[7]) {
+    static const u8 regs[7] = {0, 2, 4, 7, 8, 9, 0x32};
+    for (u64 end = now_ns() + 10000000; cmos(0x0A) & 0x80 && now_ns() < end;); /* it is counting on; that takes 2 ms */
+    for (int i = 0; i < 7; i++) v[i] = cmos(regs[i]);
+}
 static i64 read_rtc(void) {
     u8 a[7], b[7];
-    static const u8 regs[7] = {0, 2, 4, 7, 8, 9, 0x32};
-    do { /* read until two passes agree: avoids catching an update in progress */
-        while (cmos(0x0A) & 0x80);
-        for (int i = 0; i < 7; i++) a[i] = cmos(regs[i]);
-        while (cmos(0x0A) & 0x80);
-        for (int i = 0; i < 7; i++) b[i] = cmos(regs[i]);
-    } while (memcmp(a, b, 7));
+    cmos_time(a);
+    for (int i = 0; i < 5; i++) { /* read until two passes agree: avoids catching an update in progress */
+        cmos_time(b);
+        if (!memcmp(a, b, 7)) break;
+        memcpy(a, b, 7);
+    }
     u8 mode = cmos(0x0B);
     bool pm = a[2] & 0x80;
     a[2] &= 0x7F;
@@ -104,46 +115,86 @@ static i64 read_rtc(void) {
     return days * 86400 + a[2] * 3600 + a[1] * 60 + a[0];
 }
 
-void time_init(void) {
-    lw(0x3E0, 3);             /* divide by 16 */
-    struct acpi_sdt *h = acpi_find("HPET");
-    volatile u64 *hpet = h ? vmm_map_mmio(*(u64 *)((u8 *)h + 44), PAGE_SIZE, PTE_UC) : NULL;
-    u64 t0, t1, wait_ns = 20000000;
-    if (hpet) {
-        u64 period = hpet[0] >> 32; /* femtoseconds */
-        hpet[2] |= 1;
-        u64 goal = wait_ns * 1000000 / period, c0 = hpet[0x1E], c;
-        lw(0x380, 0xFFFFFFFF);
-        t0 = rdtsc();
-        while ((c = hpet[0x1E]) - c0 < goal) cpu_relax();
-        t1 = rdtsc();
-        wait_ns = (c - c0) * period / 1000000;
-    } else {
-        outb(0x61, (inb(0x61) & ~2) | 1);
-        outb(0x43, 0xB0);
-        u16 n = 1193182 / 50;
-        outb(0x42, (u8)n);
-        outb(0x42, (u8)(n >> 8));
-        lw(0x380, 0xFFFFFFFF);
-        t0 = rdtsc();
-        while (!(inb(0x61) & 0x20)) cpu_relax();
-        t1 = rdtsc();
-    }
-    u32 lt = 0xFFFFFFFF - lr(0x390);
-    lapic_hz = (u32)((u64)lt * 1000000000 / wait_ns);
-    tsc_hz = (t1 - t0) * 1000000000 / wait_ns;
-    ns_mult = (u64)(((unsigned __int128)1000000000 << 32) / tsc_hz);
-    tsc0 = t0;
-    epoch0 = read_rtc();
-    klog("time: TSC %lu MHz via %s, APIC timer %u kHz, epoch %ld\n", tsc_hz / 1000000, hpet ? "HPET" : "PIT", lapic_hz / 1000, epoch0);
+int realtime_set(i64 t) {
+    if (t && (t < 946684800 || t >= 4102444800)) return -EINVAL; /* 2000 to 2099, as far as the hardware clock can count */
+    i64 now = t ? t : read_rtc();
+    epoch0 = now - (i64)(now_ns() / 1000000000);
+    return 0;
 }
 
-static void timer_irq(void *arg) { (void)arg; sched_tick(); }
+/* Clocks of known speed. Newer computers do not have, or do not run, every old one. */
+static volatile u32 *hpet;
+static u16 pm_timer;
+static u32 read_hpet(void) { return hpet[0xF0 / 4]; }
+static u32 read_pm(void) { return inl(pm_timer); }
+static u32 read_pit(void) { outb(0x43, 0x80); u32 lo = inb(0x42); return ~(lo | (u32)inb(0x42) << 8); } /* channel 2, it counts down */
+static u32 read_tsc(void) { return (u32)(rdtsc() >> 8); }
+
+/* Measure the TSC and the APIC timer with one of them. False when it does not move as it should. */
+static bool measure(u32 (*clock)(void), u32 mask, u64 hz) {
+    u64 last = 0;
+    for (int round = 0; round < 6; round++) { /* 10 ms each until two agree: firmware may stop the processor without notice */
+        u32 goal = (u32)(hz / 100), n, c0 = clock();
+        lw(0x380, ~0u);
+        u64 t0 = rdtsc();
+        while ((n = (clock() - c0) & mask) < goal) if (rdtsc() - t0 > (n ? 1ull << 32 : 1ull << 26)) return false;
+        u64 ticks = rdtsc() - t0;
+        tsc_hz = ticks * hz / n;
+        lapic_hz = (u32)((u64)(~0u - lr(0x390)) * hz / n);
+        if (tsc_hz < 100000000 || lapic_hz < 100000) return false;
+        if ((tsc_hz > last ? tsc_hz - last : last - tsc_hz) < tsc_hz / 5000) break;
+        last = tsc_hz;
+    }
+    return true;
+}
+static u64 tsc_told(bool *exact) { /* what the processor itself says about its TSC; 0: nothing */
+    u32 a[4], b[4] = {0}, max;
+    cpuid(0, 0, a);
+    if ((max = a[0]) < 0x15) return 0;
+    cpuid(0x15, 0, a);
+    if (max >= 0x16) cpuid(0x16, 0, b);
+    *exact = a[0] && a[1] && a[2];
+    return *exact ? (u64)a[2] * a[1] / a[0] : (u64)(b[0] & 0xFFFF) * 1000000;
+}
+void time_init(void) {
+    char want[8] = "";                       /* timer=hpet, acpi, pit or cpu in boot.cfg: use only this one */
+    const char *with = NULL;
+    struct acpi_sdt *h = acpi_find("HPET");
+    u64 at = h ? *(u64 *)((u8 *)h + 44) : 0;
+    u32 mask = 0;
+    bool exact = false;
+    u64 told = tsc_told(&exact);
+    cmdline_get("timer", want, sizeof want);
+    #define MAY(n) (!with && (!*want || !strcmp(want, n)))
+    lw(0x3E0, 3);             /* divide by 16 */
+    if (MAY("hpet") && at && (hpet = vmm_map_mmio(at, PAGE_SIZE, PTE_UC)) && hpet[1] >= 1000000 && hpet[1] <= 100000000) { /* femtoseconds per tick */
+        hpet[4] = (hpet[4] & ~2u) | 1;
+        for (u32 i = 0; i <= (hpet[0] >> 8 & 31); i++) hpet[(0x100 + 0x20 * i) / 4] &= ~4u; /* no more interrupts for the firmware */
+        if (measure(read_hpet, ~0u, 1000000000000000ull / hpet[1])) with = "HPET";
+    }
+    if (MAY("acpi") && (pm_timer = acpi_pm_timer(&mask)) && measure(read_pm, mask, 3579545)) with = "ACPI timer";
+    if (MAY("pit")) {
+        outb(0x61, (inb(0x61) & ~2) | 1);
+        outb(0x43, 0xB0);
+        outb(0x42, 0xFF);
+        outb(0x42, 0xFF);
+        if (measure(read_pit, 0xFFFF, 1193182)) with = "PIT";
+    }
+    if (with && exact && told > tsc_hz / 100 * 99 && told < tsc_hz / 100 * 101) { lapic_hz = (u32)((u64)lapic_hz * told / tsc_hz); tsc_hz = told; } /* no measurement is that good */
+    else if (!with && told) { *want = 0; if (measure(read_tsc, ~0u, told >> 8)) with = "CPUID"; }
+    if (!with) panic("no clock to measure the time with");
+    ns_mult = (u64)(((unsigned __int128)1000000000 << 32) / tsc_hz);
+    tsc0 = rdtsc();
+    realtime_set(0);
+    klog("time: TSC %lu.%03lu MHz via %s, APIC timer %u kHz, epoch %ld\n", tsc_hz / 1000000, tsc_hz / 1000 % 1000, with, lapic_hz / 1000, epoch0);
+}
+
+static void timer_irq(void *arg) { (void)arg; input_tick(); acpi_tick(); sched_tick(); }
 void apic_timer_start(u32 hz) {
     int v = irq_alloc(timer_irq, NULL, "timer");
     lw(0x3E0, 3);
     lw(0x320, (u32)v | 1 << 17);  /* periodic */
-    lw(0x380, lapic_hz / hz);
+    lw(0x380, MAX(lapic_hz / hz, 1u));
 }
 
 /* xorshift* mixed with timing jitter and RDRAND when present. Not a cryptographic generator. */

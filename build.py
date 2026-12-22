@@ -3,6 +3,7 @@
 
   python build.py            build everything (incremental) and update the disk image
   python build.py --fresh    recreate the disk image from scratch (drops user files)
+  python build.py --iso      also write NovaOS.iso, a live system that starts a real computer from a CD or a USB stick
   python build.py --clean    delete all build products
 Needs only Python 3, clang/lld and nasm. Output goes to %LOCALAPPDATA%/NovaOS (outside synced folders);
 override with NOVA_BUILD.
@@ -12,6 +13,7 @@ import concurrent.futures, glob, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+ISO = os.path.join(ROOT, 'NovaOS.iso')
 OUT = os.environ.get('NOVA_BUILD') or os.path.join(os.environ.get('LOCALAPPDATA', ROOT + '/build'), 'NovaOS')
 
 def tool(name):
@@ -78,6 +80,11 @@ def test_image(path):
     import mkimage
     mkimage.build(OUT, OUT + "/loader.efi", OUT + "/kernel.elf", OUT + "/root", fresh=True, image=path, conf={"keymap": "us", "timezone": "0", "theme": "dark"})
 
+def live_iso(path, conf=None):
+    """The live system as an ISO image. conf: settings for it, instead of those of this computer."""
+    import mkimage, mkiso
+    mkiso.build(path, OUT + '/loader.efi', OUT + '/kernel.elf', OUT + '/root', conf or {'keymap': mkimage.host_keymap(), 'timezone': mkimage.host_timezone(), 'clock': mkimage.host_clock()})
+
 def main():
     if '--clean' in sys.argv:
         for d in ('obj', 'gen', 'root', 'loader.efi', 'kernel.elf'):
@@ -101,7 +108,7 @@ def main():
     music = root + '/home/Music/Nova Morning.wav'
     if b.stale(music, ['tools/melody.py']): open(music, 'wb').write(melody.wav())
 
-    loader = [b.obj('boot/loader.c', 'boot', COMMON + LOADER)]
+    loader = [b.obj('boot/loader.c', 'boot', COMMON + LOADER + ['-I' + gen])]
     ksrc = sorted(glob.glob('kernel/**/*.c', recursive=True) + glob.glob('kernel/**/*.asm', recursive=True)) + ['lib/string.c']
     kobj = [b.obj(s.replace('\\', '/'), 'kernel', COMMON + KERNEL + ['-I' + gen]) for s in ksrc]
     ulib = [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in sorted(glob.glob('user/lib/*.c') + glob.glob('user/lib/*.asm')) + ['lib/string.c']]
@@ -127,6 +134,7 @@ def main():
 
     import imagelock, mkimage
     with imagelock.ImageLock(OUT + '/novaos.img', 'update the image'): mkimage.build(OUT, efi, kern, root, fresh='--fresh' in sys.argv)
+    if '--iso' in sys.argv: live_iso(ISO); print('live system: %s, %.1f MB' % (ISO, os.path.getsize(ISO) / 1e6))
     print('built %d file(s) in %.1fs -> %s' % (b.rebuilt, time.time() - t0, os.path.join(OUT, 'novaos.img')))
 
 if __name__ == '__main__': main()

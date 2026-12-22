@@ -32,16 +32,24 @@ def default_accel():
         except subprocess.TimeoutExpired: p.kill(); _accel = 'whpx'
     return _accel
 
+def machine_args(mem=512, accel=None, cpu=None, machine='q35', volatile=False, rtc='utc'):
+    """A computer with UEFI and a screen, but without disks, network and pointer.
+    volatile: test machines. Flushes are not passed on to the host disk; the order of writes is unchanged."""
+    q, code, _ = firmware(); varsf = fresh_vars(); accel = accel or default_accel(); cpu = cpu or 'max'
+    if accel == 'whpx': cpu += ',vmx=off'
+    return [q, '-machine', machine, '-accel', accel, '-cpu', cpu, '-m', str(mem), '-drive', 'if=pflash,format=raw,readonly=on,file=' + code,
+            '-drive', 'if=pflash,format=raw,file=' + varsf + (',cache=unsafe' if volatile else ''), '-vga', 'std', '-rtc', 'base=' + rtc]
+
 def base_args(image, mem=512, snapshot=False, accel=None, hostfwd=None, cpu=None, tablet=True, volatile=False):
-    """volatile: test machines. Flushes are not passed on to the host disk; the order of writes is unchanged."""
-    q, code, _ = firmware(); varsf = fresh_vars(); accel = accel or default_accel()
-    cpu = cpu or ('max,vmx=off' if accel == 'whpx' else 'max')
-    cache = ',cache=unsafe' if volatile else ''
     fwd = ''.join(',hostfwd=tcp:127.0.0.1:%d-:%d' % p for p in (hostfwd or []))
-    return [q, '-machine', 'q35', '-accel', accel, '-cpu', cpu, '-m', str(mem),
-            '-drive', 'if=pflash,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,format=raw,file=' + varsf + cache,
-            '-drive', 'if=none,id=disk0,format=raw,file=' + image + (',snapshot=on' if snapshot else '') + cache, '-device', 'ide-hd,drive=disk0,bus=ide.0',
-            '-netdev', 'user,id=net0' + fwd, '-device', 'e1000e,netdev=net0', '-vga', 'std', '-rtc', 'base=utc'] + (['-device', 'virtio-tablet-pci'] if tablet else [])
+    return machine_args(mem, accel, cpu, volatile=volatile) + [
+            '-drive', 'if=none,id=disk0,format=raw,file=' + image + (',snapshot=on' if snapshot else '') + (',cache=unsafe' if volatile else ''), '-device', 'ide-hd,drive=disk0,bus=ide.0',
+            '-netdev', 'user,id=net0' + fwd, '-device', 'e1000e,netdev=net0'] + (['-device', 'virtio-tablet-pci'] if tablet else [])
+
+def live_args(iso, how='cd', usb='qemu-xhci', mem=1024, **kw):
+    """A computer that starts from a CD or a USB stick; what else is plugged in is up to the caller."""
+    return machine_args(mem, **kw) + ['-device', usb + ',id=usb', '-drive', 'if=none,id=boot,readonly=on,format=raw,file=' + iso + (',media=cdrom' if how == 'cd' else ''),
+            '-device', 'ide-cd,drive=boot,bus=ide.0,bootindex=0' if how == 'cd' else 'usb-storage,id=boot-stick,drive=boot,bus=usb.0,port=1,removable=on,bootindex=0']
 
 def sound(backend):
     """Arguments for a sound card (Intel HD Audio); backend: a QEMU audio driver with its options."""
@@ -62,11 +70,12 @@ def host_sound():
     return 'none'
 
 class VM:
-    def __init__(self, image=None, snapshot=True, cmdline='', log=None, extra=(), limit=60, reboot=False, **kw):
-        self.log = b''; self.pos = 0; self.logfile = log
+    def __init__(self, image=None, snapshot=True, cmdline='', log=None, extra=(), limit=60, reboot=False, args=None, **kw):
+        """args: a complete machine instead of the usual one with a disk image."""
+        self.log = b''; self.pos = 0; self.logfile = log; self.told = 0; self.said = set(); self.news = []
         # The harness listens and QEMU connects, so no other process can take a port in between.
         ls = [socket.create_server(('127.0.0.1', 0)) for _ in range(2)]; sp, qp = (s.getsockname()[1] for s in ls)
-        a = base_args(image or os.path.join(OUT, 'novaos.img'), snapshot=snapshot, volatile=True, **kw)
+        a = list(args) if args else base_args(image or os.path.join(OUT, 'novaos.img'), snapshot=snapshot, volatile=True, **kw)
         a += ['-display', 'none', '-serial', 'tcp:127.0.0.1:%d' % sp, '-qmp', 'tcp:127.0.0.1:%d' % qp, *([] if reboot else ['-no-reboot'])] + list(extra)
         self.fwlog = os.path.join(OUT, 'firmware-%d-%d.log' % (os.getpid(), next(_serial))); a += ['-debugcon', 'file:' + self.fwlog, '-global', 'isa-debugcon.iobase=0x402']
         if cmdline: a += ['-fw_cfg', 'name=opt/nova/cmdline,string=' + cmdline]
@@ -103,12 +112,22 @@ class VM:
             try: code = self.p.wait(3); why = self.p.stdout.read().decode(errors='replace')[-900:]
             except subprocess.TimeoutExpired: code, why = 'still running', ''
             raise RuntimeError('qemu closed the control connection during %r, exit code %s: %s' % (cmd, code, why.strip() or 'no message')) from None
+    NOTE = re.compile(rb'(\[ *\d+\.\d{6}\]) [^\n]*\n')
+    def tidy(self):
+        """The kernel uses the same serial line as the shell and says something at any moment. A message in the middle of a line that a program
+        is writing is moved in front of that line. It is the kernel's when its time appears for the first time; later it comes from a program such as dmesg."""
+        while m := self.NOTE.search(self.log, self.told):
+            self.told = m.end()
+            if m[1] in self.said: continue
+            self.said.add(m[1]); self.news.append(m[0]); a = max(self.log.rfind(b'\n', 0, m.start()) + 1, self.pos)
+            if a < m.start(): self.log = self.log[:a] + m[0] + self.log[a:m.start()] + self.log[m.end():]
+        self.told = max(self.told, self.log.rfind(b'\n') + 1)
     def pump(self, t=.05):
         self.ser.settimeout(t)
         try:
             d = self.ser.recv(65536)
             if not d: time.sleep(.05); return False
-            self.log += d
+            self.log += d; self.tidy()
             if self.logfile: self.logfile.write(d); self.logfile.flush()
             return True
         except (socket.timeout, TimeoutError): return False
@@ -136,10 +155,11 @@ class VM:
     def sh(self, cmd, timeout=15):
         """Run a command in the serial shell, return its output."""
         if not self.ready: self.pos = 0; self.shell_ready()
-        self.n = getattr(self, 'n', 0) + 1; self.pos = len(self.log); tag = 'done%d' % self.n
+        self.n = getattr(self, 'n', 0) + 1; self.pos = len(self.log); self.news = []; tag = 'done%d' % self.n
         self.send(cmd + '; echo do""ne%d\n' % self.n)
         start = self.expect(r'echo do""ne%d\r\n' % self.n, timeout).end(); m = self.expect(tag + r'\r\n', timeout)
         out = self.log[start:m.start()] # a command sent before the prompt is echoed twice: by the terminal, then by the shell
+        for s in self.news: out = out.replace(s, b'', 1) # what the kernel said meanwhile is no output of the command
         return out.split(b'echo do""ne%d\r\n' % self.n)[-1].decode(errors='replace').replace('\r\n', '\n')
     # --- input ---
     def key(self, *names, hold=.02):
@@ -169,6 +189,11 @@ class VM:
                 if title in w['title']: return w
             if time.time() > end: raise AssertionError('no window %r, open: %r' % (title, [w['title'] for w in ws]))
             time.sleep(.1)
+    def still(self, title, timeout=8):
+        """The window, as soon as what is on the screen has its final place and size."""
+        end = time.time() + timeout
+        while 'moving' in (w := self.window(title))['state'] and time.time() < end: time.sleep(.05)
+        return w
     def gone(self, title, timeout=8):
         end = time.time() + timeout
         while any(title in w['title'] for w in self.windows()):
@@ -181,10 +206,10 @@ class VM:
         for _ in range(n): self.button(True, 'wheel-up' if up else 'wheel-down'); self.button(False, 'wheel-up' if up else 'wheel-down')
     def button(self, down, b='left', pause=.03): self.qmp('input-send-event', events=[{'type': 'btn', 'data': {'down': down, 'button': b}}]); time.sleep(pause)
     last = (0, 0, 0)
-    def click(self, x, y, b='left', n=1):
+    def click(self, x, y, b='left', n=1, gap=.03):
         if abs(x - self.last[0]) + abs(y - self.last[1]) < 12: time.sleep(max(0, self.last[2] + .5 - time.time())) # two clicks, not a double click
         self.move(x, y); self.last = x, y, time.time()
-        for _ in range(n): self.button(True, b); self.button(False, b)
+        for _ in range(n): self.button(True, b); self.button(False, b, gap)
     def drag(self, x0, y0, x1, y1, steps=8, pause=.03): # pause 0: a flick, which the guest gets all at once
         self.move(x0, y0); self.button(True, pause=pause)
         for i in range(1, steps+1): self.move(x0 + (x1-x0)*i//steps, y0 + (y1-y0)*i//steps, pause)

@@ -11,6 +11,9 @@
 | File system, persistence, power loss | `persistence`, `crash_*` |
 | Shutdown and reboot | `persistence` |
 | Keyboard and mouse | `windows`, `ps2_mouse` |
+| USB: xHCI, hubs, keyboards, mice | `usb_model`, `live_usb`, `live_usb_old` |
+| Live system for CD and USB stick | `live_image`, `live_cd` |
+| Computers that differ from the usual virtual machine | `computers`, `clocks`, `own_clock`, `other_screens`, `power_button`, `messages` |
 | Network | `net_*` |
 | Sound | `sound`, `sound_interface` |
 | Window management, menu bar, Dock, panels | `windows`, `menu_bar`, `menus`, `dock`, `panels`, `battery`, `desktop_tcg` |
@@ -22,7 +25,7 @@
 
 In this order, because each step makes the later ones safer or possible:
 
-1. **Real hardware:** USB (xHCI) with keyboard, mouse and mass storage; NVMe. Without these NovaOS does not run on most current computers.
+1. **Real hardware:** reports from physical computers come first. Then network adapters that are common today (Intel I219 and I225, Realtek), USB sticks and disks, NVMe, and a way to install NovaOS.
 2. **Security:** user accounts, file permissions, a cryptographic random generator, address space randomisation.
 3. **TLS:** needs the random generator. Opens most of the web to `wget` and the Web Viewer.
 4. **Several processor cores:** the kernel relies on running on one core without preemption. This needs a locking design first.

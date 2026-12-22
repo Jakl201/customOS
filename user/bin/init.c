@@ -14,6 +14,7 @@ int main(void) {
     if (fd > 2) close(fd);
     char v[32], *cmd = (char *)read_file("/dev/cmdline", NULL);
     if (config_get("keymap", v, sizeof v)) SC(keymap, !strcmp(v, "de") ? KEYMAP_DE : KEYMAP_US);
+    clock_apply();
     chdir("/home");
     struct stat st;
     bool gui = !(cmd && strstr(cmd, "nogui")) && !stat("/apps/desktop", &st);

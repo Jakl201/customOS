@@ -110,6 +110,7 @@ static void probe(struct pci_dev *d) {
     v->cfg->status = 1 | 2 | 8 | 4;
     *v->notify = 0;
     d->driver = "virtio-input";
+    input_present(0, 1);
     klog("virtio-input: %02x:%02x.%x ready\n", d->bus, d->dev, d->fn);
 }
 void virtio_input_init(void) {

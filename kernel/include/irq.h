@@ -19,6 +19,7 @@ u32  apic_id(void);
 void time_init(void);
 u64  now_ns(void);             /* monotonic since boot */
 i64  realtime(void);           /* unix seconds, UTC */
+int  realtime_set(i64 t);      /* until the next start; 0: ask the hardware clock again */
 void udelay(u64 us);           /* busy wait */
 u64  random_u64(void);
 
@@ -29,5 +30,8 @@ bool acpi_has_battery(void);
 extern int cpu_count;          /* present in the machine; the kernel uses one */
 u64  tsc_mhz(void);
 struct acpi_sdt *acpi_find(const char *sig);
-NORETURN void machine_poweroff(void);
-NORETURN void machine_reboot(void);
+u16  acpi_pm_timer(u32 *mask); /* its port */
+void acpi_tick(void);          /* 250 times a second */
+void acpi_button_init(void);
+void iommu_off(void);
+NORETURN void machine_shutdown(bool again); /* saves everything; again: and starts anew */

@@ -120,6 +120,7 @@ void app_show(const char *icon);            /* NULL: every application */
 void app_quit_all(const char *icon);
 void drag_file(const char *paths);          /* attaches files to the pointer, one path per line */
 void pointer(const struct mouse_event *e);
+extern int mouse_speed;                 /* pixels for a hundred steps of the mouse */
 void pointer_refresh(void);                 /* the scene changed below the pointer */
 void keyboard(const struct key_event *k);
 int  windows_tick(void);
@@ -183,6 +184,8 @@ void overlay_refit(void);
 void toast(const char *title, const char *body);
 void toast_from(const char *icon, const char *title, const char *body);
 void confirm(const char *icon, const char *title, const char *text, const char *button, void (*yes)(void));
+bool confirming(void (*yes)(void));     /* this question is on the screen */
+void power_button(void);                /* the one of the computer */
 void about_app(const char *icon);
 void hud(const char *symbol, int percent);
 bool switcher_active(void);

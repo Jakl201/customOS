@@ -35,6 +35,7 @@ bool   vmm_map(phys_t pml4, u64 va, phys_t pa, u64 flags);
 phys_t vmm_unmap(phys_t pml4, u64 va);
 u64    vmm_lookup(phys_t pml4, u64 va);     /* raw PTE or 0 */
 void  *vmm_map_mmio(phys_t pa, size_t size, u64 cache_flags);
+void  *vmm_table(phys_t pa, size_t len);        /* a table of the firmware, to read */
 void  *vmalloc(size_t size);                /* page aligned, guard page after */
 void   vfree(void *p);
 extern phys_t kernel_pml4;

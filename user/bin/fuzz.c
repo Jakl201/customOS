@@ -32,7 +32,7 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
         u32 n = rnd(SYS_COUNT + 3);
         for (int k = 0; k < 8; k++) ((u64 *)area)[rnd(AREA / 8)] = arg();
         switch (n) { /* calls that would end the test, block for good, or reach beyond this process */
-        case SYS_exit: case SYS_thread_exit: case SYS_power: case SYS_kill: case SYS_spawn: case SYS_waitpid: case SYS_keymap: case SYS_display_mode: case SYS_display_acquire: case SYS_input_attach: continue;
+        case SYS_exit: case SYS_thread_exit: case SYS_power: case SYS_kill: case SYS_spawn: case SYS_waitpid: case SYS_keymap: case SYS_display_mode: case SYS_display_acquire: case SYS_input_attach: case SYS_settime: continue;
         case SYS_thread_create: case SYS_futex_wait: case SYS_read: case SYS_recv: case SYS_accept: case SYS_connect: case SYS_recvfrom: case SYS_poll: case SYS_sleep: if (rnd(4)) continue; break;
         }
         u64 a = arg(), b = arg(), c = arg(), d = arg(), e = arg();

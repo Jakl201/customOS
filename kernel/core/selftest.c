@@ -103,10 +103,21 @@ static void test_mouse(void) { /* movements that wait in the queue are joined; a
     struct file *f;
     struct msg m;
     const struct mouse_event *e = (const void *)m.d;
-    if (port_create("", 0, &f) < 0) { CHECK(!"port"); return; }
+    int id = port_create("", 0, &f), n = 0;
+    if (id < 0) { CHECK(!"port"); return; }
     CHECK(!input_attach(f));
     for (u32 i = 0; i < ARRAY_LEN(in); i++) input_mouse(&(struct mouse_event){.buttons = in[i].buttons, .abs = 1, .ax = in[i].x});
     for (u32 i = 0; i < ARRAY_LEN(out); i++) CHECK(!port_recv(f, &m, 0) && m.type == MSG_INPUT_MOUSE && e->buttons == out[i].buttons && e->ax == out[i].x);
+    CHECK(port_recv(f, &m, 0) == -EAGAIN);
+    u32 when[2] = {0};
+    for (int i = 0; i < 2; i++) { if (i) sleep_ns(20000000); input_mouse(&(struct mouse_event){.buttons = 1 - i}); }
+    for (int i = 0; i < 2; i++) if (!port_recv(f, &m, 0)) when[i] = e->ms;
+    CHECK(when[1] - when[0] >= 19 && when[1] - when[0] < 1000); /* read at once, but they know when they happened */
+    while (n < 1000 && !port_send(id, &(struct msg){.type = MSG_USER})) n++;
+    input_mouse(&(struct mouse_event){.buttons = 1});
+    input_mouse(&(struct mouse_event){.buttons = 0});
+    for (int i = 0; i < n; i++) CHECK(!port_recv(f, &m, 0) && m.type == MSG_USER);
+    for (int i = 0; i < 2; i++) CHECK(!port_recv(f, &m, 0) && m.type == MSG_INPUT_MOUSE && e->buttons == 1 - i); /* programs cannot fill the queue so far that a click gets lost */
     CHECK(port_recv(f, &m, 0) == -EAGAIN);
     file_put(f);
 }

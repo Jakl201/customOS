@@ -71,6 +71,7 @@ void shm_proc_exit(int pid) {
 
 /* ---- message ports ---- */
 #define PORT_QUEUE 256
+#define PORT_KEEP 64   /* places that programs cannot fill: a key, a click or the end of a program must not get lost when somebody is slow */
 struct port {
     int id;
     u32 flags;
@@ -114,10 +115,10 @@ int port_create(const char *name, u32 flags, struct file **out) {
     *out = f;
     return p->id;
 }
-static int port_push(struct port *p, const struct msg *m) { /* irq-safe */
+static int port_push(struct port *p, const struct msg *m, u32 room) { /* irq-safe */
     u64 f = irq_save();
     int r = -EAGAIN;
-    if (p->head - p->tail < PORT_QUEUE) {
+    if (p->head - p->tail < room) {
         p->ring[p->head++ % PORT_QUEUE] = *m;
         r = 0;
         wq_wake_one(&p->q);
@@ -127,7 +128,7 @@ static int port_push(struct port *p, const struct msg *m) { /* irq-safe */
     return r;
 }
 int port_send(int id, const struct msg *m) {
-    for (struct port *p = ports; p; p = p->next) if (p->id == id) return port_push(p, m);
+    for (struct port *p = ports; p; p = p->next) if (p->id == id) return port_push(p, m, PORT_QUEUE - PORT_KEEP);
     return -ENOENT;
 }
 int port_recv(struct file *file, struct msg *m, u64 timeout) {
@@ -144,7 +145,7 @@ int port_recv(struct file *file, struct msg *m, u64 timeout) {
 void port_proc_exit(int pid) {
     struct msg m = {.type = MSG_PROC_EXIT};
     m.d[0] = pid;
-    for (struct port *p = ports; p; p = p->next) if (p->flags & PORT_EXITS) port_push(p, &m);
+    for (struct port *p = ports; p; p = p->next) if (p->flags & PORT_EXITS) port_push(p, &m, PORT_QUEUE);
 }
 
 /* ---- input ---- */
@@ -157,6 +158,7 @@ int input_attach(struct file *f) {
     input_port = f->priv;
     return 0;
 }
+bool input_attached(void) { return input_port != NULL; }
 int input_set_keymap(int m) {
     int old = keymap;
     if (m >= 0 && m < KEYMAP_COUNT) keymap = m;
@@ -217,8 +219,29 @@ void input_key(int code, bool down) {
     if (!input_port) return;
     struct msg e = {.type = MSG_INPUT_KEY};
     e.d[0] = code; e.d[1] = down; e.d[2] = mods; e.d[3] = ch;
-    port_push(input_port, &e);
+    port_push(input_port, &e, PORT_QUEUE);
 }
+
+static int repeating;
+static u64 repeat_at;
+void input_key_held(int code, bool down) {
+    bool lone = code == KEY_LSHIFT || code == KEY_RSHIFT || code == KEY_LCTRL || code == KEY_RCTRL || code == KEY_LALT || code == KEY_RALT ||
+                code == KEY_LSUPER || code == KEY_RSUPER || code == KEY_CAPS || code == KEY_NUM || code == KEY_SCROLL || code == KEY_MUTE;
+    u64 f = irq_save();
+    input_key(code, down);
+    if (down) { repeating = lone ? 0 : code; repeat_at = now_ns() + 500000000; }
+    else if (code == repeating) repeating = 0;
+    irq_restore(f);
+}
+void input_tick(void) {
+    if (!repeating || now_ns() < repeat_at) return;
+    repeat_at = now_ns() + 32000000;
+    input_key(repeating, true);
+}
+bool input_caps(void) { return mods & MOD_CAPS; }
+static int keyboards, mice;
+void input_present(int k, int m) { keyboards += k; mice += m; }
+u32 input_kinds(void) { return (keyboards > 0 ? INPUT_KEYBOARD : 0) | (mice > 0 ? INPUT_MOUSE : 0); }
 
 void input_mouse(const struct mouse_event *ev) {
     static int held;    /* the buttons of the newest event in the queue */
@@ -239,6 +262,7 @@ void input_mouse(const struct mouse_event *ev) {
     }
     struct msg e = {.type = MSG_INPUT_MOUSE};
     memcpy(e.d, ev, sizeof *ev);
-    if (!port_push(p, &e)) { motion = same; held = ev->buttons; }
+    ((struct mouse_event *)e.d)->ms = (u32)(now_ns() / 1000000); /* whoever reads it may be late */
+    if (!port_push(p, &e, PORT_QUEUE)) { motion = same; held = ev->buttons; }
     irq_restore(f);
 }

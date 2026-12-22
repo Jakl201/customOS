@@ -11,6 +11,10 @@ static inline u16 inw(u16 p) { u16 v; __asm__ volatile("inw %1,%0" : "=a"(v) : "
 static inline u32 inl(u16 p) { u32 v; __asm__ volatile("inl %1,%0" : "=a"(v) : "Nd"(p)); return v; }
 static inline void io_wait(void) { outb(0x80, 0); }
 
+/* Registers of a device in memory. */
+static inline u32  mmio_read(const volatile void *p) { return *(const volatile u32 *)p; }
+static inline void mmio_write(volatile void *p, u32 v) { *(volatile u32 *)p = v; }
+
 static inline void cli(void) { __asm__ volatile("cli" ::: "memory"); }
 static inline void sti(void) { __asm__ volatile("sti" ::: "memory"); }
 static inline void cpu_relax(void) { __asm__ volatile("pause"); }
@@ -74,7 +78,7 @@ static inline bool from_user(const struct regs *r) { return (r->cs & 3) == 3; }
 
 struct cpu_info {
     char vendor[13], brand[49];
-    bool nx, smep, smap, pge, pdpe1g, umip, hypervisor, rdrand;
+    bool nx, smep, smap, pge, pdpe1g, umip, hypervisor, rdrand, mce;
 };
 extern struct cpu_info cpu;
 

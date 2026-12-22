@@ -7,7 +7,7 @@ typedef u64 efi_status;
 typedef void *efi_handle;
 typedef u16 char16;
 #define EFI_ERR(s) ((i64)(s) < 0)
-#define EFI_BUFFER_TOO_SMALL (0x8000000000000000ull | 5)
+#define EFI_LOAD_ERROR (0x8000000000000000ull | 1)
 
 typedef struct { u32 a; u16 b, c; u8 d[8]; } efi_guid;
 
@@ -18,6 +18,13 @@ struct efi_text_out {
     efi_status (*output_string)(struct efi_text_out *, const char16 *);
     void *test_string, *query_mode, *set_mode, *set_attribute;
     efi_status (*clear_screen)(struct efi_text_out *);
+};
+
+struct efi_key { u16 scan; char16 ch; };
+struct efi_text_in {
+    void *reset;
+    efi_status (*read_key)(struct efi_text_in *, struct efi_key *);
+    void *wait;
 };
 
 struct efi_mem_desc {
@@ -42,13 +49,16 @@ struct efi_boot_services {
     void *install_protocol, *reinstall_protocol, *uninstall_protocol;
     efi_status (*handle_protocol)(efi_handle, const efi_guid *, void **);
     void *reserved, *register_notify, *locate_handle, *locate_device_path, *install_config_table;
-    void *load_image, *start_image, *exit, *unload_image;
+    void *load_image, *start_image;
+    efi_status (*exit)(efi_handle, efi_status, u64 size, void *data);
+    void *unload_image;
     efi_status (*exit_boot_services)(efi_handle, u64 key);
     void *get_monotonic;
     efi_status (*stall)(u64 us);
     efi_status (*set_watchdog)(u64 seconds, u64 code, u64 size, void *data);
     void *connect, *disconnect, *open_protocol, *close_protocol, *open_info;
-    void *protocols_per_handle, *locate_handle_buffer;
+    void *protocols_per_handle;
+    efi_status (*locate_handles)(u32 how, const efi_guid *, void *key, u64 *count, efi_handle **); /* how 2: those with a protocol */
     efi_status (*locate_protocol)(const efi_guid *, void *reg, void **out);
 };
 
@@ -57,7 +67,7 @@ struct efi_config_table { efi_guid guid; void *table; };
 struct efi_system_table {
     struct efi_table_header hdr;
     char16 *vendor; u32 fw_rev;
-    efi_handle con_in_handle; void *con_in;
+    efi_handle con_in_handle; struct efi_text_in *con_in;
     efi_handle con_out_handle; struct efi_text_out *con_out;
     efi_handle std_err_handle; void *std_err;
     void *runtime;
@@ -88,8 +98,9 @@ struct efi_simple_fs {
 };
 
 struct efi_gop_mode_info {
-    u32 version, width, height, format, masks[4], pixels_per_line;
+    u32 version, width, height, format, masks[4], pixels_per_line; /* format: 0 RGBX, 1 BGRX, 2 see masks, 3 no frame buffer */
 };
+struct efi_edid { u32 size; const u8 *data; };
 struct efi_gop_mode {
     u32 max_mode, mode;
     struct efi_gop_mode_info *info;

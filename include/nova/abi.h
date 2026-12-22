@@ -18,7 +18,7 @@ enum syscall_nr {
     SYS_display_acquire, SYS_display_mode, SYS_input_attach, SYS_keymap,
     SYS_sysinfo, SYS_proclist, SYS_power, SYS_klog, SYS_pcilist,
     SYS_socket, SYS_bind, SYS_connect, SYS_listen, SYS_accept, SYS_sendto, SYS_recvfrom,
-    SYS_shutdown, SYS_netinfo, SYS_random, SYS_hwinfo, SYS_audio,
+    SYS_shutdown, SYS_netinfo, SYS_random, SYS_hwinfo, SYS_audio, SYS_settime,
     SYS_COUNT
 };
 
@@ -103,7 +103,7 @@ struct msg {
 #define PORT_EXITS 1
 
 struct key_event { i32 code, down, mods, ch; };          /* code: KEY_*, ch: unicode or 0 */
-struct mouse_event { i32 dx, dy, wheel, buttons, abs, ax, ay; }; /* wheel: positive = up, away from the user; abs: ax/ay in 0..32767 */
+struct mouse_event { i32 dx, dy, wheel, buttons, abs, ax, ay; u32 ms; }; /* wheel: positive = up, away from the user; abs: ax/ay in 0..32767; ms: when it happened, filled in by the kernel */
 #define MOD_SHIFT 1
 #define MOD_CTRL  2
 #define MOD_ALT   4
@@ -122,17 +122,22 @@ enum keycode {
     KEY_102ND = 0x56, KEY_F11, KEY_F12,
     KEY_KPENTER = 0x60, KEY_RCTRL, KEY_KPSLASH, KEY_RALT, KEY_HOME, KEY_UP, KEY_PGUP, KEY_LEFT, KEY_RIGHT, KEY_END,
     KEY_DOWN, KEY_PGDN, KEY_INSERT, KEY_DELETE, KEY_LSUPER, KEY_RSUPER, KEY_MENU, KEY_MUTE, KEY_VOLDOWN, KEY_VOLUP,
+    KEY_POWER,                  /* the button of the computer */
 };
 enum { KEYMAP_US, KEYMAP_DE, KEYMAP_COUNT };
 
 /* ---- display ---- */
-struct display_info { u32 width, height, pitch, can_modeset; u32 *fb; };
+struct display_info { u32 width, height, pitch, can_modeset; u32 *fb; u32 swapped, pad; }; /* 0x00RRGGBB, swapped: 0x00BBGGRR */
 
 /* ---- power ---- */
 enum { POWER_OFF, POWER_REBOOT };
 
-/* What the firmware tells about the machine (SMBIOS, ACPI); empty strings when it says nothing; and the size of the screen. */
-struct hwinfo { char maker[40], product[48], firmware[64]; u32 battery, cpus, cpu_mhz, width, height, pad; };
+/* What the firmware tells about the machine (SMBIOS, ACPI); empty strings when it says nothing; the size of the screen and whether it
+ * can be changed; live: the system runs from memory and keeps nothing;
+ * input: what there is to work with, INPUT_* */
+struct hwinfo { char maker[40], product[48], firmware[64]; u32 battery, cpus, cpu_mhz, width, height, can_modeset, live, input; };
+#define INPUT_KEYBOARD 1
+#define INPUT_MOUSE 2
 
 /* ---- sound: 48 kHz, 16 bit, stereo samples are written to /dev/audio ---- */
 enum { AUDIO_INFO, AUDIO_VOLUME, AUDIO_MUTE };           /* argument: struct audioinfo *, 0..100, 0 or 1 */

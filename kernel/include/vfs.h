@@ -100,6 +100,10 @@ struct blockdev {
     u64 sectors;                               /* 512 bytes each */
     int (*rw)(struct blockdev *d, u64 lba, u32 count, void *buf, bool write);
     int (*flush)(struct blockdev *d);
+    /* Only for devices that get their storage while they are used, in units of 4 KB: */
+    bool (*claim)(struct blockdev *d, u64 lba);    /* make sure that this place can be written to; false = nothing left */
+    void (*release)(struct blockdev *d, u64 lba);  /* its content is no longer needed */
+    u64  (*spare)(struct blockdev *d);             /* how many more could be claimed */
     void *priv;
     u64 start;                                 /* partition offset */
     struct blockdev *parent;

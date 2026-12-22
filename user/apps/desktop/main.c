@@ -42,6 +42,7 @@ void reload(void) {
     for (int i = 0; i < nz; i++) to_client(z[i], GUI_THEME, 0, 0, 0, 0, 0, 0);
     night = setting("night", night);
     level = CLAMP(setting("brightness", level), 20, 100);
+    mouse_speed = CLAMP(setting("mousespeed", 100), 10, 1000);
     bar_layout();
     dock_reload();
     overlay_reload();
@@ -100,10 +101,18 @@ static void start_mode(void) { /* apply the resolution chosen in the settings */
     if (!config_get("resolution", v, sizeof v) || !(x = strchr(v, 'x'))) return;
     if (atoi(v) != scr.w || atoi(x + 1) != scr.h) if (!SC(display_mode, atoi(v), atoi(x + 1))) display_open();
 }
+static void hints(void) { /* once a second: what somebody should know who starts NovaOS on this computer */
+    static int age;
+    struct hwinfo hw;
+    if (age > 12 || ++age < 3 || SC(hwinfo, &hw)) return;
+    if (age == 3 && hw.live) toast_from("nova", "NovaOS is running from memory", "Your disks are not touched. What you save is gone when you switch the computer off.");
+    if (age == 12 && hw.input != (INPUT_KEYBOARD | INPUT_MOUSE)) /* by now everything that is plugged in has been set up */
+        toast_from("settings", !hw.input ? "No keyboard and no mouse were found" : hw.input & INPUT_MOUSE ? "No keyboard was found" : "No mouse was found", "Try another USB port. A device works as soon as it is plugged in.");
+}
 static int session_tick(void) {
     static u64 second;
     int wait = 1000;
-    if (now >= second) { second = now + 1000; bar_tick(); desk_tick(); static int k; if (++k % 3 == 0) { static int had = -1; int c = trash_count() > 0; if (c != had) dock_badge(); had = c; } }
+    if (now >= second) { second = now + 1000; bar_tick(); desk_tick(); hints(); static int k; if (++k % 3 == 0) { static int had = -1; int c = trash_count() > 0; if (c != had) dock_badge(); had = c; } }
     wait = MIN(wait, (int)(second - now));
     for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) { if (now >= later[i].at) store(i); else wait = MIN(wait, (int)(later[i].at - now)); }
     if (ending < 0) return wait;

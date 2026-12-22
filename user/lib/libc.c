@@ -341,6 +341,14 @@ int timezone_offset(void) { /* a number of minutes, or the name of a zone with s
     return atoi(v) * 60;
 }
 
+void clock_apply(void) { /* the clock of the computer counts in UTC, or in local time when it is shared with Windows */
+    char v[8];
+    SC(settime, 0);
+    if (!config_get("clock", v, sizeof v) || strcmp(v, "local")) return;
+    i64 t = time_now();
+    for (int i = 0; i < 2; i++) SC(settime, t - timezone_offset()); /* again: summer time depends on the time */
+}
+
 /* ---- configuration ---- */
 #define CONF "/etc/nova.conf"
 bool config_get(const char *key, char *out, size_t cap) {

@@ -405,8 +405,12 @@ void toast_from(const char *icon, const char *title, const char *body) {
     if (panel_shown(&pop_p) && pop_id == ST_CLOCK) return; /* it is in the open list already */
     int s = 0;
     for (int i = 0; i < 4; i++) { if (!live[i].born) { s = i; break; } if (live[i].born < live[s].born) s = i; }
+    for (size_t l = strlen(n.body); l && 46 + ui_text(&note_p[s].u, F_UI, R(0, 0, NW - 82, 0), n.body, 0, false) > 84;) { /* two lines; the list behind the clock shows all of it */
+        do l--; while (l && ((n.body[l] & 0xC0) == 0x80 || n.body[l - 1] == ' '));
+        strlcpy(n.body + l, "…", sizeof n.body - l);
+    }
     live[s] = n;
-    int h = MIN(46 + ui_text(&note_p[s].u, F_UI, R(0, 0, NW - 82, 0), n.body, 0, false), 84);
+    int h = 46 + ui_text(&note_p[s].u, F_UI, R(0, 0, NW - 82, 0), n.body, 0, false);
     struct rect r = note_at(s, h);
     panel_open(&note_p[s], r, .5f, .5f);
     struct frect from = FR(r);
@@ -510,6 +514,7 @@ void confirm(const char *icon, const char *title, const char *text, const char *
     ask.yes = yes;
     ask_open(300, 94 + ui_text(&ask_p.u, F_BOLD, R(0, 0, 260, 0), title, 0, false) + 5 + ui_text(&ask_p.u, F_UI, R(0, 0, 260, 0), text, 0, false) + 70);
 }
+bool confirming(void (*yes)(void)) { return panel_shown(&ask_p) && ask.yes == yes; }
 void about_app(const char *icon) {
     const struct appinfo *a = app_by_icon(icon);
     strlcpy(ask.icon, icon, sizeof ask.icon);

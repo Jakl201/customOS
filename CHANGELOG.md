@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3 (2026-12-22)
+
+NovaOS starts on real computers: from a CD or a USB stick, without touching their disks.
+
+### Added
+
+- `python build.py --iso` writes `NovaOS.iso`, a live system that runs from memory; `python run.py --iso` tries it in a window
+- USB: driver for xHCI controllers, hubs, keyboards and mice with all their buttons and wheels; plugging in and out at any time
+- Logo with progress bar from the first second, kernel messages with the key `V`, and by themselves if the desktop does not appear
+- The power button of the computer asks before switching off; a second press means yes
+- Pointer speed in System Settings
+- Hardware clock in local time, as Windows keeps it
+- `notify`, a command that shows a notification
+- Notifications that say when the system runs from memory, and when neither keyboard nor mouse was found
+- Tests that start the image as a CD and as a stick on differently built machines, and a strict model of a USB controller
+
+### Changed
+
+- The screen takes the size that the monitor reports
+- The time is measured with whatever clock the computer has: HPET, ACPI timer, PIT or the processor's own statement
+- The sound driver looks at every controller until one has an output; with a graphics card in the computer it used to stop at the wrong one
+- Only real memory is mapped by the kernel, not the areas of firmware and devices
+- Long notifications are shortened to two lines; the list behind the clock shows all of the text
+
+### Fixed
+
+- A computer without a battery was shown with one if its firmware describes a battery that is never there, as many boards do
+- Double clicks were lost on a slow or busy computer
+- A press on the title bar stopped a window halfway to its new size
+- Keys and clicks could get lost while programs kept the desktop very busy
+
 ## 0.2 (2026-12-22)
 
 A new desktop. Every application was rewritten or redesigned for it.

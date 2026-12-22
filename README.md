@@ -8,9 +8,9 @@ A graphical operating system for 64-bit PCs, written from scratch in C and assem
 |---|---|
 | ![Light appearance](docs/light.png) | ![Applications](docs/applications.png) |
 
-NovaOS is developed and tested in the QEMU emulator. It has not been tried on a physical computer.
+NovaOS runs in a window of the QEMU emulator, or directly on a PC from a USB stick. It is developed and tested in QEMU. Nobody has reported a start on a physical computer yet, so expect surprises there.
 
-## Start it
+## Start it in a window
 
 Double-click `NovaOS.bat`, or run:
 
@@ -21,6 +21,38 @@ python run.py
 This builds what changed and opens NovaOS in a window. Files you create in `/home` are kept between runs. To shut down, choose **Shut Down…** in the NovaOS menu (the star at the upper left), or type `shutdown` in the Terminal. `Ctrl+Alt+G` releases the mouse and keyboard from the window.
 
 `python run.py --help` lists the options: memory size, sound, port forwarding, debugging.
+
+## Start it on a PC
+
+The live system runs from memory. It does not touch the disks of the computer, and everything you save in it is gone when you switch the computer off.
+
+1. Create `NovaOS.iso`:
+
+   ```powershell
+   python build.py --iso
+   ```
+
+2. Put it on a USB stick. Whatever was on the stick is lost. Either
+   - format the stick with FAT32, open `NovaOS.iso` with a double-click and copy the folders `EFI` and `NOVA` to the stick, or
+   - write the image to the stick with a program made for that, such as Rufus.
+3. Restart the computer and choose the stick. In Windows: hold `Shift` while you click **Restart**, then **Use a device**. Or press the key for the boot menu while the computer starts, often `F8`, `F11` or `F12`.
+
+`python run.py --iso` tries the image in a window first.
+
+| The computer needs | |
+|---|---|
+| Firmware | 64-bit UEFI with **Secure Boot switched off**; NovaOS is not signed |
+| Memory | 1 GB |
+| Keyboard and mouse | USB at a controller of the xHCI type, in PCs since about 2012, directly or through a hub; or PS/2 |
+| Sound | Intel HD Audio with an analogue output |
+| Network | Only Intel 82574L and close relatives (e1000e). Most PCs have a different one and stay offline. No Wi-Fi. |
+
+If something goes wrong:
+
+- **Press `V`** right after choosing the stick to see the messages of the kernel. If the desktop does not appear, they are shown after 20 seconds. A photo of them is the best report.
+- **Red and blue are swapped, the screen has the wrong size, or the clock runs too fast or too slow:** if you copied the folders, add a word to the file `NOVA\BOOT.CFG` on the stick: `swap-colours`, `resolution=1280x720` or `timer=acpi`. [ARCHITECTURE.md](ARCHITECTURE.md#booting) lists all of them.
+
+## Build it
 
 ### Requirements
 
@@ -36,6 +68,7 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 |---|---|
 | `python build.py` | Build what changed and update the disk image. Your files in `/home` and `/etc` are kept. |
 | `python build.py --fresh` | Create a new disk image. **Deletes everything stored in NovaOS.** |
+| `python build.py --iso` | Also write `NovaOS.iso`, the live system for CD and USB stick, with the keyboard layout and time zone of this computer |
 | `python tools/test.py` | Run the complete test suite in parallel virtual machines and write [TEST_RESULTS.md](TEST_RESULTS.md) |
 | `python tools/test.py finder_files terminal` | Run single test groups |
 
@@ -50,9 +83,9 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 | Application | What it does |
 |---|---|
 | **Finder** | Icon and list view, sidebar, path bar, search, Recents, Trash with Put Back, Quick Look, drag and drop, undo |
-| **Terminal** | Tabs, scrollback, search, selection; 55 commands with `help`, completion, pipes and redirection |
+| **Terminal** | Tabs, scrollback, search, selection; 56 commands with `help`, completion, pipes and redirection |
 | **Text Editor** | Undo, find and replace, wrapping, syntax colours |
-| **System Settings** | Network, sound, display, appearance, wallpaper, Dock, keyboard, time, storage |
+| **System Settings** | Network, sound, display, appearance, wallpaper, Dock, keyboard and mouse, time, storage |
 | **System Monitor** | Live graphs, processes, devices |
 | **Web Viewer** | Pages over plain HTTP, forms, bookmarks, history |
 | **Paint, Player, Calculator, Snake** | Pictures (BMP), music (WAV), sums with functions, a game |
@@ -63,7 +96,7 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 
 ### Shown only when it is real
 
-The menu bar shows a network cable instead of Wi-Fi and a power plug instead of a battery, because that is what the virtual computer has. NovaOS has no Wi-Fi driver. It recognises a battery, but cannot read its charge yet. The widgets show measured values; there is no invented weather.
+The menu bar shows a network cable instead of Wi-Fi, and a battery only on computers that have one. NovaOS has no Wi-Fi driver. It recognises a battery, but cannot read its charge yet. The widgets show measured values; there is no invented weather.
 
 ### Shortcuts
 
@@ -83,14 +116,16 @@ The menu bar shows a network cable instead of Wi-Fi and a power plug instead of 
 
 ## Below the desktop
 
-- **Kernel:** preemptive multitasking for programs and threads, a separate protected address space per process, memory allocated on first use, 65 system calls.
-- **Storage:** NovaFS, a journaling file system that stays consistent after a power cut; SATA disks, GPT partitions.
+- **Kernel:** preemptive multitasking for programs and threads, a separate protected address space per process, memory allocated on first use, 66 system calls.
+- **Storage:** NovaFS, a journaling file system that stays consistent after a power cut; SATA disks, GPT partitions; a live system in memory.
+- **USB:** xHCI controllers, hubs, keyboards and mice, which can be plugged in and out at any time.
 - **Network:** Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, HTTP client and server.
 - **Sound:** Intel HD Audio, several programs at the same time.
 
 ## Main limits
 
-- One processor core. No USB, NVMe, Wi-Fi or 3D acceleration, so most real computers would not work.
+- One processor core. No NVMe, Wi-Fi or 3D acceleration, network only with a few Intel adapters.
+- USB sticks and disks cannot be read. NovaOS cannot be installed on a computer; there it runs only as a live system.
 - No user accounts or file permissions: every program can read and change every file.
 - No encryption. The Web Viewer opens `http` pages only, without scripts or style sheets, and most of today's web needs `https`.
 - Pictures are BMP only, sounds WAV only.

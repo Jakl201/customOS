@@ -8,7 +8,7 @@ int mx, my;
 static int mods, buttons, next_id = 1;
 static struct layer *hot, *grab;        /* below the pointer; owner of the pressed button */
 static struct { struct win *w; int edge, ox, oy; struct rect start; bool moved; } drag; /* edge 0 moves the window */
-static struct { u64 t; int x, y, n; struct layer *l; int ux, uy; bool up; } click; /* the last press: where, on what, and where the button was let go */
+static struct { u32 t; int x, y, n; struct layer *l; int ux, uy; bool up; } click; /* the last press: where, on what, and where the button was let go */
 static struct { struct win *w; int hot, down; } lights = {NULL, -1, -1};
 static struct layer snap;
 static struct { struct layer l; struct canvas px; char paths[DRAG_MAX]; } file;
@@ -338,7 +338,7 @@ static void list(int port) { /* top to bottom, then the terminator */
         if (v && !v->shown) continue;
         if (v) {
             struct rect r = target(v);
-            int d[7] = {v->id, v->pid, r.x, r.y, r.w, r.h, (v == focus ? WS_FOCUS : 0) | (v->minimized || v->hidden ? WS_MIN : 0) | (v->maximized ? WS_MAX : 0) | (v->snapped ? WS_SNAP : 0)};
+            int d[7] = {v->id, v->pid, r.x, r.y, r.w, r.h, (v == focus ? WS_FOCUS : 0) | (v->minimized || v->hidden ? WS_MIN : 0) | (v->maximized ? WS_MAX : 0) | (v->snapped ? WS_SNAP : 0) | (v->anim.ms || !r_eq(v->l.r, v->want) ? WS_MOVES : 0)};
             memcpy(o.d, d, sizeof d);
             strlcpy(o.s + 28, v->title, 28);
         }
@@ -467,7 +467,7 @@ static void win_mouse(struct layer *l, int kind, int x, int y, int btn, int whee
         bool active = w == focus;
         win_focus(w);
         e = edge_at(w, x, y);
-        if (btn & 1 && (e || mods & MOD_ALT)) { drag.w = w; drag.edge = e; drag.ox = mx; drag.oy = my; drag.start = target(w); drag.moved = e; w->anim.ms = 0; return; }
+        if (btn & 1 && (e || mods & MOD_ALT)) { drag.w = w; drag.edge = e; drag.ox = mx; drag.oy = my; drag.start = target(w); drag.moved = e; return; }
         if (btn & 1 && b >= 0) { lights.down = b; lights_set(w, b); damage(w->l.r, w->l.z); return; }
         content = true;
         inside = w;
@@ -500,6 +500,7 @@ static void drag_to(void) {
     struct win *w = drag.w;
     int dx = mx - drag.ox, dy = my - drag.oy;
     if (!drag.moved && ABS(dx) < 4 && ABS(dy) < 4) return;
+    w->anim.ms = 0; /* not before: a mere press must not stop a window halfway to its new size */
     struct rect r = drag.start, a = work_area();
     if (!drag.edge) {
         if (!drag.moved && (w->maximized || w->snapped)) { /* tear off: keep the pointer over the title bar */
@@ -551,7 +552,6 @@ static void drag_window(struct win *w) {
     bool holding = grab == &w->l && buttons & 1;
     if (drag.w || click.l != &w->l || (!holding && !click.up)) return;
     drag.w = w; drag.edge = 0; drag.ox = click.x; drag.oy = click.y; drag.start = target(w); drag.moved = false;
-    w->anim.ms = 0;
     if (holding) { drag_to(); return; }
     int x = mx, y = my;
     struct layer *g = grab;
@@ -614,10 +614,16 @@ static void file_moves(int up) {
     } else if (dock_has(l)) dock_drop(file.paths); else if (desk_has(l)) desk_drop(file.paths);
 }
 
+int mouse_speed = 100;
 void pointer(const struct mouse_event *e) {
     int ox = mx, oy = my;
     if (e->abs) { mx = (int)((i64)e->ax * scr.w / 32768); my = (int)((i64)e->ay * scr.h / 32768); }
-    else { mx += e->dx; my += e->dy; }
+    else {
+        static int rx, ry; /* hundredths of a pixel that are left over */
+        rx += e->dx * mouse_speed; ry += e->dy * mouse_speed;
+        mx += rx / 100; my += ry / 100;
+        rx %= 100; ry %= 100;
+    }
     mx = CLAMP(mx, 0, scr.w - 1); my = CLAMP(my, 0, scr.h - 1);
     bool moved = mx != ox || my != oy;
     if (moved) cursor_moved(ox, oy);
@@ -650,9 +656,8 @@ void pointer(const struct mouse_event *e) {
     if (!l) return;
     int x = mx - l->r.x, y = my - l->r.y;
     if (down) {
-        u64 t = clock_ms();
-        click.n = t - click.t < 450 && ABS(mx - click.x) < 5 && ABS(my - click.y) < 5 ? click.n + 1 : 1;
-        click.t = t; click.x = mx; click.y = my; click.l = l; click.up = false;
+        click.n = e->ms - click.t < 450 && ABS(mx - click.x) < 5 && ABS(my - click.y) < 5 ? click.n + 1 : 1; /* the desktop may have been busy in between */
+        click.t = e->ms; click.x = mx; click.y = my; click.l = l; click.up = false;
         grab = l;
         l->mouse(l, MOUSE_DOWN, x, y, down, 0, click.n);
     } else if (up) {
@@ -682,6 +687,7 @@ static bool shortcut(const struct key_event *k) {
         return true;
     }
     if (!k->down) return false;
+    if (k->code == KEY_POWER) { power_button(); return true; }
     if (k->code == KEY_MUTE) { volume_change(0, true); return true; }
     if (k->code == KEY_VOLDOWN || k->code == KEY_VOLUP) { volume_change(k->code == KEY_VOLUP ? 6 : -6, false); return true; }
     if (k->mods & MOD_ALT) {
