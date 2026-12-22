@@ -1,0 +1,177 @@
+; Kernel entry, interrupt stubs, system call entry and context switch.
+bits 64
+default rel
+
+extern kmain
+extern isr_dispatch
+extern syscall_dispatch
+global kernel_entry
+global isr_table
+global syscall_entry
+global context_switch
+global thread_trampoline
+global enter_user
+extern thread_start
+
+section .text.entry
+kernel_entry:                       ; rdi = struct boot_info *
+    cli
+    lea rsp, [boot_stack_top]
+    xor ebp, ebp
+    call kmain
+.hang:
+    hlt
+    jmp .hang
+
+section .text
+
+%macro PUSH_REGS 0
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push rbp
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+%endmacro
+%macro POP_REGS 0
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+%endmacro
+
+%assign i 0
+%rep 256
+isr_stub_%+i:
+  %if (i == 8) || (i >= 10 && i <= 14) || (i == 17) || (i == 21) || (i == 29) || (i == 30)
+  %else
+    push qword 0                    ; keep the frame uniform when the CPU pushes no error code
+  %endif
+    push qword i
+    jmp isr_common
+%assign i i+1
+%endrep
+
+isr_common:
+    test byte [rsp + 24], 3         ; interrupted CS: from user mode?
+    jz .from_kernel
+    swapgs
+.from_kernel:
+    PUSH_REGS
+    mov rdi, rsp
+    lea rbp, [rsp + 8*8]            ; let backtraces continue through the saved rbp
+    cld
+    call isr_dispatch
+isr_return:
+    POP_REGS
+    test byte [rsp + 24], 3
+    jz .to_kernel
+    swapgs
+.to_kernel:
+    add rsp, 16
+    iretq
+
+syscall_entry:
+    swapgs
+    mov [gs:8], rsp                 ; stash the user stack pointer
+    mov rsp, [gs:0]                 ; per-thread kernel stack
+    push qword 0x1B
+    push qword [gs:8]
+    push r11
+    push qword 0x23
+    push rcx
+    push qword 0
+    push qword 0x100                ; pseudo vector: system call
+    PUSH_REGS
+    mov rdi, rsp
+    xor ebp, ebp
+    sti
+    call syscall_dispatch
+    cli
+    POP_REGS
+    add rsp, 16
+    pop rcx                         ; rip
+    add rsp, 8
+    pop r11                         ; rflags
+    pop rsp                         ; user stack
+    swapgs
+    o64 sysret
+
+; int user_memcpy(void *dst, const void *src, size_t n): 0, or 1 when a page could not be provided.
+; The page fault handler continues at user_memcpy_fail; nothing is on the stack at that point.
+global user_memcpy, user_memcpy_fail
+user_memcpy:
+    mov rcx, rdx
+    rep movsb
+    xor eax, eax
+    ret
+user_memcpy_fail:
+    mov eax, 1
+    ret
+
+; void context_switch(u64 *save_rsp, u64 load_rsp)
+context_switch:
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov [rdi], rsp
+    mov rsp, rsi
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+; First code executed by every new thread. r12 = function, r13 = argument.
+thread_trampoline:
+    mov rdi, r12
+    mov rsi, r13
+    xor ebp, ebp
+    call thread_start
+    ud2
+
+; void enter_user(struct regs *frame): leave the kernel through a prepared frame
+enter_user:
+    cli
+    mov rsp, rdi
+    jmp isr_return
+
+section .rodata
+align 8
+isr_table:
+%assign i 0
+%rep 256
+    dq isr_stub_%+i
+%assign i i+1
+%endrep
+
+section .bss
+align 16
+boot_stack:
+    resb 32768
+boot_stack_top:

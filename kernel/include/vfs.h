@@ -1,0 +1,117 @@
+#pragma once
+#include <sched.h>
+
+struct inode;
+struct fs;
+struct file;
+
+struct file_ops {
+    ssize_t (*read)(struct file *f, void *buf, size_t n);
+    ssize_t (*write)(struct file *f, const void *buf, size_t n);
+    int     (*poll)(struct file *f);
+    void    (*release)(struct file *f);
+};
+
+struct file {
+    u32 refs, type, flags;
+    u64 pos;
+    const struct file_ops *ops;
+    void *priv;
+    struct inode *inode;
+};
+
+/* Filesystem driver interface. All calls run under fs->lock. */
+struct fs_ops {
+    int (*lookup)(struct inode *dir, const char *name, struct inode **out);
+    int (*create)(struct inode *dir, const char *name, u32 type, struct inode **out);
+    int (*unlink)(struct inode *dir, const char *name, bool want_dir);
+    int (*rename)(struct inode *od, const char *on, struct inode *nd, const char *nn);
+    ssize_t (*read)(struct inode *i, void *buf, size_t n, u64 off);
+    ssize_t (*write)(struct inode *i, const void *buf, size_t n, u64 off);
+    int (*truncate)(struct inode *i, u64 size);
+    int (*readdir)(struct inode *dir, u64 *cookie, struct dirent *out); /* 1 entry, 0 end */
+    int (*sync)(struct fs *fs);
+    int (*statfs)(struct fs *fs, struct statfs *out);
+    void (*evict)(struct inode *i);                    /* last reference dropped */
+};
+
+struct inode {
+    struct fs *fs;
+    u64 ino, size;
+    u32 type, nlink, refs;
+    i64 mtime, ctime;
+    void *priv;
+    const struct file_ops *dev;                        /* FT_CHAR */
+    struct inode *next;                                /* per-fs cache */
+};
+
+struct fs {
+    const char *name;
+    const struct fs_ops *ops;
+    struct inode *root, *cache;
+    struct mutex lock;
+    u32 dev;
+    void *priv;
+};
+
+int  vfs_mount(const char *path, struct fs *fs);
+int  vfs_canon(char *out, const char *cwd, const char *path); /* absolute, no . or .. */
+int  vfs_open(const char *abspath, u32 flags, struct file **out);
+int  vfs_stat(const char *abspath, struct stat *st);
+int  vfs_mkdir(const char *abspath);
+int  vfs_unlink(const char *abspath, bool dir);
+int  vfs_rename(const char *from, const char *to);
+int  vfs_truncate(const char *abspath, u64 size);
+int  vfs_statfs(const char *abspath, struct statfs *out);
+int  vfs_sync(void);
+int  vfs_read_all(const char *abspath, u8 **data, size_t *size);
+
+struct file *file_new(u32 type, u32 flags, const struct file_ops *ops, void *priv);
+struct file *file_get(struct file *f);
+void file_put(struct file *f);
+ssize_t file_read(struct file *f, void *buf, size_t n);
+ssize_t file_write(struct file *f, const void *buf, size_t n);
+i64  file_seek(struct file *f, i64 off, int whence);
+int  file_stat(struct file *f, struct stat *st);
+int  file_readdir(struct file *f, struct dirent *d);
+int  file_poll(struct file *f);
+
+/* inode cache helpers for filesystem drivers */
+struct inode *inode_get(struct fs *fs, u64 ino, bool *fresh);
+void inode_ref(struct inode *i);
+void inode_put(struct inode *i);
+
+struct fs *tmpfs_create(const char *name);
+void devfs_init(void);
+int  devfs_add(const char *name, const struct file_ops *ops, void *priv);
+
+/* pipes and terminals */
+int  pipe_create(struct file **r, struct file **w);
+int  pty_create(struct file **master, struct file **slave);
+int  tty_ctl(struct file *f, int op, u64 arg);
+void tty_console_init(void);                    /* serial console terminal, /dev/console */
+void tty_console_input(char c);
+struct proc;
+void tty_set_foreground(struct file *f, int pid);
+
+/* block devices */
+struct blockdev {
+    char name[16];
+    u64 sectors;                               /* 512 bytes each */
+    int (*rw)(struct blockdev *d, u64 lba, u32 count, void *buf, bool write);
+    int (*flush)(struct blockdev *d);
+    void *priv;
+    u64 start;                                 /* partition offset */
+    struct blockdev *parent;
+    struct blockdev *next;
+    u8 type_guid[16];
+};
+extern u64 disk_read_sectors, disk_write_sectors;
+extern struct blockdev *blockdevs;
+void blockdev_register(struct blockdev *d);    /* also scans for GPT partitions */
+int  blk_read(struct blockdev *d, u64 lba, u32 count, void *buf);
+int  blk_write(struct blockdev *d, u64 lba, u32 count, const void *buf);
+int  blk_flush(struct blockdev *d);
+
+int  novafs_mount(struct blockdev *d, struct fs **out);
+void novafs_shutdown(void);

@@ -1,0 +1,56 @@
+# Changelog
+
+## 0.2 (2026-12-22)
+
+A new desktop. Every application was rewritten or redesigned for it.
+
+### Added
+
+- Menu bar that belongs to the active application, with working menus for every program
+- Dock with magnification, running indicators, minimised windows, reordering and Trash
+- Glass surfaces with blur, bent edges and light rims; light and dark appearance, seven accent colours, four wallpapers
+- Control Center, calendar with notifications, network, sound and power panels, widgets, overview of all applications with search
+- Finder with icon and list view, sidebar, search, Trash, Quick Look, drag and drop, undo
+- Terminal with tabs, search and selection; `fastfetch`, `help` with explanations, `whoami`, `open`, `volume`, `play`, `windows -l` and `-f`
+- Outline typefaces, icons and symbols that are sharp at every size
+- Sound driver for Intel HD Audio, Player, system sounds, volume keys
+- Night Light, brightness, Do Not Disturb, choice of resolution, time zone and keyboard in System Settings
+- Tests that operate the whole desktop with mouse and keyboard
+
+### Changed
+
+- Updating the disk image removes system files that no longer exist and never touches files you changed
+- Messages in windows are full sentences instead of system errors
+- `sysfetch` is now `fastfetch`; the Launcher became part of the applications overview
+
+### Fixed
+
+- A press could land a few pixels away from where it was made while the computer was busy
+- Quick drags of a window were lost on slow computers
+- The mouse wheel scrolled in the wrong direction
+- Many smaller faults, listed in the [development log](DEVELOPMENT_LOG.md), entry 11
+
+## 0.1 (2026-12-22)
+
+First complete version.
+
+### Added
+
+- UEFI loader, 64-bit kernel with memory protection, preemptive multitasking, threads, processes and 63 system calls
+- Drivers: AHCI (SATA), e1000e network, PCI, PS/2 keyboard and mouse, virtio tablet, framebuffer with mode setting, serial port, ACPI shutdown and reboot
+- NovaFS with a metadata journal, memory file system, device files
+- Network stack with TCP, UDP, ICMP, DHCP and DNS
+- Desktop with window manager, taskbar, start menu, notifications, two themes and ten applications
+- Shell and about 50 commands
+- Parallel test suite in virtual machines, with power loss, robustness and fuzz tests
+- `run.py` and `NovaOS.bat` for daily use, kernel debugging with LLDB
+
+### Fixed before release
+
+- Kernel crash through `close` with a 64-bit descriptor number
+- System freeze when a program with a very large reservation ended
+- Kernel panic when memory ran out during a system call
+- Files could be closed by another thread while a system call was using them
+- Delays of up to 128 ms for interactive programs under processor load
+- Reboot under the Windows hypervisor
+- Lost keyboard input while the shell started

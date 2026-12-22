@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html><head><title>NovaOS Help</title></head><body>
+<h1>NovaOS Help</h1>
+<p>A short tour of the desktop. There are two more pages: <a href="keys.html">Keyboard Shortcuts</a> and <a href="terminal.html">Terminal Guide</a>.</p>
+<ul>
+<li><a href="#menubar">Menu bar</a></li><li><a href="#dock">Dock</a></li><li><a href="#windows">Windows</a></li><li><a href="#finder">Finder</a></li><li><a href="#look">Appearance and settings</a></li><li><a href="#sound">Sound</a></li><li><a href="#network">Network and web pages</a></li><li><a href="#trouble">When something goes wrong</a></li><li><a href="#type">Typefaces</a></li>
+</ul>
+
+<h2 id="menubar">Menu bar</h2>
+<p>The bar at the top belongs to the application you are using. Next to the star is its name, then come its menus. When no window is active, the menus belong to the desktop and the Finder.</p>
+<table>
+<tr><th>On the right</th><th>What a click opens</th></tr>
+<tr><td>Speaker</td><td>Volume, mute and the output device</td></tr>
+<tr><td>Network</td><td>State of the wired connection, address and traffic</td></tr>
+<tr><td>Plug or battery</td><td>Power source, Restart and Shut Down</td></tr>
+<tr><td>Magnifier</td><td>Search for applications, files and settings</td></tr>
+<tr><td>Switches</td><td>Control Center: dark mode, night light, do not disturb, brightness, volume</td></tr>
+<tr><td>Date and time</td><td>Calendar and past notifications</td></tr>
+</table>
+
+<h2 id="dock">Dock</h2>
+<p>Click an icon to open an application or to bring its windows forward. A dot marks applications that are running. Click the icon of the active application to minimise its window; minimised windows wait on the right side of the Dock, next to the Trash.</p>
+<ul>
+<li>Right-click an icon to open a new window, to keep it in the Dock or to quit the application.</li>
+<li>Drag icons to change their order.</li>
+<li>Size and magnification are in <em>System Settings, Desktop &amp; Dock</em>.</li>
+</ul>
+
+<h2 id="windows">Windows</h2>
+<p>Drag a window by its upper area. The three round buttons close it, minimise it and let it fill the screen. Drag a window to the left or right edge of the screen to fill half of it, or to the top to fill all of it. Any edge or corner changes the size.</p>
+
+<h2 id="finder">Finder</h2>
+<p>The Finder shows your folders as icons or as a list. Press <kbd>Space</kbd> to look into the selected file without opening it, and <kbd>F2</kbd> to rename it. Files can be dragged to other folders, to the sidebar, to the desktop, to the Trash and into other windows.</p>
+<p>What you delete goes to the Trash first. <em>Put Back</em> in its menu returns a file to where it was. <em>Edit, Undo</em> reverses the last move, copy or rename.</p>
+
+<h2 id="look">Appearance and settings</h2>
+<p>System Settings holds the light and dark appearance, the accent colour, wallpapers, the screen resolution, the keyboard layout and the time zone. Every change applies at once and is stored in <code>/etc/nova.conf</code>.</p>
+
+<h2 id="sound">Sound</h2>
+<p>NovaOS plays through Intel High Definition Audio. Several programs can play at the same time. Open a WAV file in the Finder to hear it, or use <code>play song.wav</code> in the Terminal.</p>
+
+<h2 id="network">Network and web pages</h2>
+<p>A wired connection is set up automatically. Web Viewer reads pages over plain HTTP. It does not support encrypted pages (https), scripts and style sheets, so many modern web sites cannot be opened.</p>
+
+<h2 id="trouble">When something goes wrong</h2>
+<p>A program that does not answer can be ended in <em>System Monitor, Processes</em>. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Delete</kbd> to open it. Kernel messages are shown by the command <code>dmesg</code>. The file system keeps a journal, so it stays intact when the power fails.</p>
+
+<h2 id="type">Typefaces</h2>
+<p>The interface is set in Aileron by Sora Sagano (CC0, no rights reserved). Terminal and Text Editor use JetBrains Mono, copyright 2020 The JetBrains Mono Project Authors, under the <a href="../fonts/OFL.txt">SIL Open Font License 1.1</a>.</p>
+</body></html>

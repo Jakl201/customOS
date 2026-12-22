@@ -1,0 +1,186 @@
+/* Window system protocol (messages to and from the "desktop" port) and the immediate-mode toolkit. */
+#pragma once
+#include <gfx.h>
+
+enum gui_msg {
+    /* client -> server; d[0] = window id unless noted */
+    GUI_CREATE = MSG_USER,  /* d: reply port, w, h, flags, min w, min h; then GUI_TITLE */
+    GUI_TITLE,              /* s + 4: up to 51 bytes */
+    GUI_ICON,               /* s + 4: icon name, also identifies the application */
+    GUI_BUFFER,             /* d: win, shm id, w, h */
+    GUI_GLASS,              /* d: win, index, count, x << 16 | y, w << 16 | h, radius << 16 | style; takes effect with the next PRESENT */
+    GUI_PRESENT,            /* d: win, x, y, w, h */
+    GUI_DESTROY,
+    GUI_CURSOR,             /* d: win, shape */
+    GUI_LIGHTS,             /* d: win, x, y: centre of the close button */
+    GUI_DRAG,               /* the press that was just delivered moves the window */
+    GUI_ZOOM,               /* toggle between the user's size and the full work area */
+    GUI_SIZE,               /* d: win, w, h: the application wants another size */
+    GUI_MENU,               /* d: win, kind | last << 8; s + 8: next 48 bytes of the menu text, see gui.c */
+    GUI_POPUP,              /* d: win, x, y: show the menu of kind 1 there */
+    GUI_DRAG_FILE,          /* d: win, last << 8; s + 8: next 48 bytes of a list of paths; the press that was just delivered drags files */
+    GUI_NOTIFY,             /* d[0]: 1 = last part; s + 4: text, title and body separated by \n */
+    GUI_RELOAD,             /* configuration changed: theme, wallpaper, dock */
+    GUI_MODE,               /* d: width, height */
+    GUI_LIST,               /* d: reply port; answered with GUI_WINDOW messages, id 0 ends the list */
+    GUI_READ,               /* d: win (0 = menu bar, menus, Dock and panels), reply port: write what is visible to READ_FILE; also passed on to the client */
+    GUI_FRAMES,             /* d: reply port; the answer has d: frames drawn since the last question, microseconds for one, for the longest one, milliseconds since then */
+    /* server -> client */
+    GUI_CREATED,            /* d: win, w, h */
+    GUI_KEY,                /* d: win, code, down, mods, ch */
+    GUI_MOUSE,              /* d: win, kind, x, y, buttons | 64 while a file is dragged | mods << 8, wheel, clicks */
+    GUI_RESIZE,             /* d: win, w, h */
+    GUI_CLOSE,              /* the user asked to close; echoed back as a sign of life */
+    GUI_FOCUS,              /* d: win, focused */
+    GUI_THEME,
+    GUI_COMMAND,            /* d: win, kind, hash of menu and entry; hash 0 = the popup was dismissed */
+    GUI_DROP,               /* d: win, last << 8; s + 8: next 48 bytes of the dropped paths; the pointer position precedes it */
+    GUI_WINDOW,             /* d: id, pid, x, y, w, h, WS_* state; title from s + 28 */
+};
+enum { MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP, MOUSE_WHEEL, MOUSE_LEAVE };
+enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS };
+enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8 };
+#define WIN_FIXED 1         /* not resizable */
+
+#define READ_FILE "/tmp/.window"
+struct glass_region { struct rect r; int radius, style; };
+
+/* ---- look: colours are straight ARGB, many of them translucent so they work on glass too ---- */
+struct theme { bool dark; u32 bg, card, fill, hover, line, text, muted, faint, accent, on_accent, select, danger, good; };
+extern struct theme T;
+void theme_load(void);
+u32  theme_accent(int i, const char **name);   /* 0 when i is out of range */
+#define WIN_RADIUS 22
+#define SIDE_INSET 8
+#define TOOL_H 56           /* height of a unified toolbar */
+#define TITLE_H 40          /* height of a plain title bar */
+
+/* ---- toolkit ---- */
+struct ui {
+    struct canvas c;
+    int w, h;
+    int mx, my;             /* pointer, -1 when outside */
+    bool down, pressed, released, right, dbl, focused;
+    bool carry;             /* a file is being dragged over the window */
+    int wheel;
+    int key, ch, mods;      /* key press being delivered in this frame, 0 = none */
+    int cursor;
+    u64 now;                /* ms */
+    u64 active, focus;      /* widget ids */
+    int press_x, press_y;
+    bool again;             /* run another frame right away, before showing this one */
+    bool moving;            /* an animation is running: next frame in a few milliseconds */
+    struct rect live;       /* the part of the window that takes pointer input now */
+    int ng;
+    struct glass_region g[12]; /* regions through which the desktop shows, set again in every frame */
+    int lx, ly;             /* centre of the close button */
+    int grip;               /* height of the area at the top that moves the window */
+};
+bool ui_hover(struct ui *u, struct rect r);
+bool ui_click(struct ui *u, struct rect r);     /* pressed and released inside */
+u64  ui_id(struct rect r);
+float ui_anim(struct ui *u, u64 id, float target, float ms); /* value moving smoothly towards target */
+
+/* window structure */
+struct rect ui_sidebar(struct ui *u, int width);             /* inset glass panel; returns the area below the window buttons */
+void ui_titlebar(struct ui *u, const char *title);           /* plain centred title */
+void ui_toolbar(struct ui *u, struct rect r);                /* fades out what scrolls below a toolbar */
+void ui_header(struct ui *u, int right, const char *title, const char *note); /* toolbar of a window without sidebar; right: where its buttons start */
+void ui_status(struct ui *u, struct rect r, const char *left, const char *right); /* bar at the lower edge */
+void ui_glass(struct ui *u, struct rect r, int radius, int style); /* lets the desktop shine through */
+void ui_capsule(struct ui *u, struct rect r);                /* floating glass group for toolbar buttons */
+bool ui_tool(struct ui *u, struct rect r, const char *symbol, bool on, bool enabled);
+bool ui_side_item(struct ui *u, struct rect r, const char *symbol, const char *label, bool selected);
+void ui_heading(struct ui *u, int x, int y, const char *text);
+
+enum { BTN_NORMAL, BTN_PRIMARY, BTN_DANGER };
+bool ui_button(struct ui *u, struct rect r, const char *label);
+bool ui_button2(struct ui *u, struct rect r, const char *label, int kind, bool enabled);
+bool ui_switch(struct ui *u, struct rect r, bool *v);         /* the switch alone, right-aligned in r */
+bool ui_slider(struct ui *u, struct rect r, int *v, int max); /* true while it changes */
+bool ui_segmented(struct ui *u, struct rect r, const char *const *labels, int n, int *sel); /* a label starting with ':' is a symbol */
+int  ui_field(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint);  /* 1 = changed, 2 = enter */
+int  ui_search(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint); /* same, as a glass capsule */
+int  ui_line(struct ui *u, struct rect r, int font, char *buf, size_t cap, const char *hint); /* just the text, without a frame */
+void ui_focus(struct ui *u, const char *buf);
+void ui_select(int from, int to);                            /* selection of the focused field */
+/* Vertical scroll state for a region; draws the bar and returns the (clamped) offset. */
+int  ui_scroll(struct ui *u, struct rect view, int content, int *off);
+void ui_card(struct ui *u, struct rect r);
+int  ui_text(struct ui *u, int font, struct rect r, const char *s, u32 col, bool draw); /* word-wrapped; returns the height */
+
+/* Modal sheets. ui_dialog returns -1 while open, otherwise the button index; buttons[0] is the default one. */
+int  ui_dialog(struct ui *u, const char *icon, const char *title, const char *text, const char *const *buttons, int n);
+int  ui_prompt(struct ui *u, const char *title, char *buf, size_t cap, const char *const *ok_cancel, bool first);
+int  ui_filedialog(struct ui *u, const char *title, char *path, size_t cap, bool save); /* -1 open, 0 cancelled, 1 accepted */
+struct rect ui_sheet(struct ui *u, int w, int h);            /* an own sheet: call in every frame while it is open, draw into the result, */
+void ui_sheet_end(struct ui *u, bool done);                  /* and end it with this */
+bool sheet_open(struct ui *u);                               /* used by gui.c: input is withheld from the window below */
+void sheet_frame_begin(struct ui *u);
+void sheet_frame_end(struct ui *u);
+
+/* ---- menus: the global menu bar and context menus are described by calls made in every frame ---- */
+enum { CMD_OFF = 1, CMD_ON = 2 };
+void ui_menu(struct ui *u, const char *title);               /* starts a menu in the menu bar */
+void ui_submenu(struct ui *u, const char *title);
+void ui_submenu_end(struct ui *u);
+bool ui_command(struct ui *u, const char *label, const char *keys, int flags); /* true when chosen, or when its shortcut was pressed */
+void ui_separator(struct ui *u);
+void ui_edit_commands(struct ui *u);                         /* cut, copy, paste, select all: arrive as Ctrl+X, C, V, A at the focused text */
+void ui_edit_menu(struct ui *u);                             /* an Edit menu with just these */
+void ui_popup_open(struct ui *u, const char *id);            /* at the pointer */
+bool ui_popup(struct ui *u, const char *id);                 /* true: describe the entries, then call ui_popup_end */
+void ui_popup_end(struct ui *u);
+u32  menu_hash(const char *menu, const char *entry);
+bool key_matches(const char *keys, int code, int ch, int mods);
+
+/* ---- applications ---- */
+struct app {
+    const char *title, *icon;
+    int w, h, min_w, min_h;
+    u32 flags;
+    void (*frame)(struct ui *);
+    void (*tick)(void);     /* called every tick_ms; return via app_redraw() to repaint */
+    int tick_ms;
+    int fds[8], nfds;       /* extra descriptors to watch; may change while the application runs */
+    void (*on_fd)(int fd);
+    bool (*on_close)(void); /* return false to stay open */
+    void (*on_drop)(const char *paths); /* files were dropped on the window, one path per line; the pointer is up to date */
+};
+void app_prepare(struct app *a);                /* makes app_title() usable before app_run() */
+int  app_run(struct app *a);
+void app_redraw(void);
+void app_quit(void);
+void app_title(const char *t);
+void app_resize(int w, int h);
+void app_drag_file(const char *paths);          /* turns the current press into a file drag; one path per line */
+#define DRAG_MAX 4096
+int  desktop_port(void);
+void desktop_send(int type, int a, int b, int c);
+
+struct appinfo { char exec[48], name[32], icon[24], group[24], desc[64]; };
+int  apps_load(struct appinfo *out, int max);
+const struct appinfo *app_find(const char *icon_or_exec);
+
+/* ---- files ---- */
+int  dir_list(const char *path, struct dirent **out, bool hidden); /* sorted, directories first; returns the count, caller frees */
+const char *file_icon(const char *path, u32 type);
+const char *file_kind(const char *path, u32 type);
+void file_label(const char *path, char *out, size_t cap);    /* name to show: applications without path */
+void open_path(const char *path);               /* with the matching application */
+bool bmp_load(const char *path, struct canvas *c);
+int  bmp_save(const char *path, const struct canvas *c);
+
+bool next_path(const char **list, char *out, size_t cap); /* takes one line from a list of paths */
+void date_label(char *out, size_t cap, i64 t);  /* "Today at 16:35" */
+
+/* clipboard, shared through /tmp: text, or files as a list of paths */
+void clip_set(const char *s, size_t n);
+char *clip_get(void);
+void clip_set_files(const char *paths, bool cut);
+bool clip_has_files(void);
+char *clip_get_files(bool *cut);                /* NULL when the clipboard holds no files */
+
+/* wallpapers */
+int  wallpaper_list(int i, const char **id, const char **name);
+void wallpaper_draw(struct canvas *c, const char *id, bool dark);

@@ -1,0 +1,12 @@
+# program|name|icon|group|description
+/apps/files|Finder|files|Utilities|Browse, organise and open your files and folders.
+/apps/terminal|Terminal|terminal|Utilities|Command line access to the system.
+/apps/editor|Text Editor|editor|Productivity|Write and edit text files and source code.
+/apps/browser|Web Viewer|browser|Productivity|Read pages over HTTP and the NovaOS help.
+/apps/settings|System Settings|settings|System|Appearance, display, sound, network and keyboard.
+/apps/calculator|Calculator|calculator|Productivity|Arithmetic and scientific functions.
+/apps/monitor|System Monitor|monitor|System|Processes, processor, memory and network activity.
+/apps/paint|Paint|paint|Creativity|Draw pictures and view images.
+/apps/player|Player|player|Creativity|Listen to sound files.
+/apps/snake|Snake|snake|Games|The classic game.
+/apps/about|About NovaOS|about|System|Version and hardware of this computer.

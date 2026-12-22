@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""NovaOS build system: compiles loader, kernel and user programs, then assembles the disk image.
+
+  python build.py            build everything (incremental) and update the disk image
+  python build.py --fresh    recreate the disk image from scratch (drops user files)
+  python build.py --clean    delete all build products
+Needs only Python 3, clang/lld and nasm. Output goes to %LOCALAPPDATA%/NovaOS (outside synced folders);
+override with NOVA_BUILD.
+"""
+import concurrent.futures, glob, os, re, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+os.chdir(ROOT)
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+OUT = os.environ.get('NOVA_BUILD') or os.path.join(os.environ.get('LOCALAPPDATA', ROOT + '/build'), 'NovaOS')
+
+def tool(name):
+    p = shutil.which(name)
+    if p: return p
+    for pat in (os.path.expanduser('~/scoop/apps/*/current/bin/') + name + '.exe', os.path.expanduser('~/scoop/apps/*/current/') + name + '.exe',
+                'C:/Program Files/LLVM/bin/' + name + '.exe', 'C:/Program Files/NASM/' + name + '.exe', 'C:/Program Files/qemu/' + name + '.exe'):
+        hit = glob.glob(pat)
+        if hit: return hit[0]
+    sys.exit('error: %s not found; install LLVM and NASM (e.g. "scoop install llvm nasm qemu")' % name)
+
+WARN = '-Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers -Wno-address-of-packed-member'.split()
+COMMON = '-std=gnu17 -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing -O2 -g -Iinclude'.split() + WARN
+LOADER = '-target x86_64-unknown-windows -fshort-wchar -mno-red-zone -mno-stack-arg-probe -mgeneral-regs-only'.split()
+KERNEL = '-target x86_64-unknown-none-elf -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fno-pic -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -Ikernel/include -Ilib'.split()
+USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DNOVA_USER -Iuser/lib -ffunction-sections -fdata-sections'.split()
+
+class Build:
+    def __init__(self):
+        self.jobs = []; self.rebuilt = 0; self.cc = tool('clang'); self.nasm = tool('nasm'); self.lld = tool('ld.lld'); self.link = tool('lld-link')
+
+    def run(self, cmd):
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode: raise RuntimeError(' '.join(map(str, cmd[:1] + cmd[-3:])) + '\n' + r.stdout + r.stderr)
+        if r.stderr.strip(): print(r.stderr.strip())
+
+    def stale(self, out, deps):
+        if not os.path.exists(out): return True
+        t = os.path.getmtime(out)
+        return any(not os.path.exists(d) or os.path.getmtime(d) > t for d in deps)
+
+    def obj(self, src, sub, flags):
+        out = os.path.join(OUT, 'obj', sub, src.replace('/', '_').replace('\\', '_') + '.o')
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        self.jobs.append((src, out, flags))
+        return out
+
+    def compile_one(self, job):
+        src, out, flags = job
+        dep = out + '.d'; deps = [src, 'build.py']
+        if os.path.exists(dep):
+            deps += [d for d in re.sub(r'\\\r?\n', ' ', open(dep).read()).split(': ', 1)[-1].replace('\\ ', '\0').split() if d]
+        if not self.stale(out, deps) and os.path.exists(dep): return False
+        if src.endswith('.asm'):
+            self.run([self.nasm, '-f', 'elf64', '-g', '-F', 'dwarf', '-MD', dep, '-o', out, src])
+        else:
+            self.run([self.cc] + flags + ['-MMD', '-MF', dep, '-c', src, '-o', out])
+        return True
+
+    def compile_all(self):
+        jobs, self.jobs = self.jobs, []; errors = []
+        with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as ex:
+            for f in [ex.submit(self.compile_one, j) for j in jobs]:
+                try: self.rebuilt += f.result()
+                except RuntimeError as e: errors.append(str(e))
+        if errors: sys.exit('\n'.join(errors) + '\nbuild failed: %d file(s)' % len(errors))
+
+    def ld(self, cmd, out, deps):
+        if self.stale(out, deps):
+            self.run(cmd); self.rebuilt += 1
+
+def test_image(path):
+    """A new disk image from what has been built, with neutral settings and without any user data."""
+    import mkimage
+    mkimage.build(OUT, OUT + "/loader.efi", OUT + "/kernel.elf", OUT + "/root", fresh=True, image=path, conf={"keymap": "us", "timezone": "0", "theme": "dark"})
+
+def main():
+    if '--clean' in sys.argv:
+        for d in ('obj', 'gen', 'root', 'loader.efi', 'kernel.elf'):
+            p = os.path.join(OUT, d)
+            shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.path.exists(p) and os.remove(p)
+        return
+    t0 = time.time(); b = Build(); gen = os.path.join(OUT, 'gen'); root = os.path.join(OUT, 'root')
+    for d in (gen, root + '/bin', root + '/apps', root + '/sys/fonts', root + '/home/Music'): os.makedirs(d, exist_ok=True)
+
+    import novafont
+    fonts = {k: os.path.join(root, 'sys/fonts', k + '.nvf') for k in novafont.FACES}
+    fsrc = ['tools/novafont.py', 'assets/fonts/sans.json', 'assets/fonts/mono.json']
+    if b.stale(gen + '/font8x16.h', fsrc) or any(b.stale(p, fsrc) for p in fonts.values()):
+        open(gen + '/font8x16.h', 'w').write(novafont.kernel_header())
+        for k, p in fonts.items(): open(p, 'wb').write(novafont.pack(novafont.FACES[k]()))
+    if b.stale(root + '/sys/fonts/OFL.txt', ['assets/fonts/OFL.txt']): shutil.copyfile('assets/fonts/OFL.txt', root + '/sys/fonts/OFL.txt') # the licence stays with the typeface
+    for f in os.listdir(root + '/sys/fonts'):
+        if f[:-4] not in fonts and f != 'OFL.txt': os.remove(root + '/sys/fonts/' + f)
+
+    import melody
+    music = root + '/home/Music/Nova Morning.wav'
+    if b.stale(music, ['tools/melody.py']): open(music, 'wb').write(melody.wav())
+
+    loader = [b.obj('boot/loader.c', 'boot', COMMON + LOADER)]
+    ksrc = sorted(glob.glob('kernel/**/*.c', recursive=True) + glob.glob('kernel/**/*.asm', recursive=True)) + ['lib/string.c']
+    kobj = [b.obj(s.replace('\\', '/'), 'kernel', COMMON + KERNEL + ['-I' + gen]) for s in ksrc]
+    ulib = [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in sorted(glob.glob('user/lib/*.c') + glob.glob('user/lib/*.asm')) + ['lib/string.c']]
+    progs = []
+    for kind in ('bin', 'apps'):
+        for s in sorted(glob.glob('user/%s/*.c' % kind)):
+            progs.append((kind, os.path.basename(s)[:-2], [b.obj(s.replace('\\', '/'), 'user', COMMON + USER)]))
+        for d in sorted(glob.glob('user/%s/*/' % kind)): # multi-file programs live in a directory
+            srcs = sorted(glob.glob(d + '*.c'))
+            if srcs: progs.append((kind, os.path.basename(d.rstrip('/\\')), [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in srcs]))
+    b.compile_all()
+
+    efi = OUT + '/loader.efi'; kern = OUT + '/kernel.elf'
+    b.ld([b.link, '/subsystem:efi_application', '/entry:efi_main', '/nodefaultlib', '/out:' + efi] + loader, efi, loader)
+    b.ld([b.lld, '-T', 'kernel/kernel.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', kern] + kobj, kern, kobj + ['kernel/kernel.ld'])
+    for kind, name, objs in progs:
+        out = '%s/%s/%s' % (root, kind, name); dbg = OUT + '/obj/user/' + name + '.elf'
+        b.ld([b.lld, '-T', 'user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', dbg] + objs + ulib, dbg, objs + ulib + ['user/user.ld'])
+        if b.stale(out, [dbg]): b.run([tool('llvm-objcopy'), '--strip-all', dbg, out])
+    for kind in ('bin', 'apps'): # drop programs whose source is gone
+        for f in os.listdir(root + '/' + kind):
+            if f not in [p[1] for p in progs if p[0] == kind]: os.remove('%s/%s/%s' % (root, kind, f))
+
+    import imagelock, mkimage
+    with imagelock.ImageLock(OUT + '/novaos.img', 'update the image'): mkimage.build(OUT, efi, kern, root, fresh='--fresh' in sys.argv)
+    print('built %d file(s) in %.1fs -> %s' % (b.rebuilt, time.time() - t0, os.path.join(OUT, 'novaos.img')))
+
+if __name__ == '__main__': main()

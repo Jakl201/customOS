@@ -1,0 +1,386 @@
+/* System call dispatch. Every pointer coming from user space is validated here. */
+#include <vfs.h>
+#include <ipc.h>
+#include <irq.h>
+#include <dev.h>
+#include <net.h>
+#include <klog.h>
+
+static u64 nsyscalls;
+#define IO_CHUNK 65536
+
+static struct file *fget(int fd) { return fd >= 0 && fd < MAX_FDS ? current->proc->fds[fd] : NULL; }
+static int fd_install(struct file *f) {
+    for (int i = 0; i < MAX_FDS; i++) if (!current->proc->fds[i]) { current->proc->fds[i] = f; return i; }
+    file_put(f);
+    return -EMFILE;
+}
+/* Copy a path from user space and make it absolute. */
+static int upath(char *out, u64 u) {
+    char *raw = kmalloc(PATH_MAX);
+    if (!raw) return -ENOMEM;
+    int e = strncpy_from_user(raw, (const char *)u, PATH_MAX);
+    if (e == 0) e = -ENOENT;
+    if (e > 0) e = vfs_canon(out, current->proc->cwd, raw);
+    kfree(raw);
+    return e;
+}
+
+static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
+    struct file *f = fget(fd);
+    if (!f) return -EBADF;
+    if (!vm_range_ok(current->proc->vm, ubuf, n, write ? VMA_R : VMA_W)) return -EFAULT;
+    if (!n) return 0;
+    file_get(f); /* another thread may close it while we sleep */
+    u8 small[512], *k = n <= sizeof small ? small : kmalloc(MIN(n, IO_CHUNK));
+    i64 done = 0, r = k ? 0 : -ENOMEM;
+    while (k && (size_t)done < n) {
+        size_t c = MIN(n - (size_t)done, IO_CHUNK);
+        if (write) {
+            if ((r = copy_from_user(k, (void *)(ubuf + (u64)done), c))) break;
+            r = file_write(f, k, c);
+        } else {
+            r = file_read(f, k, c);
+            if (r > 0 && copy_to_user((void *)(ubuf + (u64)done), k, (size_t)r)) r = -EFAULT;
+        }
+        if (r <= 0) break;
+        done += r;
+        if ((size_t)r < c || (!write && f->type != FT_FILE)) break; /* short transfer: report it */
+    }
+    if (k != small) kfree(k);
+    file_put(f);
+    return done ? done : r;
+}
+
+static i64 sys_open(u64 upathp, u32 flags) {
+    char path[PATH_MAX];
+    struct file *f;
+    int e = upath(path, upathp);
+    if (!e) e = vfs_open(path, flags, &f);
+    return e ? e : fd_install(f);
+}
+
+static i64 sys_spawn(u64 up, u64 uargv, u64 uopts) {
+    char path[PATH_MAX];
+    struct spawn_opts o;
+    int e = upath(path, up);
+    if (e) return e;
+    if (copy_from_user(&o, (void *)uopts, sizeof o)) return -EFAULT;
+    char *argv[64], *buf = kmalloc(32768);
+    if (!buf) return -ENOMEM;
+    int argc = 0;
+    size_t used = 0;
+    for (; argc < 64; argc++) {
+        u64 p;
+        if (copy_from_user(&p, (void *)(uargv + (u64)argc * 8), 8)) { kfree(buf); return -EFAULT; }
+        if (!p) break;
+        int l = strncpy_from_user(buf + used, (const char *)p, 32768 - used);
+        if (l < 0) { kfree(buf); return -E2BIG; }
+        argv[argc] = buf + used;
+        used += (size_t)l + 1;
+    }
+    i64 r = argc == 64 ? -E2BIG : proc_spawn(path, argv, argc, &o, current->proc);
+    kfree(buf);
+    return r;
+}
+
+static i64 sys_poll(u64 ufds, u32 n, i64 timeout_ms) {
+    struct pollfd p[MAX_FDS];
+    if (n > MAX_FDS || copy_from_user(p, (void *)ufds, n * sizeof *p)) return -EFAULT;
+    u64 deadline = timeout_ms < 0 ? FOREVER : now_ns() + (u64)timeout_ms * 1000000;
+    u64 fl = irq_save();
+    int ready, e = 0;
+    for (;;) {
+        ready = 0;
+        for (u32 i = 0; i < n; i++) {
+            struct file *f = fget(p[i].fd);
+            p[i].revents = f ? (i16)(file_poll(f) & (p[i].events | POLLERR | POLLHUP)) : POLLERR;
+            ready += p[i].revents != 0;
+        }
+        if (ready || e || !timeout_ms) break;
+        e = wq_wait(&poll_waitq, deadline);
+        if (e == -EINTR) break;
+    }
+    irq_restore(fl);
+    if (e == -EINTR && !ready) return e;
+    return copy_to_user((void *)ufds, p, n * sizeof *p) ? -EFAULT : ready;
+}
+
+static i64 sys_sysinfo(u64 u) {
+    struct sysinfo s = {0};
+    struct heap_stats h;
+    struct netinfo ni;
+    heap_get_stats(&h);
+    s.mem_total = pmm_total();
+    s.mem_free = pmm_free_bytes();
+    s.kheap_bytes = (h.slab_pages + h.big_pages) * PAGE_SIZE;
+    s.uptime_ns = now_ns();
+    s.idle_ns = sched_idle_ns();
+    s.ctx_switches = sched_switches();
+    for (int i = 0x20; i < 0x100; i++) s.interrupts += irq_count(i);
+    s.syscalls = nsyscalls;
+    for (struct proc *p = proc_list; p; p = p->next) s.procs++;
+    s.threads = sched_thread_count();
+    s.disk_reads = disk_read_sectors;
+    s.disk_writes = disk_write_sectors;
+    if (!net_info(&ni)) { s.net_rx = ni.rx_bytes; s.net_tx = ni.tx_bytes; }
+    strlcpy(s.cpu, cpu.brand, sizeof s.cpu);
+    strlcpy(s.version, NOVA_VERSION, sizeof s.version);
+    return copy_to_user((void *)u, &s, sizeof s);
+}
+
+static i64 sys_list(u64 u, int max, bool pci) {
+    size_t sz = pci ? sizeof(struct pciinfo) : sizeof(struct procinfo);
+    if (max <= 0) return -EINVAL;
+    if (max > 256) max = 256;
+    void *k = kzalloc((size_t)max * sz);
+    if (!k) return -ENOMEM;
+    int n = 0;
+    if (pci) {
+        struct pciinfo *o = k;
+        for (struct pci_dev *d = pci_devs; d && n < max; d = d->next, n++) {
+            o[n] = (struct pciinfo){d->bus, d->dev, d->fn, d->cls, d->sub, d->prog, d->vendor, d->device, ""};
+            strlcpy(o[n].driver, d->driver ? d->driver : "", sizeof o[n].driver);
+        }
+    } else n = proc_list_info(k, max);
+    int e = copy_to_user((void *)u, k, (size_t)n * sz);
+    kfree(k);
+    return e ? e : n;
+}
+
+/* The first process to acquire the display owns it, and with it mode setting and raw input. */
+static int display_owner;
+static bool owns_display(void) {
+    if (display_owner && !proc_find(display_owner)) display_owner = 0;
+    return !display_owner || display_owner == current->proc->pid;
+}
+static i64 sys_display_acquire(u64 u) {
+    if (!owns_display()) return -EBUSY;
+    struct display_info i;
+    int e = fb_info(&i);
+    if (e) return e;
+    fb_console_enable(false);
+    i.fb = (u32 *)vm_map_device(current->proc->vm, fb_phys(), (size_t)i.pitch * i.height, PTE_WC);
+    if (!i.fb) return -ENOMEM;
+    display_owner = current->proc->pid;
+    return copy_to_user((void *)u, &i, sizeof i);
+}
+
+static i64 two_fds(int e, struct file *a, struct file *b, u64 u) {
+    if (e) return e;
+    int fd[2] = {fd_install(a), -1};
+    if (fd[0] < 0) { file_put(b); return fd[0]; }
+    fd[1] = fd_install(b);
+    if (fd[1] < 0) { file_put(a); current->proc->fds[fd[0]] = NULL; return fd[1]; }
+    return copy_to_user((void *)u, fd, sizeof fd);
+}
+
+static i64 dispatch(struct regs *r) {
+    u64 a = r->rdi, b = r->rsi, c = r->rdx, d = r->r10;
+    char path[PATH_MAX];
+    struct file *f, *g;
+    int e;
+    switch (r->rax) {
+    case SYS_exit: proc_exit((int)a);
+    case SYS_thread_create: return proc_thread_create(a, b, c);
+    case SYS_thread_exit: thread_exit();
+    case SYS_futex_wait: return futex_wait(a, (u32)b, c == FOREVER ? FOREVER : c * 1000000);
+    case SYS_futex_wake: return futex_wake(a, (int)b);
+    case SYS_spawn: return sys_spawn(a, b, c);
+    case SYS_waitpid: {
+        int st = 0;
+        i64 pid = proc_wait((int)a, &st, (u32)c);
+        if (pid > 0 && b && copy_to_user((void *)b, &st, 4)) return -EFAULT;
+        return pid;
+    }
+    case SYS_kill: return proc_kill((int)a, 137);
+    case SYS_getpid: return current->proc->pid;
+    case SYS_yield: yield(); return 0;
+    case SYS_sleep: sleep_ns(a); return 0;
+    case SYS_clock: return a == CLOCK_REALTIME ? realtime() : (i64)now_ns();
+    case SYS_mmap: { u64 p = vm_map_anon(current->proc->vm, 0, a, VMA_R | VMA_W); return p ? (i64)p : -ENOMEM; }
+    case SYS_munmap: return vm_unmap(current->proc->vm, a, b);
+
+    case SYS_open: return sys_open(a, (u32)b);
+    case SYS_close:
+        if (!(f = fget((int)a))) return -EBADF;
+        current->proc->fds[(int)a] = NULL; /* the same truncation as in fget: a is a 64-bit user value */
+        file_put(f);
+        return 0;
+    case SYS_read: return sys_rw((int)a, b, c, false);
+    case SYS_write: return sys_rw((int)a, b, c, true);
+    case SYS_seek: case SYS_ttyctl: { /* like all calls that may sleep, keep the file while another thread could close it */
+        if (!(f = fget((int)a))) return -EBADF;
+        file_get(f);
+        i64 ret = r->rax == SYS_seek ? file_seek(f, (i64)b, (int)c) : tty_ctl(f, (int)b, c);
+        file_put(f);
+        return ret;
+    }
+    case SYS_stat: case SYS_fstat: {
+        struct stat st;
+        if (r->rax == SYS_fstat) { if (!(f = fget((int)a))) return -EBADF; file_get(f); e = file_stat(f, &st); file_put(f); }
+        else if (!(e = upath(path, a))) e = vfs_stat(path, &st);
+        return e ? e : copy_to_user((void *)b, &st, sizeof st);
+    }
+    case SYS_readdir: {
+        struct dirent de;
+        if (!(f = fget((int)a))) return -EBADF;
+        file_get(f);
+        e = file_readdir(f, &de);
+        file_put(f);
+        return e <= 0 ? e : copy_to_user((void *)b, &de, sizeof de) ? -EFAULT : 1;
+    }
+    case SYS_mkdir: return (e = upath(path, a)) ? e : vfs_mkdir(path);
+    case SYS_unlink: return (e = upath(path, a)) ? e : vfs_unlink(path, false);
+    case SYS_rmdir: return (e = upath(path, a)) ? e : vfs_unlink(path, true);
+    case SYS_rename: {
+        char to[PATH_MAX];
+        if ((e = upath(path, a)) || (e = upath(to, b))) return e;
+        return vfs_rename(path, to);
+    }
+    case SYS_truncate: return (e = upath(path, a)) ? e : vfs_truncate(path, b);
+    case SYS_chdir: {
+        struct stat st;
+        if ((e = upath(path, a)) || (e = vfs_stat(path, &st))) return e;
+        if (st.type != FT_DIR) return -ENOTDIR;
+        strlcpy(current->proc->cwd, path, PATH_MAX);
+        return 0;
+    }
+    case SYS_getcwd: {
+        size_t l = strlen(current->proc->cwd) + 1;
+        return b < l ? -ENAMETOOLONG : copy_to_user((void *)a, current->proc->cwd, l);
+    }
+    case SYS_dup2: {
+        if (!(f = fget((int)a)) || b >= MAX_FDS) return -EBADF;
+        if (a == b) return (i64)b;
+        g = current->proc->fds[b];
+        current->proc->fds[b] = file_get(f);
+        if (g) file_put(g);
+        return (i64)b;
+    }
+    case SYS_pipe: e = pipe_create(&f, &g); return two_fds(e, f, g, a);
+    case SYS_openpty: e = pty_create(&f, &g); return two_fds(e, f, g, a);
+    case SYS_sync: return vfs_sync();
+    case SYS_statfs: {
+        struct statfs sf;
+        if ((e = upath(path, a)) || (e = vfs_statfs(path, &sf))) return e;
+        return copy_to_user((void *)b, &sf, sizeof sf);
+    }
+    case SYS_poll: return sys_poll(a, (u32)b, (i64)c);
+
+    case SYS_port_create: {
+        char name[32] = "";
+        if (a && (e = strncpy_from_user(name, (char *)a, sizeof name)) < 0) return e;
+        int id = port_create(name, (u32)b, &f), fd;
+        if (id < 0) return id;
+        if ((fd = fd_install(f)) < 0) return fd;
+        return (i64)id << 32 | fd;
+    }
+    case SYS_port_find: {
+        char name[32];
+        if ((e = strncpy_from_user(name, (char *)a, sizeof name)) < 0) return e;
+        return port_find(name);
+    }
+    case SYS_send: {
+        struct msg m;
+        if (copy_from_user(&m, (void *)b, sizeof m)) return -EFAULT;
+        if (m.type < MSG_USER) return -EPERM; /* kernel message types cannot be forged */
+        m.pid = current->proc->pid;
+        return port_send((int)a, &m);
+    }
+    case SYS_recv: {
+        struct msg m;
+        if (!(f = fget((int)a))) return -EBADF;
+        file_get(f);
+        e = port_recv(f, &m, c == FOREVER ? FOREVER : c * 1000000);
+        file_put(f);
+        return e ? e : copy_to_user((void *)b, &m, sizeof m);
+    }
+    case SYS_shm_create: return shm_create(a);
+    case SYS_shm_map: return shm_map((int)a, b);
+    case SYS_shm_grant: return shm_grant((int)a, (int)b);
+    case SYS_shm_close: return shm_close((int)a);
+    case SYS_display_acquire: return sys_display_acquire(a);
+    case SYS_display_mode: return owns_display() ? fb_set_mode((u32)a, (u32)b) : -EPERM;
+    case SYS_input_attach: return !owns_display() ? -EPERM : (f = fget((int)a)) ? input_attach(f) : -EBADF;
+    case SYS_keymap: return input_set_keymap((int)a);
+
+    case SYS_sysinfo: return sys_sysinfo(a);
+    case SYS_proclist: return sys_list(a, (int)b, false);
+    case SYS_pcilist: return sys_list(a, (int)b, true);
+    case SYS_power:
+        klog("power: %s requested by %s\n", a == POWER_REBOOT ? "reboot" : "shutdown", current->proc->name);
+        vfs_sync();
+        novafs_shutdown();
+        if (a == POWER_REBOOT) machine_reboot(); else machine_poweroff();
+    case SYS_klog: {
+        char *k = kmalloc(65536);
+        if (!k) return -ENOMEM;
+        size_t n = klog_read(k, MIN(b, 65536));
+        e = copy_to_user((void *)a, k, n);
+        kfree(k);
+        return e ? e : (i64)n;
+    }
+    case SYS_hwinfo: { struct hwinfo hw; machine_info(&hw); return copy_to_user((void *)a, &hw, sizeof hw); }
+    case SYS_audio: {
+        struct audioinfo ai;
+        if (a == AUDIO_VOLUME) { audio_set((int)MIN(b, 100ul), -1); return 0; }
+        if (a == AUDIO_MUTE) { audio_set(-1, b != 0); return 0; }
+        if (a != AUDIO_INFO) return -EINVAL;
+        audio_info(&ai);
+        return copy_to_user((void *)b, &ai, sizeof ai);
+    }
+    case SYS_random: {
+        u8 k[256];
+        if (b > sizeof k) return -EINVAL;
+        for (u64 i = 0; i < b; i += 8) { u64 v = random_u64(); memcpy(k + i, &v, MIN(b - i, 8)); }
+        return copy_to_user((void *)a, k, b);
+    }
+
+    case SYS_socket: e = sock_create((int)a, &f); return e ? e : fd_install(f);
+    case SYS_netinfo: {
+        struct netinfo ni;
+        e = net_info(&ni);
+        return e ? e : copy_to_user((void *)a, &ni, sizeof ni);
+    }
+    case SYS_bind: case SYS_connect: case SYS_listen: case SYS_accept: case SYS_shutdown: case SYS_sendto: case SYS_recvfrom: {
+        if (!(f = fget((int)a))) return -EBADF;
+        if (f->type != FT_SOCK) return -EINVAL;
+        struct sockaddr sa = {0};
+        file_get(f);
+        i64 ret = -EFAULT;
+        switch (r->rax) {
+        case SYS_bind: if (!copy_from_user(&sa, (void *)b, sizeof sa)) ret = sock_bind(f, &sa); break;
+        case SYS_connect: if (!copy_from_user(&sa, (void *)b, sizeof sa)) ret = sock_connect(f, &sa); break;
+        case SYS_listen: ret = sock_listen(f, (int)b); break;
+        case SYS_shutdown: ret = sock_shutdown(f); break;
+        case SYS_accept:
+            ret = sock_accept(f, &g, &sa);
+            if (!ret) { ret = fd_install(g); if (b && ret >= 0 && copy_to_user((void *)b, &sa, sizeof sa)) ret = -EFAULT; }
+            break;
+        case SYS_sendto: case SYS_recvfrom: {
+            u8 *k = c <= 65536 ? kmalloc(c + 1) : NULL;
+            if (!k) { ret = -EMSGSIZE; break; }
+            if (r->rax == SYS_sendto) {
+                if (!copy_from_user(k, (void *)b, c) && !copy_from_user(&sa, (void *)d, sizeof sa)) ret = sock_sendto(f, k, c, &sa);
+            } else {
+                ret = sock_recvfrom(f, k, c, &sa, r->r8 == FOREVER ? FOREVER : r->r8 * 1000000);
+                if (ret >= 0 && (copy_to_user((void *)b, k, (size_t)ret) || (d && copy_to_user((void *)d, &sa, sizeof sa)))) ret = -EFAULT;
+            }
+            kfree(k);
+            break;
+        }
+        }
+        file_put(f);
+        return ret;
+    }
+    }
+    return -ENOSYS;
+}
+
+void syscall_dispatch(struct regs *r) {
+    nsyscalls++;
+    r->rax = (u64)dispatch(r);
+    cli();
+    return_to_user_work();
+}

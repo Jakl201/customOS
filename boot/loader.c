@@ -1,0 +1,269 @@
+/* NovaOS UEFI loader.
+ *
+ * Loads \nova\kernel.elf from the EFI system partition, picks a graphics mode,
+ * builds the initial page tables (identity map, direct map, kernel image),
+ * leaves boot services and jumps to the kernel. */
+#include "efi.h"
+#include <nova/boot.h>
+#include <nova/elf.h>
+
+static struct efi_system_table *ST;
+static struct efi_boot_services *BS;
+
+void *memset(void *d, int c, size_t n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
+void *memcpy(void *d, const void *s, size_t n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
+
+static const efi_guid GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
+static const efi_guid GUID_SIMPLE_FS    = {0x964e5b22, 0x6459, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
+static const efi_guid GUID_GOP          = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
+static const efi_guid GUID_SMBIOS3       = {0xF2FD1544, 0x9794, 0x4A2C, {0x99,0x2E,0xE5,0xBB,0xCF,0x20,0xE3,0x94}};
+static const efi_guid GUID_SMBIOS        = {0xEB9D2D31, 0x2D88, 0x11D3, {0x9A,0x16,0x00,0x90,0x27,0x3F,0xC1,0x4D}};
+static const efi_guid GUID_ACPI20       = {0x8868e871, 0xe4f1, 0x11d3, {0xbc,0x22,0x00,0x80,0xc7,0x3c,0x88,0x81}};
+
+static void puts16(const char *s) {
+    char16 buf[128];
+    int n = 0;
+    while (*s && n < 125) {
+        if (*s == '\n') buf[n++] = '\r';
+        buf[n++] = (u8)*s++;
+    }
+    buf[n] = 0;
+    ST->con_out->output_string(ST->con_out, buf);
+}
+
+static NORETURN void fail(const char *msg, efi_status st) {
+    char hex[24] = " (0x0000000000000000)\n";
+    for (int i = 0; i < 16; i++) hex[19 - i] = "0123456789abcdef"[(st >> (i * 4)) & 15];
+    puts16("NovaOS loader error: ");
+    puts16(msg);
+    puts16(hex);
+    for (;;) __asm__ volatile("hlt");
+}
+
+static void *alloc_pages(u64 n) {
+    u64 a = 0xFFFFFFFFull; /* stay below 4 GiB: always covered by the maps we build */
+    efi_status s = BS->allocate_pages(EFI_ALLOC_MAX, EFI_LOADER_DATA, n, &a);
+    if (EFI_ERR(s)) fail("out of memory", s);
+    memset((void *)a, 0, n * PAGE_SIZE);
+    return (void *)a;
+}
+
+static bool guid_eq(const efi_guid *a, const efi_guid *b) {
+    const u8 *x = (const u8 *)a, *y = (const u8 *)b;
+    for (int i = 0; i < 16; i++) if (x[i] != y[i]) return false;
+    return true;
+}
+
+/* Read a whole file; NULL when missing. */
+static void *read_file(struct efi_file *root, const char16 *path, u64 *size_out) {
+    struct efi_file *f;
+    if (EFI_ERR(root->open(root, &f, path, 1, 0))) return NULL;
+    u64 size = 0;
+    f->set_position(f, ~0ull);
+    f->get_position(f, &size);
+    f->set_position(f, 0);
+    u8 *buf = alloc_pages((size + PAGE_SIZE) / PAGE_SIZE);
+    u64 got = 0;
+    while (got < size) {
+        u64 n = size - got;
+        efi_status s = f->read(f, &n, buf + got);
+        if (EFI_ERR(s) || !n) fail("file read error", s);
+        got += n;
+    }
+    f->close(f);
+    *size_out = size;
+    return buf;
+}
+
+#define PTE_P 1ull
+#define PTE_W 2ull
+#define PTE_PS 0x80ull
+
+static u64 *next_table(u64 *t, u32 idx) {
+    if (!(t[idx] & PTE_P)) t[idx] = (u64)alloc_pages(1) | PTE_P | PTE_W;
+    return (u64 *)(t[idx] & 0x000FFFFFFFFFF000ull);
+}
+
+static void map_2m(u64 *pml4, u64 va, u64 pa) {
+    u64 *pd = next_table(next_table(pml4, (va >> 39) & 511), (va >> 30) & 511);
+    pd[(va >> 21) & 511] = pa | PTE_P | PTE_W | PTE_PS;
+}
+
+static void map_4k(u64 *pml4, u64 va, u64 pa) {
+    u64 *pd = next_table(next_table(pml4, (va >> 39) & 511), (va >> 30) & 511);
+    next_table(pd, (va >> 21) & 511)[(va >> 12) & 511] = pa | PTE_P | PTE_W;
+}
+
+/* "key=WxH" style lookup inside the command line. */
+static bool cfg_resolution(const char *s, u32 *w, u32 *h) {
+    static const char key[] = "resolution=";
+    for (; *s; s++) {
+        u32 i = 0;
+        while (key[i] && s[i] == key[i]) i++;
+        if (key[i]) continue;
+        s += i;
+        u32 v[2] = {0, 0};
+        for (int k = 0; k < 2; k++) {
+            while (*s >= '0' && *s <= '9') v[k] = v[k] * 10 + (u32)(*s++ - '0');
+            if (*s == 'x') s++;
+        }
+        *w = v[0]; *h = v[1];
+        return v[0] && v[1];
+    }
+    return false;
+}
+
+static void setup_graphics(struct boot_info *bi) {
+    struct efi_gop *gop;
+    if (EFI_ERR(BS->locate_protocol(&GUID_GOP, NULL, (void **)&gop))) return;
+    u32 want_w = 1440, want_h = 900;
+    cfg_resolution(bi->cmdline, &want_w, &want_h);
+    for (u32 m = 0; m < gop->mode->max_mode; m++) {
+        struct efi_gop_mode_info *mi;
+        u64 sz;
+        if (EFI_ERR(gop->query_mode(gop, m, &sz, &mi))) continue;
+        if (mi->width == want_w && mi->height == want_h && mi->format <= 1) {
+            gop->set_mode(gop, m);
+            break;
+        }
+    }
+    struct efi_gop_mode_info *mi = gop->mode->info;
+    if (mi->format > 1) return; /* no linear 32-bit framebuffer */
+    bi->fb_phys = gop->mode->fb_base;
+    bi->fb_width = mi->width;
+    bi->fb_height = mi->height;
+    bi->fb_pitch = mi->pixels_per_line * 4;
+    bi->fb_format = mi->format == 0 ? 1 : 0;
+}
+
+/* Name of the machine and of its firmware from the SMBIOS tables. */
+static void copy_string(char *out, u64 cap, const u8 *strings, u8 index) {
+    u64 n = 0;
+    if (!index) return;
+    while (--index) { while (*strings) strings++; if (!*++strings) return; }
+    while (strings[n] && n < cap - 1) { out[n] = strings[n] >= ' ' && strings[n] < 127 ? (char)strings[n] : ' '; n++; }
+    while (n && out[n - 1] == ' ') n--;
+    out[n] = 0;
+}
+static void read_smbios(struct boot_info *bi, const u8 *entry, bool v3) {
+    u64 at = v3 ? *(const u64 *)(entry + 0x10) : *(const u32 *)(entry + 0x18), len = v3 ? *(const u32 *)(entry + 0x0C) : *(const u16 *)(entry + 0x16);
+    const u8 *p = (const u8 *)at, *end = p + len;
+    while (p + 4 <= end && p[1] >= 4 && p[0] != 127) {
+        const u8 *str = p + p[1], *q = str;
+        while (q + 1 < end && (q[0] || q[1])) q++;
+        if (p[0] == 0 && p[1] > 5) {
+            char v[48] = "", n[40] = "";
+            copy_string(n, sizeof n, str, p[4]);
+            copy_string(v, sizeof v, str, p[5]);
+            u64 k = 0;
+            for (char *s = n; *s && k < sizeof bi->firmware - 1; s++) bi->firmware[k++] = *s;
+            if (k && *v && k < sizeof bi->firmware - 2) bi->firmware[k++] = ' ';
+            for (char *s = v; *s && k < sizeof bi->firmware - 1; s++) bi->firmware[k++] = *s;
+        }
+        if (p[0] == 1 && p[1] > 5) { copy_string(bi->maker, sizeof bi->maker, str, p[4]); copy_string(bi->product, sizeof bi->product, str, p[5]); }
+        p = q + 2;
+    }
+}
+
+efi_status efi_main(efi_handle image, struct efi_system_table *st) {
+    ST = st;
+    BS = st->bs;
+    BS->set_watchdog(0, 0, 0, NULL);
+    puts16("NovaOS UEFI loader\n");
+
+    struct efi_loaded_image *li;
+    struct efi_simple_fs *fs;
+    struct efi_file *root;
+    efi_status s = BS->handle_protocol(image, &GUID_LOADED_IMAGE, (void **)&li);
+    if (EFI_ERR(s)) fail("no loaded image protocol", s);
+    s = BS->handle_protocol(li->device, &GUID_SIMPLE_FS, (void **)&fs);
+    if (EFI_ERR(s)) fail("boot volume has no filesystem", s);
+    s = fs->open_volume(fs, &root);
+    if (EFI_ERR(s)) fail("cannot open boot volume", s);
+
+    struct boot_info *bi = alloc_pages((sizeof *bi + PAGE_SIZE - 1) / PAGE_SIZE);
+    bi->magic = BOOT_MAGIC;
+
+    u64 size;
+    char *cfg = read_file(root, u"\\nova\\boot.cfg", &size);
+    if (cfg)
+        for (u64 i = 0; i < size && i < sizeof bi->cmdline - 1; i++)
+            bi->cmdline[i] = cfg[i] < ' ' ? ' ' : cfg[i];
+
+    u8 *elf = read_file(root, u"\\nova\\kernel.elf", &size);
+    if (!elf) fail("\\nova\\kernel.elf not found", 0);
+    struct elf64_ehdr *eh = (void *)elf;
+    if (*(u32 *)elf != ELF_MAGIC || eh->machine != EM_X86_64) fail("kernel is not an x86_64 ELF", 0);
+
+    u64 lo = ~0ull, hi = 0;
+    struct elf64_phdr *ph = (void *)(elf + eh->phoff);
+    for (int i = 0; i < eh->phnum; i++) {
+        if (ph[i].type != PT_LOAD) continue;
+        lo = MIN(lo, ph[i].vaddr);
+        hi = MAX(hi, ph[i].vaddr + ph[i].memsz);
+    }
+    if (lo != KERNEL_VBASE) fail("unexpected kernel base address", lo);
+    u64 kpages = ALIGN_UP(hi - lo, PAGE_SIZE) / PAGE_SIZE;
+    u8 *kmem = alloc_pages(kpages);
+    for (int i = 0; i < eh->phnum; i++)
+        if (ph[i].type == PT_LOAD)
+            memcpy(kmem + (ph[i].vaddr - lo), elf + ph[i].offset, ph[i].filesz);
+    bi->kernel_phys = (u64)kmem;
+    bi->kernel_size = kpages * PAGE_SIZE;
+
+    for (u64 i = 0; i < st->config_count; i++)
+        if (guid_eq(&st->config[i].guid, &GUID_ACPI20)) bi->rsdp = (u64)st->config[i].table;
+    for (u64 i = 0; i < st->config_count && !bi->product[0]; i++) {
+        bool v3 = guid_eq(&st->config[i].guid, &GUID_SMBIOS3);
+        if (v3 || guid_eq(&st->config[i].guid, &GUID_SMBIOS)) read_smbios(bi, st->config[i].table, v3);
+    }
+
+    setup_graphics(bi);
+
+    /* Memory map buffer first: size it generously, the map grows as we allocate. */
+    u64 map_cap = 32 * PAGE_SIZE, map_size = map_cap, key, dsize;
+    u32 dver;
+    u8 *map = alloc_pages(32);
+    s = BS->get_memory_map(&map_size, map, &key, &dsize, &dver);
+    if (EFI_ERR(s)) fail("get_memory_map", s);
+    u64 top = 1ull << 32;
+    for (u64 o = 0; o < map_size; o += dsize) {
+        struct efi_mem_desc *d = (void *)(map + o);
+        if (d->type == EFI_CONVENTIONAL) top = MAX(top, d->phys + d->pages * PAGE_SIZE);
+    }
+
+    u64 *pml4 = alloc_pages(1);
+    for (u64 a = 0; a < top; a += 1ull << 21) {
+        map_2m(pml4, a, a);
+        map_2m(pml4, HHDM_BASE + a, a);
+    }
+    for (u64 i = 0; i < kpages; i++) map_4k(pml4, KERNEL_VBASE + i * PAGE_SIZE, (u64)kmem + i * PAGE_SIZE);
+
+    for (int tries = 0;; tries++) {
+        map_size = map_cap;
+        s = BS->get_memory_map(&map_size, map, &key, &dsize, &dver);
+        if (EFI_ERR(s)) fail("get_memory_map", s);
+        s = BS->exit_boot_services(image, key);
+        if (!EFI_ERR(s)) break;
+        if (tries == 8) fail("exit_boot_services", s);
+    }
+
+    /* Boot services are gone: translate the memory map, no more firmware calls. */
+    for (u64 o = 0; o < map_size && bi->mem_count < BOOT_MAX_MEM; o += dsize) {
+        struct efi_mem_desc *d = (void *)(map + o);
+        u32 t = BMEM_RESERVED;
+        switch (d->type) {
+        case EFI_CONVENTIONAL: t = BMEM_FREE; break;
+        case EFI_LOADER_CODE: case EFI_LOADER_DATA: case EFI_BS_CODE: case EFI_BS_DATA: t = BMEM_RECLAIM; break;
+        case EFI_ACPI_RECLAIM: case EFI_ACPI_NVS: t = BMEM_ACPI; break;
+        }
+        struct boot_mem *last = bi->mem_count ? &bi->mem[bi->mem_count - 1] : NULL;
+        if (last && last->type == t && last->base + last->pages * PAGE_SIZE == d->phys) last->pages += d->pages;
+        else bi->mem[bi->mem_count++] = (struct boot_mem){d->phys, d->pages, t, 0};
+    }
+
+    __asm__ volatile("cli");
+    __asm__ volatile("mov %0, %%cr3" :: "r"((u64)pml4) : "memory");
+    ((__attribute__((sysv_abi, noreturn)) void (*)(struct boot_info *))eh->entry)(
+        (struct boot_info *)(HHDM_BASE + (u64)bi));
+}

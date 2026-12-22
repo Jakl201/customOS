@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><title>Terminal Guide</title></head><body>
+<h1>Terminal Guide</h1>
+<p>The Terminal runs <code>sh</code>, the shell of NovaOS. Type a command and press <kbd>Enter</kbd>. <kbd>Tab</kbd> completes names, <kbd>↑</kbd> brings back earlier commands. <a href="index.html">Back to the overview</a></p>
+<h2>First steps</h2>
+<pre>help              list of the commands
+help ls           how one command is used
+fastfetch         information about this computer
+ls /home          what is in a folder
+cd Documents      go to a folder, cd .. goes back
+cat notes.txt     show a file
+mkdir Work        create a folder
+touch list.txt    create an empty file</pre>
+<h2>Combining commands</h2>
+<table>
+<tr><th>Form</th><th>Meaning</th></tr>
+<tr><td><code>a | b</code></td><td>The output of <code>a</code> becomes the input of <code>b</code></td></tr>
+<tr><td><code>a &gt; file</code></td><td>Write the output to a file, <code>&gt;&gt;</code> appends</td></tr>
+<tr><td><code>a &lt; file</code></td><td>Read the input from a file</td></tr>
+<tr><td><code>a &amp;&amp; b</code></td><td>Run <code>b</code> only when <code>a</code> succeeded, <code>||</code> only when it failed</td></tr>
+<tr><td><code>a ; b</code></td><td>One after the other</td></tr>
+<tr><td><code>a &amp;</code></td><td>Do not wait for the command</td></tr>
+<tr><td><code>*.txt</code></td><td>All names that match</td></tr>
+<tr><td><code>"two words"</code></td><td>One argument with a space</td></tr>
+<tr><td><code>NAME=value</code></td><td>Set a variable, <code>$NAME</code> uses it, <code>$?</code> is the result of the last command</td></tr>
+</table>
+<h2>Examples</h2>
+<pre>ls -l /bin | sort | head
+grep -n main hello.c
+echo "Buy milk" &gt;&gt; ~/Documents/list.txt
+ping example.com
+wget http://example.com/ page.html
+open ~/Pictures</pre>
+<p><kbd>Ctrl</kbd> <kbd>C</kbd> stops a program, <kbd>Ctrl</kbd> <kbd>D</kbd> ends its input. <code>open</code> starts an application or opens a file or folder as a double click would.</p>
+</body></html>

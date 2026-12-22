@@ -1,0 +1,61 @@
+# name|group|usage|description - read by the shell's help command
+help|Shell|help [NAME] [-a]|Show the commands, or explain one of them. -a lists all with their descriptions.
+clear|Shell|clear|Clear the terminal. Ctrl+L does the same.
+echo|Shell|echo [-n] TEXT...|Print text. -n leaves out the line break at the end.
+history|Shell|history|Show the commands entered so far. The up arrow brings them back.
+exit|Shell|exit [CODE]|Leave the shell. In the Terminal this closes the tab.
+sh|Shell|sh [-c COMMAND] [SCRIPT]|Start another shell, run one command or a script.
+sleep|Shell|sleep SECONDS|Wait.
+seq|Shell|seq [FIRST] LAST|Print numbers, one per line.
+yes|Shell|yes [TEXT]|Print a line over and over until it is stopped with Ctrl+C.
+true|Shell|true|Do nothing, successfully. Useful with && and ||.
+false|Shell|false|Do nothing, unsuccessfully.
+ls|Files|ls [-l] [-a] [PATH...]|List folders. -l shows size and date, -a also hidden files.
+cd|Files|cd [PATH]|Change the current folder. Without a path it goes home, "cd -" goes back.
+pwd|Files|pwd|Show the current folder.
+mkdir|Files|mkdir [-p] FOLDER...|Create folders. -p also creates the ones above.
+rmdir|Files|rmdir FOLDER...|Remove empty folders.
+touch|Files|touch FILE...|Create empty files, or set the date of existing ones to now.
+cp|Files|cp [-r] FROM... TO|Copy files. -r copies folders with everything in them.
+mv|Files|mv FROM... TO|Move or rename files and folders.
+rm|Files|rm [-r] FILE...|Delete files for good. -r deletes folders with everything in them.
+find|Files|find [PATH] [TEXT]|List everything below a folder whose path contains a text.
+stat|Files|stat PATH...|Show type, size and dates of a file.
+open|Files|open PATH, ADDRESS or APPLICATION [FILE]|Open a file, a folder, a web address or an application on the desktop. "open ." shows this folder in the Finder.
+df|Files|df|Show how full the file systems are.
+sync|Files|sync|Write everything that is still in memory to the disk.
+cat|Text|cat [FILE...]|Print files.
+head|Text|head [-n LINES] [FILE]|Print the first lines.
+tail|Text|tail [-n LINES] [FILE]|Print the last lines.
+grep|Text|grep [-ivnc] TEXT [FILE...]|Print the lines that contain a text. -i ignores case, -v inverts, -n adds numbers, -c only counts.
+sort|Text|sort [-r] [-n] [-u] [FILE]|Sort lines. -r reverses, -n sorts by number, -u drops duplicates.
+wc|Text|wc [-l] [-w] [-c] [FILE...]|Count lines, words and bytes.
+tee|Text|tee FILE|Copy the input to a file and to the screen.
+hexdump|Text|hexdump FILE|Show the bytes of a file.
+fastfetch|System|fastfetch [--no-logo]|Show the system at a glance: version, hardware, memory, disk and network.
+uname|System|uname [-a]|Show the name of the system. -a adds host name, version and machine.
+uptime|System|uptime|Show how long the system has been running.
+whoami|System|whoami|Show the name of the user. It can be changed in System Settings.
+date|System|date|Show date and time.
+ps|System|ps|List the running programs.
+kill|System|kill PID...|Stop programs by their number, see ps.
+free|System|free|Show how much memory is in use.
+dmesg|System|dmesg|Show the messages of the kernel.
+lspci|System|lspci|List the devices of the computer.
+windows|System|windows [-l [ID]] [-f]|List the open windows; -l shows what is on one, with positions, -f how fast the desktop draws.
+keymap|System|keymap [us or de]|Show or change the keyboard layout until the next restart.
+volume|System|volume [0-100, mute or unmute]|Show or change the volume.
+play|System|play FILE.wav|Play a sound. Without a file it plays a short tone.
+reboot|System|reboot|Restart the computer at once.
+shutdown|System|shutdown|Turn the computer off at once.
+ping|Network|ping [-c COUNT] HOST|Check whether a computer answers.
+nslookup|Network|nslookup NAME|Look up the address of a name.
+ifconfig|Network|ifconfig|Show the network connection.
+wget|Network|wget URL [FILE]|Download a file over HTTP.
+nc|Network|nc HOST PORT or nc -l PORT|Connect to a TCP port, or wait for a connection.
+httpd|Network|httpd [PORT] [FOLDER]|Serve a folder over HTTP.
+init|Internal|init|The first process. The kernel starts it.
+utest|Internal|utest|Self test of the system calls.
+fuzz|Internal|fuzz [SEED] [ROUNDS]|Calls the kernel with random arguments.
+hang|Internal|hang [window]|Runs without ever answering, for the tests.
+fsstress|Internal|fsstress|Writes files without a pause, for power loss tests.

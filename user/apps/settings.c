@@ -1,0 +1,438 @@
+/* System Settings. Everything is stored in /etc/nova.conf and applied at once. */
+#include <gui.h>
+
+#define SIDE 200
+#define LEFT (SIDE + 2 * SIDE_INSET)
+enum { USER, NETWORK, SOUND, DISPLAY, LOOK, WALLPAPER, DOCK, KEYS, TIME, STORAGE, ABOUT, PAGES };
+static const struct { const char *arg, *name, *sym; bool gap; } page_list[PAGES] = {
+    {"user", "User", "person"}, {"network", "Network", "network"}, {"sound", "Sound", "speaker.2"}, {"display", "Display", "desktop"},
+    {"appearance", "Appearance", "sun", true}, {"wallpaper", "Wallpaper", "photo"}, {"desktop", "Desktop & Dock", "window"},
+    {"keyboard", "Keyboard", "keyboard", true}, {"time", "Date & Time", "clock"}, {"storage", "Storage", "drive"}, {"about", "About", "info"},
+};
+static int page = LOOK, off, height, X, W;      /* scroll position, height of the page, left edge and width of the content */
+static struct netinfo net;
+static struct sysinfo si;
+static struct hwinfo hw;
+static struct statfs vol;
+static struct audioinfo snd;
+static bool no_net;
+static char gpu[64];
+
+/* ---- storing ---- */
+static struct { char key[16]; int v; bool on; u64 at; } wait_;  /* a slider that is still moving: applied a few times a second */
+static void apply(const char *k, const char *v) {
+    int e = config_set(k, v);
+    if (e) notify("The setting was not saved", error_text(e));
+    desktop_send(GUI_RELOAD, 0, 0, 0);
+}
+static void apply_int(const char *k, int v) { char t[12]; snprintf(t, sizeof t, "%d", v); apply(k, t); }
+static int get_int(const char *k, int fallback) { char v[16]; return config_get(k, v, sizeof v) ? atoi(v) : fallback; }
+static void apply_soon(const char *k, int v) { strlcpy(wait_.key, k, sizeof wait_.key); wait_.v = v; wait_.on = true; }
+
+/* ---- cards made of rows ---- */
+static struct { int y, end; bool first; } K;
+static void heading(struct ui *u, int *y, const char *t) { g_text(&u->c, F_BOLD, X + 4, *y, t, T.text); *y += 26; }
+static void card(struct ui *u, int *y, int h) { ui_card(u, R(X, *y, W, h)); K.y = *y; K.end = *y + h; K.first = true; *y += h + 22; }
+static struct rect row(struct ui *u, const char *label, const char *note) { /* returns the area on the right for a control */
+    int h = note ? 54 : 44, w = MIN(text_w(F_UI, label) + 24, W * 2 / 3);
+    struct rect r = R(X + 16, K.y, W - 32, h);
+    if (!K.first) g_fill(&u->c, R(r.x, r.y, r.w, 1), T.line);
+    K.first = false;
+    K.y += h;
+    g_text_fit(&u->c, F_UI, R(r.x, r.y + (note ? 8 : 0), W * 2 / 3, note ? 20 : h), label, T.text, -1);
+    if (note) { g_text_fit(&u->c, F_SMALL, R(r.x, r.y + 28, r.w - 70, 17), note, T.muted, -1); w = 60; }
+    return R(r.x + w, r.y, r.w - w, h);
+}
+static void fact(struct ui *u, const char *k, const char *v) { struct rect r = row(u, k, NULL); g_text_fit(&u->c, F_UI, r, v, T.muted, 1); }
+static bool choice(struct ui *u, const char *label, const char *note, bool on) { /* one of several, marked with a tick */
+    struct rect all = R(X + 4, K.y + 2, W - 8, 40), r;
+    if (ui_hover(u, all)) g_round(&u->c, all, 10, T.card);
+    r = row(u, label, NULL);
+    if (note) g_text_fit(&u->c, F_UI, R(r.x, r.y, r.w - 30, r.h), note, T.muted, 1);
+    if (on) sym_draw(&u->c, "check", (float)(r.x + r.w) - 9, (float)r.y + 22, 17, T.accent);
+    return ui_click(u, all) && !on;
+}
+static bool toggle(struct ui *u, const char *label, const char *note, bool *v) { return ui_switch(u, row(u, label, note), v); }
+static bool slider(struct ui *u, const char *label, const char *lo, const char *hi, int *v, int max) {
+    struct rect r = row(u, label, NULL);
+    int w = MIN(r.w - 60, 300), x = r.x + r.w - w - 28;
+    sym_draw(&u->c, lo, (float)x - 18, (float)r.y + 22, 15, T.muted);
+    sym_draw(&u->c, hi, (float)(x + w) + 18, (float)r.y + 22, 19, T.muted);
+    return ui_slider(u, R(x, r.y + 10, w, 24), v, max);
+}
+
+/* ---- pages: each returns where it ends ---- */
+static void avatar(struct canvas *c, float x, float y, float r, const char *name) {
+    char l[5];
+    const char *p = name;
+    u32 cp = *p ? utf8_next(&p) : 'N';
+    l[utf8_put(l, cp >= 'a' && cp <= 'z' ? cp - 32 : cp)] = 0;
+    g_disc(c, x, y, r, T.accent);
+    g_text_fit(c, FT(SEMIBOLD, (int)(r * 10)), R((int)(x - r), (int)(y - r), (int)(2 * r), (int)(2 * r)), l, T.on_accent, 0);
+}
+static char user_name[32];
+static int user_page(struct ui *u, int y) {
+    static char edit[32];
+    static bool loaded;
+    if (!loaded) { loaded = true; strlcpy(edit, user_name, sizeof edit); }
+    avatar(&u->c, (float)X + (float)W / 2, (float)y + 48, 44, user_name);
+    g_text_fit(&u->c, F_LARGE, R(X, y + 102, W, 32), user_name, T.text, 0);
+    y += 156;
+    card(u, &y, 54);
+    struct rect r = row(u, "Name", "Shown in the Terminal");
+    int w = MIN(200, r.w - 90), e;
+    struct rect f = R(r.x + r.w - w - 82, r.y + 12, w, 30);
+    e = ui_field(u, f, edit, sizeof edit, "nova");
+    bool ok = *edit && strcmp(edit, user_name);
+    for (const char *p = edit; *p; p++) if (*p == ' ' || *p == '/' || *p == '=' || *p == '@') ok = false; /* it is part of the prompt */
+    if (ui_button2(u, R(r.x + r.w - 74, r.y + 12, 74, 30), "Change", BTN_PRIMARY, ok) || (e == 2 && ok)) { strlcpy(user_name, edit, sizeof user_name); apply("username", user_name); u->focus = 0; }
+    return y;
+}
+static int network_page(struct ui *u, int y) {
+    char a[64], b[24];
+    bool on = !no_net && net.configured;
+    card(u, &y, 64);
+    icon_draw(&u->c, on ? "tile:network:2A8CFF" : "tile:network.off:7C818C", (float)X + 16, (float)y - 86 + 15, 34);
+    g_text(&u->c, F_MED, X + 62, y - 86 + 15, "Wired Connection", T.text);
+    g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? "No network adapter was found" : !net.up ? "The cable is unplugged" : on ? "Connected" : "Waiting for an address", T.muted);
+    if (!no_net) g_disc(&u->c, (float)(X + W) - 26, (float)y - 86 + 32, 5, on ? T.good : T.faint);
+    if (no_net) return y;
+    heading(u, &y, "Address");
+    card(u, &y, 4 * 44);
+    ip_str(a, net.ip); fact(u, "IP address", on ? a : "–");
+    ip_str(a, net.mask); fact(u, "Subnet mask", on ? a : "–");
+    ip_str(a, net.gateway); fact(u, "Router", on ? a : "–");
+    ip_str(a, net.dns); fact(u, "DNS server", on ? a : "–");
+    heading(u, &y, "Hardware");
+    card(u, &y, 4 * 44);
+    snprintf(a, sizeof a, "%s, driver %s", net.name, net.driver); fact(u, "Adapter", a);
+    snprintf(a, sizeof a, "%02x:%02x:%02x:%02x:%02x:%02x", net.mac[0], net.mac[1], net.mac[2], net.mac[3], net.mac[4], net.mac[5]); fact(u, "Hardware address", a);
+    format_size(b, sizeof b, net.rx_bytes); snprintf(a, sizeof a, "%s in %lu packets", b, (unsigned long)net.rx_packets); fact(u, "Received", a);
+    format_size(b, sizeof b, net.tx_bytes); snprintf(a, sizeof a, "%s in %lu packets", b, (unsigned long)net.tx_packets); fact(u, "Sent", a);
+    return y;
+}
+static int sound_page(struct ui *u, int y) {
+    static bool effects, loaded;
+    if (!loaded) { loaded = true; effects = get_int("sounds", 1); }
+    if (!snd.present) { card(u, &y, 44); fact(u, "Output", "No sound device was found"); return y; }
+    static int v;
+    static bool sliding;
+    heading(u, &y, "Output");
+    card(u, &y, 3 * 44);
+    fact(u, "Device", snd.device);
+    if (!sliding) v = (int)snd.volume;
+    if (slider(u, "Volume", "speaker.1", "speaker.3", &v, 100)) { sliding = true; SC(audio, AUDIO_VOLUME, v); if (snd.muted) SC(audio, AUDIO_MUTE, 0); }
+    if (sliding && !u->down) { sliding = false; config_set("volume", (char[4]){(char)('0' + v / 100), (char)('0' + v / 10 % 10), (char)('0' + v % 10), 0}); desktop_send(GUI_RELOAD, 0, 0, 0); sound_play(SND_POP); }
+    bool m = snd.muted;
+    if (toggle(u, "Mute", NULL, &m)) SC(audio, AUDIO_MUTE, m);
+    SC(audio, AUDIO_INFO, &snd);
+    heading(u, &y, "Sounds");
+    card(u, &y, 54 + 44);
+    if (toggle(u, "Play interface sounds", "For notifications, the volume and emptying the Trash", &effects)) { apply_int("sounds", effects); if (effects) sound_play(SND_POP); }
+    struct rect r = row(u, "Test the output", NULL);
+    if (ui_button(u, R(r.x + r.w - 90, r.y + 7, 90, 30), "Play")) sound_play(SND_TEST);
+    return y;
+}
+static int display_page(struct ui *u, int y) {
+    static const int m[][2] = {{1024, 768}, {1280, 720}, {1280, 800}, {1366, 768}, {1440, 900}, {1600, 900}, {1680, 1050}, {1920, 1080}, {2560, 1440}};
+    static int light, loaded;
+    static bool night;
+    char t[32], r[32];
+    if (!loaded) { loaded = 1; light = get_int("brightness", 100) - 20; night = get_int("night", 0); }
+    heading(u, &y, "Picture");
+    card(u, &y, 44 + 54);
+    if (slider(u, "Brightness", "sun", "sun", &light, 80)) apply_soon("brightness", light + 20);
+    if (toggle(u, "Night Light", "Warmer colours that are easier on the eyes in the evening", &night)) apply_int("night", night);
+    heading(u, &y, "Resolution");
+    card(u, &y, (int)ARRAY_LEN(m) * 44);
+    snprintf(r, sizeof r, "%ux%u", hw.width, hw.height);
+    for (int i = 0; i < (int)ARRAY_LEN(m); i++) {
+        char show[32];
+        snprintf(t, sizeof t, "%dx%d", m[i][0], m[i][1]);
+        snprintf(show, sizeof show, "%d × %d", m[i][0], m[i][1]);
+        if (choice(u, show, m[i][0] == 1440 ? "Default" : NULL, !strcmp(t, r))) { config_set("resolution", t); desktop_send(GUI_MODE, m[i][0], m[i][1], 0); hw.width = (u32)m[i][0]; hw.height = (u32)m[i][1]; } /* shown at once; the next look at the hardware corrects it if need be */
+    }
+    g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), gpu, T.muted, -1);
+    return y + 10;
+}
+
+static char wall[PATH_MAX];
+static struct canvas shots[2][8];       /* small wallpapers, light and dark */
+static const struct canvas *preview(int i, const char *id, int d, int w, int h) {
+    struct canvas *c = &shots[d][i];
+    if (c->w != w || c->h != h) { canvas_free(c); *c = canvas_new(w, h); if (c->px) wallpaper_draw(c, id, d); }
+    return c;
+}
+static void picture(struct ui *u, struct rect r, int rad, const struct canvas *c) { if (c->px) g_over_round(&u->c, r, rad, r.x, r.y, c, R(0, 0, r.w, r.h), 255); }
+static int current(void) { const char *id, *name; for (int i = 0; wallpaper_list(i, &id, &name); i++) if (!strcmp(id, wall)) return i; return 0; }
+static int look_page(struct ui *u, int y) {
+    static const char *const names[] = {"Light", "Dark"};
+    const char *id = "flow", *n;
+    int w = 172, h = 108, k = current();
+    wallpaper_list(k, &id, &n);
+    heading(u, &y, "Appearance");
+    for (int d = 0; d < 2; d++) { /* a small desktop in each of the two */
+        struct rect r = R(X + (W - 2 * w - 40) / 2 + d * (w + 40), y + 4, w, h), win = R(r.x + 44, r.y + 26, w - 62, h - 48);
+        picture(u, r, 12, preview(k, id, d, w, h));
+        g_fill(&u->c, R(r.x + 12, r.y + 7, 18, 3), 0xD0FFFFFF); g_fill(&u->c, R(r.x + 34, r.y + 7, 30, 3), 0x90FFFFFF); g_fill(&u->c, R(r.x + w - 34, r.y + 7, 22, 3), 0xD0FFFFFF);
+        g_shadow(&u->c, win, 7, 10, 3, 90);
+        g_round(&u->c, win, 7, d ? 0xFF1D1E21 : 0xFFFFFFFF);
+        g_round(&u->c, R(win.x + 3, win.y + 3, 28, win.h - 6), 5, d ? 0xFF33353B : 0xFFEDF0F5);
+        for (int i = 0; i < 3; i++) g_disc(&u->c, (float)win.x + 9 + (float)i * 6, (float)win.y + 9, 2, (u32[]){0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840}[i]);
+        for (int i = 0; i < 3; i++) g_round(&u->c, R(win.x + 38, win.y + 11 + i * 9, win.w - 48 - i * 9, 4), 2, i ? (d ? 0x40FFFFFF : 0x24000000) : T.accent);
+        g_round(&u->c, R(r.x + w / 2 - 34, r.y + h - 15, 68, 10), 5, d ? 0x90303540 : 0x90FFFFFF);
+        if (T.dark == d) for (int i = 2; i < 5; i++) g_round_border(&u->c, r_inset(r, -i), 12 + i, T.accent);
+        g_text_fit(&u->c, T.dark == d ? F_MED : F_UI, R(r.x, r.y + h + 8, w, 20), names[d], T.text, 0);
+        if (ui_click(u, R(r.x, r.y, w, h + 28)) && T.dark != d) apply("theme", d ? "dark" : "light");
+    }
+    y += h + 54;
+    card(u, &y, 44);
+    struct rect r = row(u, "Accent colour", NULL);
+    for (int n_ = 0; theme_accent(n_, NULL); n_++) {
+        const char *name;
+        u32 c = theme_accent(n_, &name);
+        struct rect b = R(r.x + r.w - (7 - n_) * 32 + 6, r.y + 6, 32, 32);
+        bool on = T.accent == c;
+        g_disc(&u->c, (float)b.x + 16, (float)b.y + 16, 10, c);
+        if (on) g_disc(&u->c, (float)b.x + 16, (float)b.y + 16, 4, 0xFFFFFFFF);
+        else if (ui_hover(u, b)) g_ring(&u->c, (float)b.x + 16, (float)b.y + 16, 13, 1.5f, T.faint);
+        if (on) g_text_fit(&u->c, F_UI, R(r.x, r.y, r.w - 7 * 32 - 4, 44), name, T.muted, 1);
+        if (g_readout) { char s[40]; snprintf(s, sizeof s, ":accent %s", name); g_note(&u->c, b, s, -1); }
+        if (ui_click(u, b)) apply_int("accent", n_);
+    }
+    return y;
+}
+static bool choosing;
+static int wallpaper_page(struct ui *u, int y) {
+    const char *id, *name;
+    int cols = W >= 560 ? 3 : 2, w = (W - (cols - 1) * 16) / cols, h = w * 10 / 16, i = 0;
+    heading(u, &y, "Made for NovaOS");
+    for (; wallpaper_list(i, &id, &name); i++) {
+        struct rect r = R(X + i % cols * (w + 16), y + i / cols * (h + 38), w, h);
+        bool on = !strcmp(wall, id) || (!*wall && !i);
+        picture(u, r, 14, preview(i, id, T.dark, w, h));
+        if (on) for (int k = 2; k < 5; k++) g_round_border(&u->c, r_inset(r, -k), 14 + k, T.accent);
+        g_text_fit(&u->c, on ? F_MED : F_UI, R(r.x, r.y + h + 7, w, 20), name, T.text, 0);
+        if (ui_click(u, r) && !on) { strlcpy(wall, id, sizeof wall); apply("wallpaper", id); }
+    }
+    y += (i + cols - 1) / cols * (h + 38) + 8;
+    heading(u, &y, "Your Pictures");
+    card(u, &y, 54);
+    struct rect r = row(u, wall[0] == '/' ? path_base(wall) : "Use a picture of your own", wall[0] == '/' ? "This picture is shown on the desktop" : "Bitmap files with 24 or 32 bit, for example a screenshot or a painting");
+    if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Choose…")) choosing = true;
+    return y;
+}
+static int dock_page(struct ui *u, int y) {
+    static int size;
+    static bool zoom, widgets, dnd, loaded;
+    if (!loaded) { loaded = true; size = get_int("docksize", 54) - 36; zoom = get_int("dockzoom", 1); widgets = get_int("widgets", 1); dnd = get_int("dnd", 0); }
+    heading(u, &y, "Dock");
+    card(u, &y, 44 + 54 + 54);
+    if (slider(u, "Size", "minus", "plus", &size, 36)) apply_soon("docksize", size + 36);
+    if (toggle(u, "Magnification", "Icons grow under the pointer", &zoom)) apply_int("dockzoom", zoom);
+    struct rect r = row(u, "Applications in the Dock", "Right-click an icon in the Dock to keep or remove it");
+    if (ui_button(u, R(r.x + r.w - 80, r.y + 12, 80, 30), "Reset")) apply("dock", "terminal,editor,browser,paint,calculator,monitor,settings");
+    heading(u, &y, "Desktop");
+    card(u, &y, 54);
+    if (toggle(u, "Widgets", "Clock, calendar and system load on the desktop", &widgets)) apply_int("widgets", widgets);
+    heading(u, &y, "Notifications");
+    card(u, &y, 54);
+    if (toggle(u, "Do Not Disturb", "Notifications are collected silently, a click on the clock shows them", &dnd)) apply_int("dnd", dnd);
+    return y;
+}
+static int keyboard_page(struct ui *u, int y) {
+    static const char *const maps[] = {"English (US)", "German"};
+    static const char *const k[][2] = {
+        {"Apps overlay and search", "Super or Ctrl+Space"}, {"Switch between applications", "Alt+Tab"}, {"Close the window", "Ctrl+W or Alt+F4"}, {"Tile to the left or right", "Super+Left, Super+Right"},
+        {"Fill the screen, restore", "Super+Up, Super+Down"}, {"Show the desktop", "Super+D"}, {"New Finder window", "Super+E"}, {"New Terminal window", "Super+T"}, {"Take a screenshot", "Super+S"},
+    };
+    static int map = -1;
+    static char test[128];
+    if (map < 0) { char v[8]; map = config_get("keymap", v, sizeof v) && !strcmp(v, "de"); }
+    heading(u, &y, "Input");
+    card(u, &y, 2 * 44 + 6);
+    struct rect r = row(u, "Layout", NULL);
+    if (ui_segmented(u, R(r.x + r.w - 230, r.y + 7, 230, 30), maps, 2, &map)) { SC(keymap, map ? KEYMAP_DE : KEYMAP_US); config_set("keymap", map ? "de" : "us"); }
+    r = row(u, "Try it", NULL);
+    ui_field(u, R(r.x + r.w - 230, r.y + 8, 230, 30), test, sizeof test, "Type here");
+    heading(u, &y, "Shortcuts");
+    card(u, &y, (int)ARRAY_LEN(k) * 44);
+    for (int i = 0; i < (int)ARRAY_LEN(k); i++) fact(u, k[i][0], k[i][1]);
+    return y;
+}
+static int time_page(struct ui *u, int y) {
+    static const struct { const char *city, *area, *value; } z[] = {
+        {"Los Angeles", "Pacific Time", "PST"}, {"Denver", "Mountain Time", "MST"}, {"Chicago", "Central Time", "CST"}, {"New York", "Eastern Time", "EST"}, {"Coordinated Universal Time", "UTC", "0"}, {"London", "United Kingdom", "GMT"},
+        {"Berlin", "Central Europe", "CET"}, {"Athens", "Eastern Europe", "EET"}, {"Dubai", "Gulf Time", "240"}, {"Mumbai", "India", "330"}, {"Singapore", "Singapore Time", "480"}, {"Tokyo", "Japan", "540"},
+    };
+    static const char *const day[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}, *const mon[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+    struct tm m;
+    char t[64], v[16] = "0";
+    int o = timezone_offset() / 60;
+    time_split(time_now() + timezone_offset(), &m);
+    snprintf(t, sizeof t, "%02d:%02d:%02d", m.hour, m.min, m.sec);
+    g_text_fit(&u->c, FT(LIGHT, 640), R(X, y - 6, W, 76), t, T.text, 0);
+    snprintf(t, sizeof t, "%s, %d %s %d", day[m.wday % 7], m.day, mon[CLAMP(m.mon, 1, 12) - 1], m.year);
+    g_text_fit(&u->c, F_TITLE, R(X, y + 74, W, 24), t, T.muted, 0);
+    y += 124;
+    config_get("timezone", v, sizeof v);
+    heading(u, &y, "Time Zone");
+    card(u, &y, (int)ARRAY_LEN(z) * 44);
+    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (choice(u, z[i].city, z[i].area, !strcmp(v, z[i].value))) apply("timezone", z[i].value);
+    snprintf(t, sizeof t, "%s%d:%02d from UTC now. Summer time is applied automatically.", o < 0 ? "−" : "+", ABS(o) / 60, ABS(o) % 60);
+    g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), t, T.muted, -1);
+    return y + 10;
+}
+
+/* Storage: the sizes are added up by a second thread. */
+enum { S_SYSTEM, S_APPS, S_DOCS, S_PICS, S_OTHER, S_TRASH, S_COUNT };
+static struct { struct thread t; volatile u64 size[S_COUNT]; volatile bool done; bool started; } sizes;
+static void add_up(const char *p, int k) {
+    struct dirent *ls;
+    int n = dir_list(p, &ls, true);
+    char q[PATH_MAX];
+    for (int i = 0; i < n; i++) {
+        path_join(q, sizeof q, p, ls[i].name);
+        if (ls[i].type != FT_DIR) sizes.size[k] += (ls[i].size + vol.block_size - 1) / vol.block_size * vol.block_size;
+        else add_up(q, !strcmp(q, "/home/Documents") ? S_DOCS : !strcmp(q, "/home/Pictures") ? S_PICS : !strcmp(q, TRASH) ? S_TRASH : k);
+    }
+    if (n >= 0) free(ls);
+}
+static void count_all(void *arg) { (void)arg; add_up("/apps", S_APPS); add_up("/home", S_OTHER); sizes.done = true; }
+static int storage_page(struct ui *u, int y) {
+    static const struct { const char *name; u32 light, dark; } part[S_COUNT] = {{"System", 0xFF257DE0, 0xFF338CED}, {"Applications", 0xFFF47230, 0xFFE76624}, {"Documents", 0xFF00B894, 0xFF00A888}, {"Pictures", 0xFFF2A600, 0xFFD28E05}, {"Other files", 0xFFEE7FAC, 0xFFE24D8B}, {"Trash", 0xFF008A17, 0xFF0AAC23}};
+    char a[24], b[24], t[80];
+    u64 total = vol.blocks * vol.block_size, used = total - vol.free_blocks * vol.block_size, sum = 0;
+    if (!sizes.started) { sizes.started = true; if (thread_start(&sizes.t, count_all, NULL) < 0) sizes.done = true; }
+    if (!sizes.done) u->moving = true;
+    for (int i = 1; i < S_COUNT; i++) sum += sizes.size[i];
+    sizes.size[S_SYSTEM] = used > sum ? used - sum : 0; /* everything else: kernel, commands, tables of the file system */
+    card(u, &y, 90);
+    struct rect r = R(X + 16, y - 112 + 14, W - 32, 0), bar = R(r.x, r.y + 38, r.w, 24);
+    icon_draw(&u->c, "drive", (float)r.x, (float)r.y - 4, 32);
+    g_text_fit(&u->c, F_BOLD, R(r.x + 42, r.y - 2, 200, 28), "NovaOS", T.text, -1);
+    format_size(a, sizeof a, used); format_size(b, sizeof b, total);
+    snprintf(t, sizeof t, "%s of %s used", a, b);
+    g_text_fit(&u->c, F_UI, R(r.x + 200, r.y - 2, r.w - 200, 28), t, T.muted, 1);
+    g_round(&u->c, bar, 6, T.fill);
+    int x = bar.x;
+    for (int i = 0; i < S_COUNT; i++) {
+        int w = sizes.size[i] ? MAX(5, (int)((u64)bar.w * sizes.size[i] / MAX(total, 1ul))) : 0;
+        if (!w) continue;
+        g_round(&u->c, R(x, bar.y, w, bar.h), MIN(4, w / 2), T.dark ? part[i].dark : part[i].light);
+        x += w + 2;
+    }
+    format_size(a, sizeof a, total - used);
+    snprintf(t, sizeof t, "%s available", a);
+    if (bar.x + bar.w - x > text_w(F_SMALL, t) + 20) g_text_fit(&u->c, F_SMALL, R(x, bar.y, bar.x + bar.w - x - 10, bar.h), t, T.muted, 1);
+    card(u, &y, S_COUNT * 44);
+    for (int i = 0; i < S_COUNT; i++) {
+        struct rect q = row(u, "", NULL);
+        g_round(&u->c, R(X + 16, q.y + 16, 12, 12), 4, T.dark ? part[i].dark : part[i].light);
+        g_text_fit(&u->c, F_UI, R(X + 38, q.y, 200, q.h), part[i].name, T.text, -1);
+        format_size(a, sizeof a, sizes.size[i]);
+        g_text_fit(&u->c, F_UI, q, sizes.done ? a : "Measuring…", T.muted, 1);
+    }
+    snprintf(t, sizeof t, "%s with a journal, %lu files and folders", vol.type, (unsigned long)(vol.inodes - vol.free_inodes));
+    g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), t, T.muted, -1);
+    return y + 10;
+}
+static int about_page(struct ui *u, int y) {
+    char a[96], b[24];
+    icon_draw(&u->c, "nova", (float)X + (float)(W - 104) / 2, (float)y - 6, 104);
+    g_text_fit(&u->c, FT(BOLD, 280), R(X, y + 102, W, 36), "NovaOS", T.text, 0);
+    snprintf(a, sizeof a, "Version %s", strncmp(si.version, "NovaOS ", 7) ? si.version : si.version + 7);
+    g_text_fit(&u->c, F_UI, R(X, y + 138, W, 20), a, T.muted, 0);
+    y += 180;
+    heading(u, &y, "Computer");
+    int rows = 5 + (*hw.product != 0) + (*hw.firmware != 0);
+    card(u, &y, rows * 44);
+    if (*hw.product) { snprintf(a, sizeof a, "%s%s%s", hw.maker, *hw.maker ? ", " : "", hw.product); fact(u, "Model", a); }
+    fact(u, "Processor", si.cpu);
+    snprintf(a, sizeof a, "%u.%02u GHz, %u %s", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10, hw.cpus, hw.cpus == 1 ? "processor" : "processors (1 used)"); fact(u, "Speed", a);
+    format_size(a, sizeof a, si.mem_total); fact(u, "Memory", a);
+    fact(u, "Graphics", gpu);
+    format_size(b, sizeof b, vol.blocks * vol.block_size); snprintf(a, sizeof a, "%s, %s", b, vol.type); fact(u, "Startup disk", a);
+    if (*hw.firmware) fact(u, "Firmware", hw.firmware);
+    heading(u, &y, "Software");
+    card(u, &y, 3 * 44);
+    fact(u, "Kernel", "nova, x86_64, written for NovaOS");
+    fact(u, "Interface fonts", "Aileron (CC0), JetBrains Mono (OFL 1.1)");
+    u64 t = si.uptime_ns / 1000000000;
+    snprintf(a, sizeof a, "%lu:%02lu:%02lu", (unsigned long)(t / 3600), (unsigned long)(t / 60 % 60), (unsigned long)(t % 60)); fact(u, "Running for", a);
+    return y;
+}
+
+/* ---- window ---- */
+static void refresh(void) {
+    no_net = SC(netinfo, &net) != 0;
+    sysinfo(&si);
+    SC(hwinfo, &hw);
+    SC(statfs, "/", &vol);
+    SC(audio, AUDIO_INFO, &snd);
+}
+static void go(int p) { if (p != page) { page = p; off = 0; height = 0; refresh(); } }
+static void frame(struct ui *u) {
+    static int (*const draw[PAGES])(struct ui *, int) = {user_page, network_page, sound_page, display_page, look_page, wallpaper_page, dock_page, keyboard_page, time_page, storage_page, about_page};
+    char k[16];
+    ui_menu(u, "File");
+    if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
+    ui_edit_menu(u);
+    ui_menu(u, "View");
+    for (int i = 0; i < PAGES; i++) { if (page_list[i].gap) ui_separator(u); snprintf(k, sizeof k, "Ctrl+%d", i + 1); if (ui_command(u, page_list[i].name, i < 9 ? k : NULL, page == i ? CMD_ON : 0)) go(i); }
+
+    struct rect v = R(LEFT, TOOL_H, u->w - LEFT, u->h - TOOL_H), old = u->c.clip;
+    W = MIN(v.w - 48, 620);
+    X = v.x + (v.w - W) / 2 - 2;
+    if (u->mx < LEFT) { int w = u->wheel; u->wheel = 0; ui_scroll(u, v, height, &off); u->wheel = w; }
+    else { bool over = u->active; int w = u->wheel; if (over) u->wheel = 0; ui_scroll(u, v, height, &off); u->wheel = over ? w : 0; }
+    u->c.clip = r_and(old, R(v.x, 0, v.w - 12, u->h));
+    u->live = R(v.x, TOOL_H, v.w, v.h);
+    int end = draw[page](u, v.y + 16 - off) + off - v.y;
+    u->live = R(0, 0, u->w, u->h);
+    u->c.clip = old;
+    if (end != height) { height = end; u->again = true; }
+    ui_toolbar(u, R(LEFT - 8, 0, u->w - LEFT + 8, TOOL_H + 6));
+    g_text_fit(&u->c, F_TITLE, R(LEFT + 14, 11, u->w - LEFT - 30, 34), page_list[page].name, u->focused ? T.text : T.muted, -1);
+
+    struct rect sb = ui_sidebar(u, SIDE);
+    int y = sb.y;
+    struct rect who = R(sb.x, y, sb.w, 46);
+    if (page == USER) g_round(&u->c, who, 10, T.fill);
+    avatar(&u->c, (float)who.x + 24, (float)who.y + 23, 16, user_name);
+    g_text_fit(&u->c, F_MED, R(who.x + 48, who.y + 5, who.w - 54, 20), user_name, T.text, -1);
+    g_text_fit(&u->c, F_SMALL, R(who.x + 48, who.y + 23, who.w - 54, 17), "User of this computer", T.muted, -1);
+    if (ui_click(u, who)) { go(USER); u->again = true; }
+    y += 58;
+    for (int i = 1; i < PAGES; i++) {
+        if (page_list[i].gap) y += 12;
+        if (ui_side_item(u, R(sb.x, y, sb.w, 29), page_list[i].sym, page_list[i].name, page == i)) { go(i); u->again = true; }
+        y += 30;
+    }
+    if (choosing) {
+        static char p[PATH_MAX] = "/home/Pictures/";
+        int r = ui_filedialog(u, "Choose a Picture", p, sizeof p, false);
+        if (r >= 0) choosing = false;
+        if (r == 1) {
+            struct canvas c;
+            if (!bmp_load(p, &c)) notify("Wallpaper", "This is not a bitmap with 24 or 32 bit.");
+            else { canvas_free(&c); strlcpy(wall, p, sizeof wall); apply("wallpaper", p); }
+        }
+    }
+    if (wait_.on && (!u->down || u->now - wait_.at > 120)) { wait_.on = false; wait_.at = u->now; apply_int(wait_.key, wait_.v); }
+    if (wait_.on) u->moving = true;
+}
+static void tick(void) { refresh(); if (page == NETWORK || page == SOUND || page == TIME || page == STORAGE || page == ABOUT || page == DISPLAY) app_redraw(); }
+
+int main(int argc, char **argv) {
+    static struct app a = {.title = "System Settings", .icon = "settings", .w = 800, .h = 620, .min_w = 640, .min_h = 420, .frame = frame, .tick = tick, .tick_ms = 1000};
+    static struct pciinfo pci[64];
+    int n = (int)SC(pcilist, pci, 64);
+    strlcpy(gpu, "Unknown", sizeof gpu);
+    for (int i = 0; i < n; i++) if (pci[i].cls == 3) { snprintf(gpu, sizeof gpu, "%s (%04x:%04x)", pci[i].vendor == 0x1234 ? "QEMU Standard VGA" : pci[i].vendor == 0x8086 ? "Intel Graphics" : pci[i].vendor == 0x10DE ? "NVIDIA Graphics" : pci[i].vendor == 0x1002 ? "AMD Graphics" : pci[i].vendor == 0x15AD ? "VMware SVGA" : "Graphics adapter", pci[i].vendor, pci[i].device); break; }
+    if (!config_get("wallpaper", wall, sizeof wall)) wall[0] = 0;
+    if (!config_get("username", user_name, sizeof user_name) || !*user_name) strlcpy(user_name, "nova", sizeof user_name);
+    for (int i = 0; i < PAGES && argc > 1; i++) if (!strcmp(argv[1], page_list[i].arg)) page = i;
+    refresh();
+    return app_run(&a);
+}

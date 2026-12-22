@@ -1,0 +1,204 @@
+/* utest: user-mode test suite for system calls, isolation, IPC and the C library. */
+#include <nova.h>
+
+int main(int argc, char **argv);
+static int fails, checks;
+#define CHECK(c) do { checks++; if (!(c)) { printf("  FAILED line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static int run(char *arg) {
+    char *av[] = {"utest", arg, NULL};
+    int st = -1, pid = spawn("/bin/utest", av, NULL, 0);
+    if (pid < 0) return pid;
+    waitpid(pid, &st, 0);
+    return st;
+}
+
+static void t_isolation(void) {
+    CHECK(run("null") == 139);      /* null pointer write */
+    CHECK(run("kernel") == 139);    /* kernel memory read */
+    CHECK(run("text") == 139);      /* write to own code */
+    CHECK(run("nx") == 139);        /* execute data */
+    CHECK(run("priv") == 141);      /* privileged instruction: vector 13 */
+    CHECK(run("div") == 128);       /* divide error: vector 0 */
+    CHECK(run("stack") == 139);     /* runaway recursion hits the guard page */
+    CHECK(run("exit7") == 7);
+}
+static void t_syscalls(void) {
+    CHECK(SC(write, 1, 0xFFFF800000000000ull, 8) == -EFAULT);
+    CHECK(SC(write, 1, 0xFFFFFFFF80000000ull, 8) == -EFAULT);
+    CHECK(SC(write, 1, 16, 8) == -EFAULT);
+    CHECK(SC(read, 0, (void *)main, 8) == -EFAULT);     /* code is not writable */
+    CHECK(SC(open, 0x1234, 0) == -EFAULT);
+    CHECK(SC(stat, "/", ~0ull - 7) == -EFAULT);
+    CHECK(syscall(9999, 0, 0, 0, 0, 0) == -ENOSYS);
+    CHECK(syscall(~0ull, 0, 0, 0, 0, 0) == -ENOSYS);
+    CHECK(close(63) == -EBADF && close(-1) == -EBADF);
+    CHECK(kill(99999) == -ENOENT);
+    CHECK(SC(mmap, ~0ull) == -ENOMEM && SC(mmap, 0) == -ENOMEM);
+    CHECK(munmap((void *)0xFFFF800000000000ull, 4096) == -EINVAL);
+    CHECK(spawn("/etc/nova.conf", (char *[]){"x", NULL}, NULL, 0) == -ENOEXEC);
+    struct msg m = {.type = MSG_PROC_EXIT};
+    CHECK(port_send(1, &m) == -EPERM);
+}
+static void t_limits(void) {
+    CHECK(SC(close, 0x100000000ull + 63) == -EBADF);
+    int fd = open("/dev/zero", O_RDONLY);
+    CHECK(fd >= 0 && SC(close, 0x7FFFFFFF00000000ull + (u64)fd) == 0 && close(fd) == -EBADF); /* descriptors are 32-bit */
+    u64 t = clock_ms();
+    char *p = mmap(64ull << 40);                        /* 64 TB of address space, two pages of it used */
+    CHECK(p);
+    p[0] = p[(64ull << 40) - 1] = 1;
+    CHECK(!munmap(p, 64ull << 40) && clock_ms() - t < 1000);
+    CHECK(run("oom") == 0);                             /* memory runs out inside a system call */
+}
+static void t_memory(void) {
+    struct sysinfo a, b;
+    sysinfo(&a);
+    char *p = mmap(64 << 20);
+    CHECK(p);
+    sysinfo(&b);
+    CHECK(a.mem_free - b.mem_free < 1 << 20);           /* lazily allocated */
+    for (int i = 0; i < 64; i++) p[i << 20] = (char)i;
+    for (int i = 0; i < 64; i++) CHECK(p[i << 20] == i && !p[(i << 20) + 1]);
+    CHECK(!munmap(p, 64 << 20));
+    sysinfo(&b);
+    CHECK(a.mem_free - b.mem_free < 1 << 20);
+    void *v[200];
+    for (int r = 0; r < 5; r++) {
+        for (int i = 0; i < 200; i++) { size_t n = (size_t)(i * i * 7 % 70000 + 1); v[i] = malloc(n); CHECK(v[i] && !((u64)v[i] & 15)); memset(v[i], i, n); }
+        for (int i = 0; i < 200; i++) { CHECK(*(u8 *)v[i] == i); free(v[i]); }
+    }
+}
+static void t_files(void) {
+    char b[64];
+    int fd = open("/home/utest.tmp", O_RDWR | O_CREAT | O_TRUNC);
+    CHECK(fd >= 0);
+    static u8 big[300000];
+    for (size_t i = 0; i < sizeof big; i++) big[i] = (u8)(i * 31 >> 3);
+    CHECK(write(fd, big, sizeof big) == sizeof big);     /* reaches into indirect blocks */
+    CHECK(seek(fd, 0, SEEK_SET) == 0);
+    static u8 back[300000];
+    size_t got = 0;
+    ssize_t r;
+    while (got < sizeof back && (r = read(fd, back + got, sizeof back - got)) > 0) got += (size_t)r;
+    CHECK(got == sizeof big && !memcmp(big, back, sizeof big));
+    CHECK(seek(fd, 1 << 20, SEEK_SET) == 1 << 20 && write(fd, "end", 3) == 3);   /* sparse */
+    CHECK(seek(fd, 500000, SEEK_SET) > 0 && read(fd, b, 4) == 4 && !b[0] && !b[3]);
+    struct stat st;
+    CHECK(!fstat(fd, &st) && st.size == (1 << 20) + 3);
+    CHECK(!unlink("/home/utest.tmp") && stat("/home/utest.tmp", &st) == -ENOENT);
+    CHECK(seek(fd, 0, SEEK_SET) == 0 && read(fd, b, 1) == 1);                       /* still readable while open */
+    close(fd);
+    CHECK(open("/nope/x", O_CREAT | O_WRONLY) == -ENOENT && open("/bin", O_WRONLY) == -EISDIR);
+    CHECK(rmdir("/bin") == -ENOTEMPTY && unlink("/tmp") == -EBUSY);
+    CHECK(rename("/home", "/home/x") == -EINVAL);
+}
+static void t_ipc(void) {
+    int p[2];
+    char b[16];
+    CHECK(!pipe(p));
+    CHECK(write(p[1], "hello", 5) == 5 && read(p[0], b, 16) == 5 && !memcmp(b, "hello", 5));
+    struct pollfd pf = {p[0], POLLIN, 0};
+    u64 t = clock_ms();
+    CHECK(poll(&pf, 1, 30) == 0 && clock_ms() - t >= 29);
+    close(p[1]);
+    CHECK(read(p[0], b, 1) == 0);
+    close(p[0]);
+    CHECK(!pipe(p));
+    close(p[0]);
+    CHECK(write(p[1], "x", 1) == -EPIPE);
+    close(p[1]);
+
+    struct port po;
+    struct msg m = {.type = MSG_USER + 1}, r;
+    m.q[0] = 77;
+    CHECK(!port_open(&po, "utest", PORT_EXITS) && port_find("utest") == po.id);
+    struct port dupe;
+    CHECK(port_open(&dupe, "utest", 0) == -EEXIST);
+    CHECK(port_recv(po.fd, &r, 0) == -EAGAIN && port_recv(po.fd, &r, 10) == -ETIMEDOUT);
+    CHECK(!port_send(po.id, &m) && !port_recv(po.fd, &r, 100) && r.q[0] == 77 && r.pid == getpid());
+    int id = (int)SC(shm_create, 100000);
+    CHECK(id > 0);
+    i64 a1 = SC(shm_map, id), a2 = SC(shm_map, id);
+    CHECK(a1 > 0 && a2 > 0 && a1 != a2);
+    *(u32 *)(a1 + 50000) = 0xCAFE;
+    CHECK(*(u32 *)(a2 + 50000) == 0xCAFE);
+    char arg[32];
+    snprintf(arg, sizeof arg, "shm%d", id);
+    CHECK(run(arg) == 13);                                /* another process may not map it uninvited */
+    CHECK(!port_recv(po.fd, &r, 500) && r.type == MSG_PROC_EXIT);
+    CHECK(!munmap((void *)a1, 100000) && !munmap((void *)a2, 100000) && !SC(shm_close, id));
+    CHECK(SC(shm_map, id) == -ENOENT);
+    close(po.fd);
+}
+static struct mutex mu;
+static volatile int shared;
+static void adder(void *a) { for (int i = 0; i < 20000; i++) { mutex_lock(&mu); shared++; mutex_unlock(&mu); } *(double *)a = sqrt(*(double *)a); }
+static void t_threads(void) {
+    struct thread t[4];
+    double d[4] = {1, 4, 9, 16};
+    for (int i = 0; i < 4; i++) CHECK(thread_start(&t[i], adder, &d[i]) > 0);
+    double x = 1;
+    for (int i = 0; i < 2000000; i++) x = x * 1.0000001 + 1e-9; /* FPU state must survive preemption */
+    for (int i = 0; i < 4; i++) { thread_join(&t[i]); CHECK(d[i] == i + 1); }
+    CHECK(shared == 80000);
+    CHECK(x > 1.2 && x < 1.3);
+}
+static void t_sched(void) {
+    /* A CPU hog must not starve a sleeping thread. */
+    char *av[] = {"utest", "spin", NULL};
+    int pid[3], st;
+    for (int i = 0; i < 3; i++) pid[i] = spawn("/bin/utest", av, NULL, 0);
+    u64 worst = 0, busy = clock_ns() + 400000000;
+    while (clock_ns() < busy) {}                        /* be a heavy user first, then an interactive one */
+    for (int i = 0; i < 20; i++) { u64 a = clock_ns(); sleep_ms(10); worst = MAX(worst, clock_ns() - a - 10000000); }
+    printf("  worst wake-up delay with 3 spinning processes: %lu us\n", worst / 1000);
+    CHECK(worst < 40000000);                            /* three slices of 8 ms, plus room for a busy host */
+    for (int i = 0; i < 3; i++) { CHECK(!kill(pid[i])); CHECK(waitpid(pid[i], &st, 0) == pid[i] && st == 137); }
+    CHECK(waitpid(-1, &st, 0) == -ECHILD);
+}
+static void t_math(void) {
+    char b[64];
+    CHECK(fabs(sin(1) - 0.8414709848078965) < 1e-14 && fabs(cos(100) - 0.8623188722876839) < 1e-12);
+    CHECK(fabs(exp(1) - 2.718281828459045) < 1e-14 && fabs(log(10) - 2.302585092994046) < 1e-14 && fabs(atan(1) * 4 - PI) < 1e-14);
+    CHECK(pow(2, 10) == 1024 && fabs(pow(2, 0.5) - 1.4142135623730951) < 1e-14 && fmod(7.5, 2) == 1.5);
+    snprintf(b, sizeof b, "%.3f|%g|%8.2f|%.0f", 3.14159, 0.5, -2.345, 2.6);
+    CHECK(!strcmp(b, "3.142|0.5|   -2.35|3") || !strcmp(b, "3.142|0.5|   -2.34|3"));
+    CHECK(strtod("-12.5e2x", NULL) == -1250);
+    struct tm t;
+    time_split(951782400, &t);
+    CHECK(t.year == 2000 && t.mon == 2 && t.day == 29 && t.wday == 2);
+}
+
+static int recurse(volatile int n) { volatile char pad[512]; pad[0] = (char)n; return recurse(n + 1) + pad[0]; }
+
+int main(int argc, char **argv) {
+    if (argc > 1) {
+        char *a = argv[1];
+        if (!strcmp(a, "null")) *(volatile int *)8 = 1;
+        if (!strcmp(a, "kernel")) return *(volatile int *)0xFFFFFFFF80000000ull;
+        if (!strcmp(a, "text")) *(volatile u8 *)(u64)main = 0;
+        if (!strcmp(a, "nx")) { static u8 code[] = {0xC3}; ((void (*)(void))(u64)code)(); }
+        if (!strcmp(a, "priv")) __asm__ volatile("cli");
+        if (!strcmp(a, "div")) { volatile int z = 0; __asm__ volatile("idivl %0" :: "m"(z), "a"(1), "d"(0)); }
+        if (!strcmp(a, "stack")) return recurse(0);
+        if (!strcmp(a, "exit7")) return 7;
+        if (!strcmp(a, "oom")) { /* the kernel, not this program, touches the pages first */
+            char *p = mmap(1ull << 40);
+            int fd = open("/dev/zero", O_RDONLY);
+            i64 n, sum = 0;
+            while ((n = SC(read, fd, p + sum, 65536)) > 0) sum += n;
+            return n == -EFAULT && sum > 32 << 20 ? 0 : 1;
+        }
+        if (!strcmp(a, "spin")) for (;;) {}
+        if (!strncmp(a, "shm", 3)) return (int)-SC(shm_map, atoi(a + 3));
+        return 1;
+    }
+    static const struct { const char *n; void (*f)(void); } t[] = {
+        {"isolation", t_isolation}, {"syscalls", t_syscalls}, {"limits", t_limits}, {"memory", t_memory}, {"files", t_files},
+        {"ipc", t_ipc}, {"threads", t_threads}, {"scheduler", t_sched}, {"math", t_math},
+    };
+    for (u32 i = 0; i < ARRAY_LEN(t); i++) { int f = fails; t[i].f(); printf("utest: %-10s %s\n", t[i].n, f == fails ? "ok" : "FAILED"); }
+    printf("utest: %s (%d checks, %d failed)\n", fails ? "FAIL" : "PASS", checks, fails);
+    return fails != 0;
+}

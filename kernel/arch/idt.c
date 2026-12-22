@@ -1,0 +1,82 @@
+/* IDT, exception handling and interrupt dispatch. */
+#include <irq.h>
+#include <klog.h>
+#include <mm.h>
+#include <sched.h>
+
+extern u64 isr_table[256];
+
+struct idt_entry { u16 lo; u16 sel; u8 ist, type; u16 mid; u32 hi, zero; } PACKED;
+static struct idt_entry idt[256] __attribute__((aligned(16)));
+
+static struct { irq_fn fn; void *arg; const char *name; u64 count; } handlers[256];
+static int next_vector = 0x30;
+
+static const char *const exc_names[32] = {
+    "divide error", "debug", "NMI", "breakpoint", "overflow", "bound range", "invalid opcode",
+    "device not available", "double fault", "coprocessor overrun", "invalid TSS", "segment not present",
+    "stack fault", "general protection fault", "page fault", "reserved", "x87 error", "alignment check",
+    "machine check", "SIMD exception", "virtualization", "control protection",
+};
+
+void idt_init(void) {
+    for (int i = 0; i < 256; i++) {
+        u64 a = isr_table[i];
+        idt[i] = (struct idt_entry){(u16)a, SEL_KCODE, 0, 0x8E, (u16)(a >> 16), (u32)(a >> 32), 0};
+    }
+    idt[2].ist = 1;   /* NMI */
+    idt[8].ist = 2;   /* double fault */
+    idt[18].ist = 3;  /* machine check */
+    idt[3].type = 0xEE; /* breakpoint usable from user mode */
+    struct { u16 len; u64 base; } PACKED d = {sizeof idt - 1, (u64)idt};
+    __asm__ volatile("lidt %0" :: "m"(d));
+}
+
+int irq_alloc(irq_fn fn, void *arg, const char *name) {
+    u64 f = irq_save();
+    int v = next_vector < 0xF0 ? next_vector++ : -1;
+    if (v > 0) { handlers[v].fn = fn; handlers[v].arg = arg; handlers[v].name = name; }
+    irq_restore(f);
+    return v;
+}
+u64 irq_count(int v) { return handlers[v].count; }
+const char *irq_name(int v) { return handlers[v].name; }
+
+extern int user_memcpy(void *dst, const void *src, size_t n);
+extern void user_memcpy_fail(void);
+
+static void exception(struct regs *r) {
+    const char *name = r->vec < 32 && exc_names[r->vec] ? exc_names[r->vec] : "exception";
+    if (r->vec == 14) {
+        u64 addr = read_cr2();
+        /* Demand paging: user faults and kernel copies touching lazily allocated user memory. */
+        if (addr < USER_TOP && current && current->proc) {
+            if (vm_fault(current->proc->vm, addr, r->err)) return;
+            /* Out of memory during a copy: the system call fails, the kernel goes on. */
+            if (r->rip >= (u64)user_memcpy && r->rip < (u64)user_memcpy_fail) { r->rip = (u64)user_memcpy_fail; return; }
+        }
+        if (from_user(r)) {
+            klog("%s[%d]: segfault at %p rip %p err %lx\n", current->proc->name, current->proc->pid, (void *)addr, (void *)r->rip, r->err);
+            proc_kill_current(139);
+            return;
+        }
+        klog("fault address %p error %lx\n", (void *)addr, r->err);
+    } else if (from_user(r)) {
+        klog("%s[%d]: %s at rip %p err %lx\n", current->proc->name, current->proc->pid, name, (void *)r->rip, r->err);
+        proc_kill_current(128 + (int)r->vec);
+        return;
+    }
+    panic_regs(name, r);
+    panic("unhandled %s in kernel mode", name);
+}
+
+void isr_dispatch(struct regs *r) {
+    if (r->vec < 32) exception(r);
+    else if (r->vec != 0xFF) { /* 0xFF: spurious, no EOI */
+        handlers[r->vec].count++;
+        if (handlers[r->vec].fn) handlers[r->vec].fn(handlers[r->vec].arg);
+        irq_eoi();
+    }
+    /* The kernel itself is not preemptible: only switch when about to resume user code. */
+    if (from_user(r)) return_to_user_work();
+}

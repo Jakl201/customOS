@@ -1,0 +1,172 @@
+/* The desktop process: start, session, settings, main loop. */
+#include "desktop.h"
+
+struct appinfo apps[32];
+int napps;
+static struct port P;
+static int ending = -1;
+static u64 ending_until;
+static bool night;
+static int level = 100;
+static struct { char key[16]; int v; u64 at; } later[6];   /* settings that still change often, written a moment later */
+
+const struct appinfo *app_by_icon(const char *icon) { for (int i = 0; i < napps; i++) if (!strcmp(apps[i].icon, icon)) return &apps[i]; return NULL; }
+
+/* ---- settings ---- */
+int setting(const char *key, int fallback) {
+    char v[32];
+    for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (!strcmp(later[i].key, key)) return later[i].v; /* not written yet */
+    return config_get(key, v, sizeof v) ? atoi(v) : fallback;
+}
+static void store(int i) { char t[16]; snprintf(t, sizeof t, "%d", later[i].v); config_set(later[i].key, t); later[i].key[0] = 0; }
+void setting_store(const char *key, int v) {
+    int k = 0;
+    for (int i = 0; i < (int)ARRAY_LEN(later); i++) { if (!strcmp(later[i].key, key)) { k = i; break; } if (!later[i].key[0]) k = i; }
+    if (later[k].key[0] && strcmp(later[k].key, key)) store(k);
+    strlcpy(later[k].key, key, sizeof later->key);
+    later[k].v = v;
+    later[k].at = clock_ms() + 600;
+}
+bool night_on(void) { return night; }
+void night_set(bool on) { night = on; setting_store("night", on); }
+int brightness(void) { return level; }
+void brightness_set(int p) { level = CLAMP(p, 20, 100); setting_store("brightness", level); }
+void reload(void) {
+    bool dark = T.dark;
+    char w[PATH_MAX] = "";
+    static char last[PATH_MAX];
+    theme_load();
+    config_get("wallpaper", w, sizeof w);
+    if (dark != T.dark || strcmp(w, last)) wallpaper_make();
+    strlcpy(last, w, sizeof last);
+    for (int i = 0; i < nz; i++) to_client(z[i], GUI_THEME, 0, 0, 0, 0, 0, 0);
+    night = setting("night", night);
+    level = CLAMP(setting("brightness", level), 20, 100);
+    bar_layout();
+    dock_reload();
+    overlay_reload();
+    dock_badge();
+    desk_reload();
+    desk_settings();
+    panels_dirty();
+    damage_all();
+}
+void appearance(bool dark) { config_set("theme", dark ? "dark" : "light"); reload(); }
+/* Brightness, night light and the fade at the start move smoothly towards their values. */
+static bool tint_tick(void) {
+    static u64 last;
+    int b = level * 256 / 100, w = night ? 256 : 0, step = CLAMP((int)(now - last) * 3 / 4, 1, 40);
+    last = now;
+    if (bright == b && warm == w && fade == 256) return false;
+    bright += CLAMP(b - bright, -step, step);
+    warm += CLAMP(w - warm, -step, step);
+    fade = MIN(fade + step, 256);
+    scene_expose();
+    return true;
+}
+
+/* ---- session ---- */
+void launch(const char *exec, const char *arg) {
+    int pid = spawn_simple(exec, arg);
+    if (pid < 0) { char t[128]; snprintf(t, sizeof t, "“%s” could not be started", path_base(exec)); toast(t, error_text(pid)); return; }
+    for (int i = 0; i < napps; i++) if (!strcmp(apps[i].exec, exec)) { /* remember it, newest first */
+        char old[200] = "", s[256];
+        config_get("recent", old, sizeof old);
+        strlcpy(s, apps[i].icon, sizeof s);
+        int k = 1;
+        for (char *p = old, *e; p && *p && k < 8; p = e) { if ((e = strchr(p, ','))) *e++ = 0; if (strcmp(p, apps[i].icon)) { strlcat(s, ",", sizeof s); strlcat(s, p, sizeof s); k++; } }
+        config_get("recent", old, sizeof old);
+        if (strcmp(old, s)) config_set("recent", s);
+        dock_launched(apps[i].icon);
+    }
+}
+void session_end(int how) {
+    ending = how;
+    ending_until = clock_ms() + 60000;
+    overlays_close();
+    for (int i = 0; i < nz; i++) win_close(z[i]);
+}
+void screenshot(void) {
+    char p[64];
+    struct tm m;
+    time_split(time_now() + timezone_offset(), &m);
+    mkdir("/home/Pictures");
+    snprintf(p, sizeof p, "/home/Pictures/Screenshot %04d-%02d-%02d %02d.%02d.%02d.bmp", m.year, m.mon, m.day, m.hour, m.min, m.sec);
+    int e = bmp_save(p, &scr);
+    toast_from("tile:photo:3FA9F5", e ? "The screenshot was not saved" : "Screenshot saved", e ? error_text(e) : path_base(p));
+}
+static void start_mode(void) { /* apply the resolution chosen in the settings */
+    char v[32], *x;
+    if (!config_get("resolution", v, sizeof v) || !(x = strchr(v, 'x'))) return;
+    if (atoi(v) != scr.w || atoi(x + 1) != scr.h) if (!SC(display_mode, atoi(v), atoi(x + 1))) display_open();
+}
+static int session_tick(void) {
+    static u64 second;
+    int wait = 1000;
+    if (now >= second) { second = now + 1000; bar_tick(); desk_tick(); static int k; if (++k % 3 == 0) { static int had = -1; int c = trash_count() > 0; if (c != had) dock_badge(); had = c; } }
+    wait = MIN(wait, (int)(second - now));
+    for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) { if (now >= later[i].at) store(i); else wait = MIN(wait, (int)(later[i].at - now)); }
+    if (ending < 0) return wait;
+    if (!nz) {
+        for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) store(i);
+        farewell(ending == POWER_REBOOT ? "Restarting" : "Shutting down");
+        sync();
+        SC(power, ending);
+    }
+    if (now > ending_until) ending = -1;
+    return MIN(wait, 100);
+}
+
+int main(void) {
+    int e = port_open(&P, "desktop", PORT_EXITS);
+    if (e) die("desktop: %s", e == -EEXIST ? "already running" : strerror(e));
+    if (!display_open()) return 1;
+    start_mode();
+    u64 t0 = clock_ms();
+    now = t0;
+    theme_load();
+    napps = apps_load(apps, (int)ARRAY_LEN(apps));
+    night = setting("night", 0);
+    warm = night ? 256 : 0;
+    level = CLAMP(setting("brightness", 100), 20, 100);
+    bright = level * 256 / 100;
+    int v = setting("volume", -1);
+    if (v >= 0) SC(audio, AUDIO_VOLUME, v);
+    wallpaper_make();
+    wm_init();
+    desk_init();
+    dock_init();
+    overlay_init();
+    bar_init();
+    reload();
+    if ((e = (int)SC(input_attach, P.fd))) die("desktop: input: %s", strerror(e));
+    panels_run();
+    scene_frame();
+    printf("desktop: %dx%d, ready after %lu ms\n", scr.w, scr.h, (unsigned long)(clock_ms() - t0));
+    flush();
+    for (;;) {
+        now = clock_ms();
+        bool busy = tint_tick();
+        int wait = session_tick();
+        wait = MIN(wait, windows_tick());
+        wait = MIN(wait, overlay_tick());
+        busy |= scene_tick();
+        wait = MIN(wait, panels_run());
+        if (hit_dirty) pointer_refresh();
+        scene_frame();
+        u64 spent = clock_ms() - now;
+        if (busy || scene_pending()) wait = 0;
+        if (wait < 16) wait = spent < 15 ? (int)(15 - spent) : 0; /* animations: about 60 frames a second */
+        struct msg m;
+        u64 until = clock_ms() + (u64)wait;
+        int r = port_recv(P.fd, &m, (u64)wait);
+        for (int n = 0; !r && n < 400; n++, r = port_recv(P.fd, &m, 0)) {
+            if (m.type == MSG_INPUT_KEY) keyboard((struct key_event *)m.d);
+            else if (m.type == MSG_INPUT_MOUSE) pointer((struct mouse_event *)m.d);
+            else if (m.type == MSG_PROC_EXIT) process_gone(m.d[0]);
+            else client(&m);
+        }
+        spent = clock_ms() - now;
+        if (spent < 6 && clock_ms() < until) sleep_ms(6 - spent); /* limits the frame rate, lets damage accumulate */
+    }
+}

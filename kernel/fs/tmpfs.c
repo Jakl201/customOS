@@ -1,0 +1,210 @@
+/* In-memory filesystem; also hosts the device nodes in /dev. */
+#include <vfs.h>
+#include <irq.h>
+#include <klog.h>
+
+struct tnode {
+    u64 ino, size;
+    u32 type;
+    i64 mtime;
+    bool linked;
+    char name[NAME_MAX + 1];
+    struct tnode *parent, *children, *next;
+    u8 **pages;
+    size_t npages;
+    const struct file_ops *dev;
+    void *dev_priv;
+};
+struct tfs { u64 next_ino; };
+static u64 used;                            /* pages held by the files of all temporary file systems */
+
+static struct inode *tinode(struct fs *fs, struct tnode *n) {
+    bool fresh;
+    struct inode *i = inode_get(fs, n->ino, &fresh);
+    if (i && fresh) {
+        i->size = n->size; i->type = n->type; i->nlink = 1; i->mtime = i->ctime = n->mtime;
+        i->dev = n->dev;
+        i->priv = n->dev ? n->dev_priv : n;
+    }
+    return i;
+}
+static struct tnode *find(struct tnode *d, const char *name) {
+    for (struct tnode *n = d->children; n; n = n->next) if (!strcmp(n->name, name)) return n;
+    return NULL;
+}
+static int t_lookup(struct inode *dir, const char *name, struct inode **out) {
+    struct tnode *n = find(dir->priv, name);
+    if (!n) return -ENOENT;
+    return (*out = tinode(dir->fs, n)) ? 0 : -ENOMEM;
+}
+static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 type) {
+    struct tnode *n = kzalloc(sizeof *n);
+    if (!n) return NULL;
+    n->ino = ((struct tfs *)fs->priv)->next_ino++;
+    n->type = type;
+    n->mtime = realtime();
+    n->parent = d;
+    n->linked = true;
+    strlcpy(n->name, name, sizeof n->name);
+    if (d) { n->next = d->children; d->children = n; }
+    return n;
+}
+static int t_create(struct inode *dir, const char *name, u32 type, struct inode **out) {
+    struct tnode *n = add(dir->fs, dir->priv, name, type);
+    if (!n) return -ENOMEM;
+    return (*out = tinode(dir->fs, n)) ? 0 : -ENOMEM;
+}
+static void detach(struct tnode *n) {
+    for (struct tnode **pp = &n->parent->children; *pp; pp = &(*pp)->next) if (*pp == n) { *pp = n->next; break; }
+    n->linked = false;
+}
+static void set_pages(struct tnode *n, size_t count) {
+    for (size_t i = count; i < n->npages; i++) if (n->pages[i]) { pmm_free(virt_to_phys(n->pages[i])); __atomic_sub_fetch(&used, 1, __ATOMIC_RELAXED); }
+    if (count < n->npages) n->npages = count;
+}
+static void destroy(struct tnode *n) { set_pages(n, 0); kfree(n->pages); kfree(n); }
+static bool in_use(struct fs *fs, u64 ino) {
+    for (struct inode *i = fs->cache; i; i = i->next) if (i->ino == ino) { i->nlink = 0; return true; }
+    return false;
+}
+static int t_unlink(struct inode *dir, const char *name, bool want_dir) {
+    struct tnode *n = find(dir->priv, name);
+    if (!n) return -ENOENT;
+    if (n->type == FT_CHAR) return -EPERM;
+    if (want_dir != (n->type == FT_DIR)) return want_dir ? -ENOTDIR : -EISDIR;
+    if (n->children) return -ENOTEMPTY;
+    detach(n);
+    if (!in_use(dir->fs, n->ino)) destroy(n); /* otherwise evict() frees it after the last close */
+    return 0;
+}
+static int t_rename(struct inode *od, const char *on, struct inode *nd, const char *nn) {
+    struct tnode *n = find(od->priv, on), *t = find(nd->priv, nn);
+    if (!n) return -ENOENT;
+    if (t) { int e = t_unlink(nd, nn, n->type == FT_DIR); if (e) return e; }
+    detach(n);
+    n->linked = true;
+    n->parent = nd->priv;
+    strlcpy(n->name, nn, sizeof n->name);
+    n->next = n->parent->children;
+    n->parent->children = n;
+    return 0;
+}
+static ssize_t t_read(struct inode *i, void *buf, size_t n, u64 off) {
+    struct tnode *t = i->priv;
+    if (off >= t->size) return 0;
+    n = MIN(n, t->size - off);
+    for (size_t done = 0; done < n;) {
+        size_t po = (off + done) & PAGE_MASK, c = MIN(n - done, PAGE_SIZE - po), pi = (off + done) >> 12;
+        if (pi < t->npages && t->pages[pi]) memcpy((u8 *)buf + done, t->pages[pi] + po, c);
+        else memset((u8 *)buf + done, 0, c);
+        done += c;
+    }
+    return (ssize_t)n;
+}
+static ssize_t t_write(struct inode *i, const void *buf, size_t n, u64 off) {
+    struct tnode *t = i->priv;
+    if (off + n > 256ull << 20) return -EFBIG;
+    size_t need = ALIGN_UP(off + n, PAGE_SIZE) >> 12;
+    if (need > t->npages) {
+        size_t cap = t->npages ? ALIGN_UP(need, 64) : need;
+        u8 **np = krealloc(t->pages, cap * sizeof *np);
+        if (!np) return -ENOSPC;
+        memset(np + t->npages, 0, (cap - t->npages) * sizeof *np);
+        t->pages = np;
+        t->npages = cap;
+    }
+    size_t done = 0;
+    while (done < n) {
+        size_t po = (off + done) & PAGE_MASK, c = MIN(n - done, PAGE_SIZE - po), pi = (off + done) >> 12;
+        if (!t->pages[pi]) {
+            phys_t pg = pmm_alloc_zero();
+            if (!pg) break;
+            t->pages[pi] = phys_to_virt(pg);
+            __atomic_add_fetch(&used, 1, __ATOMIC_RELAXED);
+        }
+        memcpy(t->pages[pi] + po, (const u8 *)buf + done, c);
+        done += c;
+    }
+    t->size = MAX(t->size, off + done);
+    i->size = t->size;
+    t->mtime = realtime();
+    return done ? (ssize_t)done : -ENOSPC;
+}
+static int t_truncate(struct inode *i, u64 size) {
+    struct tnode *t = i->priv;
+    if (size < t->size) {
+        set_pages(t, ALIGN_UP(size, PAGE_SIZE) >> 12);
+        if ((size & PAGE_MASK) && (size >> 12) < t->npages && t->pages[size >> 12])
+            memset(t->pages[size >> 12] + (size & PAGE_MASK), 0, PAGE_SIZE - (size & PAGE_MASK));
+    }
+    t->size = i->size = size;
+    return 0;
+}
+static int t_readdir(struct inode *dir, u64 *cookie, struct dirent *out) {
+    u64 k = 0;
+    for (struct tnode *n = ((struct tnode *)dir->priv)->children; n; n = n->next, k++) {
+        if (k != *cookie) continue;
+        *out = (struct dirent){.ino = n->ino, .size = n->size, .mtime = n->mtime, .type = n->type};
+        strlcpy(out->name, n->name, sizeof out->name);
+        ++*cookie;
+        return 1;
+    }
+    return 0;
+}
+static void t_evict(struct inode *i) {
+    if (i->type == FT_CHAR) return;
+    struct tnode *t = i->priv;
+    if (!t->linked) destroy(t);
+}
+static struct fs *devfs;
+static int t_statfs(struct fs *fs, struct statfs *o) { /* files may take all memory that is free */
+    if (fs == devfs) return 0;
+    o->block_size = PAGE_SIZE;
+    o->free_blocks = pmm_free_bytes() / PAGE_SIZE;
+    o->blocks = used + o->free_blocks;
+    return 0;
+}
+static const struct fs_ops tmpfs_ops = {
+    .lookup = t_lookup, .create = t_create, .unlink = t_unlink, .rename = t_rename, .read = t_read,
+    .write = t_write, .truncate = t_truncate, .readdir = t_readdir, .statfs = t_statfs, .evict = t_evict,
+};
+
+struct fs *tmpfs_create(const char *name) {
+    struct fs *fs = kzalloc(sizeof *fs);
+    struct tfs *t = kzalloc(sizeof *t);
+    ASSERT(fs && t);
+    t->next_ino = 1;
+    fs->name = name;
+    fs->ops = &tmpfs_ops;
+    fs->priv = t;
+    fs->root = tinode(fs, add(fs, NULL, "", FT_DIR));
+    return fs;
+}
+
+/* ---- /dev ---- */
+int devfs_add(const char *name, const struct file_ops *ops, void *priv) {
+    struct tnode *n = add(devfs, devfs->root->priv, name, FT_CHAR);
+    if (!n) return -ENOMEM;
+    n->dev = ops;
+    n->dev_priv = priv;
+    return 0;
+}
+static ssize_t null_read(struct file *f, void *b, size_t n) { (void)f; (void)b; (void)n; return 0; }
+static ssize_t null_write(struct file *f, const void *b, size_t n) { (void)f; (void)b; return (ssize_t)n; }
+static ssize_t zero_read(struct file *f, void *b, size_t n) { (void)f; memset(b, 0, n); return (ssize_t)n; }
+static ssize_t random_read(struct file *f, void *b, size_t n) {
+    (void)f;
+    for (size_t i = 0; i < n; i += 8) { u64 r = random_u64(); memcpy((u8 *)b + i, &r, MIN(n - i, 8)); }
+    return (ssize_t)n;
+}
+static const struct file_ops null_ops = {.read = null_read, .write = null_write};
+static const struct file_ops zero_ops = {.read = zero_read, .write = null_write};
+static const struct file_ops random_ops = {.read = random_read, .write = null_write};
+
+void devfs_init(void) {
+    devfs = tmpfs_create("devfs");
+    vfs_mount("/dev", devfs);
+    devfs_add("null", &null_ops, NULL);
+    devfs_add("zero", &zero_ops, NULL);
+    devfs_add("random", &random_ops, NULL);
+}

@@ -1,0 +1,105 @@
+#pragma once
+#include <nova/types.h>
+#include <nova/abi.h>
+#include <cpu.h>
+#include <mm.h>
+
+/* ---- wait queues ----
+ * The kernel is single-CPU and not preemptible, so only interrupt handlers can race
+ * with a sleeper. Pattern: irq_save(); while (!cond) wq_wait(); irq_restore(); */
+struct thread;
+struct waitq { struct thread *head, *tail; };
+#define FOREVER (~0ull)
+
+/* Sleep until woken, `deadline` (absolute now_ns) or a kill. 0, -ETIMEDOUT or -EINTR. */
+int  wq_wait(struct waitq *q, u64 deadline);
+void wq_wait_uninterruptible(struct waitq *q);
+int  wq_wait_io(struct waitq *q, u64 deadline);   /* not interruptible, for device completions */
+void wq_wake_all(struct waitq *q);
+void wq_wake_one(struct waitq *q);
+
+struct mutex { struct thread *owner; struct waitq q; };
+void mutex_lock(struct mutex *m);
+void mutex_unlock(struct mutex *m);
+
+/* Every object that can be poll()ed also signals this queue when its state changes. */
+extern struct waitq poll_waitq;
+static inline void poll_notify(void) { if (poll_waitq.head) wq_wake_all(&poll_waitq); }
+
+/* ---- threads ---- */
+enum tstate { T_READY, T_RUNNING, T_SLEEPING, T_DEAD };
+#define PRIO_LEVELS 4   /* 0 highest. User threads move between 1 and 3 (feedback queue) */
+#define KSTACK_SIZE 32768
+
+struct proc;
+struct thread {
+    u64 rsp;
+    u8 *kstack;
+    u8 *fpu;                    /* 512-byte FXSAVE area, 16-byte aligned */
+    int tid;
+    enum tstate state;
+    u8 prio, base_prio;
+    bool interruptible;
+    int wake_reason;
+    int slice;                  /* ticks left */
+    u64 wake_at;
+    struct waitq *waiting;
+    struct thread *qnext;       /* run queue / wait queue link */
+    struct thread *snext;       /* sleep list link */
+    struct thread *pnext;       /* threads of the same process */
+    struct proc *proc;          /* NULL for kernel threads */
+    u64 futex;
+    u64 cpu_ns, last_in, slept_at;
+    const char *name;
+    u64 uentry, uarg, ustack;
+};
+extern struct thread *current;
+extern bool need_resched;
+
+void sched_init(void);
+NORETURN void sched_start(void);
+void sched_tick(void);
+void schedule(void);
+void yield(void);
+struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg);
+NORETURN void thread_exit(void);
+void thread_ready(struct thread *t);
+void sleep_ns(u64 ns);
+void return_to_user_work(void);
+u64  sched_switches(void);
+u64  sched_idle_ns(void);
+u32  sched_thread_count(void);
+
+/* ---- processes ---- */
+struct file;
+struct tty;
+struct proc {
+    int pid;
+    char name[32];
+    struct proc *parent, *next;
+    struct vmspace *vm;
+    struct thread *threads;
+    int nthreads;
+    struct file *fds[MAX_FDS];
+    char cwd[PATH_MAX];
+    bool killed, zombie, detached;
+    int exit_code;
+    struct waitq child_wait;
+    u64 cpu_ns, start_ns;
+};
+extern struct proc *proc_list;
+
+int  proc_spawn(const char *path, char *const argv[], int argc, const struct spawn_opts *o, struct proc *parent);
+struct proc *proc_find(int pid);
+int  proc_kill(int pid, int code);
+void proc_kill_current(int code);
+NORETURN void proc_exit(int code);
+int  proc_wait(int pid, int *status, u32 flags);
+int  proc_thread_create(u64 entry, u64 arg, u64 stack);
+int  proc_list_info(struct procinfo *out, int max);
+void proc_thread_gone(struct thread *t);
+int  futex_wait(u64 uaddr, u32 val, u64 timeout_ns);
+int  futex_wake(u64 uaddr, int n);
+
+NORETURN void enter_user(struct regs *frame);
+int  elf_load(struct vmspace *vm, const u8 *image, size_t size, u64 *entry);

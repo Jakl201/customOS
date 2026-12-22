@@ -1,0 +1,139 @@
+# Architecture
+
+About 21,000 lines of C with some x86-64 assembly, and 1,800 lines of Python for the build and test tools.
+
+| Folder | Contents |
+|---|---|
+| `boot/` | UEFI loader and `boot.cfg` |
+| `include/nova/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
+| `kernel/arch` | CPU setup, interrupts, ACPI, timers, entry code |
+| `kernel/mm` | Physical pages, page tables, kernel heap |
+| `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
+| `kernel/drivers` | AHCI, e1000e, framebuffer, Intel HD Audio, PCI, PS/2, serial, virtio-input |
+| `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system; network stack |
+| `user/lib` | C library, maths, HTTP and DNS, sound; drawing, text, icons, wallpapers, toolkit |
+| `user/bin`, `user/apps` | Commands; desktop and applications |
+| `rootfs/` | Files for the disk: help pages, lists of applications and commands |
+| `assets/fonts` | The two typefaces as outlines, with their licence |
+| `tools/` | Image builder, host implementation and checker of NovaFS, virtual machine control, tests |
+
+## Booting
+
+**Choice: UEFI with an own loader.** The alternatives were a BIOS boot sector and an existing loader such as GRUB or Limine.
+
+- UEFI starts in 64-bit mode, reads files from a FAT partition and hands over the graphics mode, memory map and ACPI tables. A BIOS boot sector has to do all of this in 16-bit code for an interface that new computers no longer have.
+- An existing loader would have saved about 300 lines. Writing them keeps the whole path from firmware to desktop in the project, and the hand-off structure (`include/nova/boot.h`) contains exactly what this kernel needs.
+
+Sequence: the firmware starts `\EFI\BOOT\BOOTX64.EFI`. The loader reads `\nova\boot.cfg` and `\nova\kernel.elf`, sets the graphics mode, builds page tables, leaves the firmware's boot services and jumps to `kmain`. The kernel builds its own page tables, starts its devices, mounts the file systems and runs `/bin/init`, which starts the desktop and a shell on the serial port. It restarts the shell whenever it ends, and the desktop up to four times.
+
+Useful words in `boot.cfg`: `resolution=1280x800`, `nogui` (no desktop), `init=/path`.
+
+## Memory
+
+| Address | Use |
+|---|---|
+| `0x400000` to `0x7FFF_FFFF_FFFF` | The running program |
+| from `0xFFFF_8000_0000_0000` | All physical memory, mapped directly, never executable |
+| from `0xFFFF_C900_0000_0000` | Thread stacks and device registers, each followed by an unmapped guard page |
+| from `0xFFFF_FFFF_8000_0000` | Kernel image |
+
+- **Physical pages** are tracked in a bitmap. The **kernel heap** has slabs for powers of two and page runs for larger blocks.
+- **Program memory** is only reserved at first. The page fault handler supplies a zeroed page on first use.
+- **Protection:** no page is both writable and executable, neither in the kernel nor in programs. SMEP and SMAP stop the kernel from running or accidentally touching program memory where the processor supports them.
+- **Copies between kernel and programs** all go through `user_memcpy`. The address range is checked first. If memory runs out during the copy, the page fault handler makes the system call fail instead of stopping the kernel.
+
+## Processes and scheduling
+
+- The scheduler has four priority levels. A thread that uses up its time slice moves down, one that pauses for 4 ms or more returns to its base level, and every 800 ms all are lifted back so none starves. A program's slices grow from 8 ms to 40 ms on the way down; the timer runs at 250 Hz.
+- **One processor, and the kernel is not preemptible.** Switches happen when returning to a program or when a thread waits. Kernel data therefore needs no locks unless code sleeps while using it. The price is that long loops in the kernel delay everything, and that several processors would need a new locking design.
+- Programs enter the kernel with `SYSCALL`. A crash in a program ends that program only.
+- Programs are static ELF files. `spawn` starts a program directly; there is no `fork`, so no copy-on-write is needed.
+
+## Communication
+
+- **Ports** are message queues with a name and fixed-size messages. The desktop uses one named `desktop`. Mouse movements that wait in a queue are joined, so a slow program never lags behind the pointer; a press or a release always keeps the place where it happened.
+- **Shared memory** can be opened only by its owner and by processes the owner names.
+- Pipes, pseudo-terminals and futexes complete the set. `poll` waits for any of them.
+
+## Files
+
+The virtual file system combines three: NovaFS at `/`, a memory file system at `/tmp`, devices at `/dev`.
+
+**NovaFS** uses 4 KB blocks, bitmaps, inodes with direct and indirect blocks, and a journal for metadata. A commit takes these steps:
+
+1. Write file contents to their final place.
+2. Write the changed metadata to the journal and flush the disk.
+3. Write the journal header with a checksum and flush. From here on the change counts.
+4. Write the metadata to its final place and empty the journal.
+
+A power cut therefore leaves either the old or the new state. Data is guaranteed after `sync`, or after the regular commit every two seconds. `tools/novafs.py` is an independent implementation in Python that builds the image and checks its consistency in the tests.
+
+## Network
+
+One kernel thread owns all protocol state; interrupts only wake it. TCP has retransmission with measured round-trip times, fast retransmit, congestion control, reordering, window updates and zero-window probes. Fragmented IP packets are dropped.
+
+## Desktop
+
+`/apps/desktop` is an ordinary program that owns the display. Compositor, window manager, menu bar, Dock and panels are one process. This saves copies and messages between separate programs, and glass can see everything that lies below it. The disadvantage is that a crash affects all of them, so `init` restarts it (at most four times) and applications reconnect with their windows.
+
+| File in `user/apps/desktop` | Contents |
+|---|---|
+| `scene.c` | Layers from the wallpaper to the cursor, glass, shadows, animations, copy to the screen |
+| `wm.c` | Windows: requests from programs, order, geometry, pointer and keyboard |
+| `panel.c` | Surfaces of the desktop itself, drawn with the same toolkit as the applications |
+| `menubar.c`, `dock.c`, `desk.c`, `overlay.c` | Menu bar and all menus; Dock; desktop icons and widgets; applications, Control Center, calendar, notifications |
+
+### A picture on its way to the screen
+
+1. An application draws into private memory, copies the changed rows to shared memory and sends a message.
+2. The desktop notes the changed area and joins areas that overlap. Whatever is covered by something solid is skipped.
+3. Glass above a changed area is made again, from the bottom to the top, so a change travels through several sheets.
+4. The areas are painted, brightness and night light are applied, and the result is copied to the screen.
+
+When a window is resized, the old picture stays until the first complete one in the new size arrives, so there is no flicker. Animated layers are drawn once into a picture, which then moves. An application that does not answer a close request within three seconds is ended.
+
+`windows -f` tells how many frames were drawn and how long one took. Measured at 1440 × 900 with hardware virtualisation: moving the glass Terminal window 71 frames per second at 14 ms each, the Dock under a moving pointer 2.5 ms per frame, a desktop at rest one frame per second for the hand of the clock.
+
+### Glass
+
+The processor does all of this; there is no 3D acceleration.
+
+1. What lies below is reduced to a quarter of its size, blurred, made a little more vivid and tinted.
+2. The plate enlarges it again. In a band along the edge it samples further inside, which looks like light bent by a rounded edge.
+3. A rim is added, brightest where the outline faces the light at the upper left.
+
+Eight styles differ in blur, tint and edge: menus, panels, Dock, sidebars, controls, windows and two for special cases. Light and dark have separate tints. An application lists its glass areas in every frame (`ui_glass`); controls that float above its own content frost what the program has drawn itself (`ui_capsule`).
+
+### Drawing
+
+There are no picture files in the system. Text, symbols, icons and wallpapers are outlines or formulas, so they are sharp at every size.
+
+- `raster.c` fills outlines with exact coverage of each pixel. Rounded corners have continuous curvature.
+- `text.c` renders the two typefaces on demand, with quarter-pixel positions, kerning and a cache. `tools/fontimport.py` and `tools/novafont.py` turn the original fonts into the format of NovaOS.
+- `icons.c` holds line symbols and colour icons as short path descriptions, `wallpaper.c` computes four wallpapers in a light and a dark version.
+
+### Toolkit and menus
+
+Applications use an immediate-mode toolkit (`user/lib/gui.h`): each frame, the program states which controls exist, and the toolkit reports clicks as return values. Menus work the same way. `ui_command(u, "Copy", "Ctrl+C", 0)` adds an entry to the menu bar, handles the shortcut and returns true when either was used. The desktop gets the list as text and shows it while the window is active, so a menu can never show an entry that does nothing.
+
+### Reading the screen
+
+`windows -l` prints every text and control of the active window with its position, `windows -l 0` those of menu bar, Dock, widgets and panels. The toolkit writes this list while it draws. The tests find their buttons this way, and a screen reader could be built on it.
+
+## Sound
+
+The driver for Intel HD Audio looks for the outputs of the codec and plays one stream with 48 kHz. Each program that opens `/dev/audio` gets its own ring buffer; the driver mixes them in the interrupt handler. The stream stops when nobody plays anything. The volume is a system setting that the driver applies, so it works for every program.
+
+## Tests
+
+`tools/test.py` starts private virtual machines, several at a time, each with a copy or a temporary overlay of the disk. It types commands, moves the mouse, reads results from the serial port and examines screenshots.
+
+- **Desktop tests** (`tools/test_desktop.py`) work like a person: they look for a text on the screen with `windows -l` and click there. Three groups press random keys and buttons, then check that everything still works.
+- **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
+- **Fuzz tests** make random system calls with hostile arguments and start damaged programs.
+- **Old faults** (`old_faults`, kernel self-test `mouse`) are faults that were fixed once and that other tests would notice only by chance.
+- **Sound tests** record what the sound card plays and take it apart into frequencies.
+
+Tests run both with hardware virtualisation and with full emulation, because timing and strictness differ. The slower machine has found faults that the fast one hides (entry 11 in the [development log](DEVELOPMENT_LOG.md)). Test machines get a new firmware variable store every time (entry 6).
+
+`python run.py --debug` stops before the first instruction and prints the LLDB command that connects to the kernel.
