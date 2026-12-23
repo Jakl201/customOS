@@ -28,7 +28,7 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
     s = seed;
     area = mmap(AREA);
     if (!area) return 1;
-    chdir("/tmp/fuzzing"); /* what it does to ".." must not hit the files of the user */
+    if (chdir("/tmp/fuzzing")) return 2; /* what it does to "" and ".." must not hit the files of the user */
     char *v[] = {"/bin/sleep", "9", NULL};
     int none[3] = {-1, -1, -1}, victim = spawn(v[0], v, none, 0);
     for (int i = 0; i < 1500; i++) {
@@ -76,6 +76,7 @@ int main(int argc, char **argv) {
     mkdir("/tmp/fuzz"); mkdir("/tmp/fuzzing");
     sysinfo(&before);
     for (int i = 0; i < 40; i++) {
+        mkdir("/tmp/fuzzing"); chmod("/tmp/fuzzing", 0755); /* the batch before may have deleted or locked it */
         snprintf(num, sizeof num, "%lu", (unsigned long)(seed * 1000003 + (u64)i * 7919 + 1));
         char *a[] = {argv[0], num, "child", NULL};
         int fds[3] = {-1, -1, -1}, st = 0, pid = spawn("/bin/fuzz", a, fds, 0);

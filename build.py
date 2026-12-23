@@ -167,6 +167,8 @@ def main():
     open(root + '/sys/sdk/lib/libs.list', 'w', newline='\n').write(text)
     os.makedirs(root + '/sys/licenses', exist_ok=True)
     for n, f in libraries.LICENSES.items(): shutil.copyfile(f, root + '/sys/licenses/' + n)
+    os.makedirs(root + '/sys/firmware', exist_ok=True)
+    for f in libraries.FIRMWARE: shutil.copyfile(f, root + '/sys/firmware/' + os.path.basename(f))
     sdk_files(root + '/sys/sdk')
     os.makedirs(root + '/sys/packages', exist_ok=True)
     for n, objs in ports.items():

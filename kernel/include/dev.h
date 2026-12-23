@@ -45,6 +45,9 @@ void ps2_init(void);
 void virtio_input_init(void);
 void e1000e_init(void);
 void e1000e_stop(void);
+void radio_init(void);
+void ax200_init(void);
+void ax200_stop(void);
 void hda_init(void);
 int  audio_info(struct audioinfo *o);
 void audio_set(int volume, int muted);          /* -1 leaves a value as it is */

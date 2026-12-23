@@ -159,7 +159,19 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *A model that pulls the plug.* The model of the controller got sticks that answer wrongly, late or not at all, and that disappear in the middle of a transfer. It found three faults: a stick that had been ejected appeared again, an answer about an error that belonged to the command before, and packets that were counted wrongly after a timeout.
    - *Written twice.* `tools/fatkit.py` knows the four formats as well, and was written from the specifications without a look at the driver. Every test ends with its examination of the stick, and with a comparison with what should be there.
    - *A test that was too old.* In `live_usb` three devices are unplugged, and the test counted three messages. The stick the system was started from has a driver now and says goodbye as well.
+   - *What the whole test suite found.* Four faults, all in new code: space of a deleted file was used again before the deletion was on the stick; a new folder could show what had been in its place before; the stick the system was started from was offered as a volume; and the installer wanted to take along what was on a stick.
    - *Not tested:* real sticks, and drives larger than those in the tests.
+
+### Wi-Fi
+
+   - *No adapter to test with.* QEMU has no Wi-Fi, so the driver talks to a model of the chip. The layouts of its messages were taken from the driver in OpenBSD, which was only read. The model was written after the driver by the same author. It finds mistakes in order and size, but shares every misunderstanding of how the chip behaves.
+   - *One such misunderstanding* was noticed in time: the driver left out an order about the chip's memory for received frames, because newer programs of the chip do that themselves. The list of abilities in the file says that this one does not. The model demands the order now.
+   - *What the model found:* an answer that had been read was used once more after its memory had been returned, so the second half of joining never happened; two orders with the wrong size.
+   - *What the test radio found:* the command `wifi join` took a network for an open one if nobody had searched before; right after leaving, the state said "connected" to a network without a name; switched off and on quickly, it reported a broken adapter; and if the strongest access point of a network had disappeared, the others with the same name were not tried.
+   - *A button that did nothing.* "Forget" lies in a row that can be clicked as a whole. The row took the click.
+   - *A test that hit the wrong folder.* After the program with random system calls, the home folder was locked. One of its rounds had deleted the folder it works in, and the next one went on in the folder of the user. It had always been possible; the additional system call only changed the order. The folder is made again before each round now.
+   - *Not our fault:* downloads in the tests stopped shortly before the end, over the cable too. The server had written a megabyte or more at once, and QEMU's network under Windows did not go on. In pieces of 16 KB, 6 MB take 0.12 seconds.
+   - *Not tested:* a real AX200, real access points, and distances. The first start on a real computer is likely to show something.
 
 ### Not explained yet
 

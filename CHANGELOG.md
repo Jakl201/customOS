@@ -1,18 +1,23 @@
 # Changelog
 
-## Not released yet
+## 0.9 (2026-12-23)
+
+Uses the whole processor, reads and writes USB sticks, and knows a first Wi-Fi adapter.
 
 ### Added
 
+- **Wi-Fi** with the Intel AX200: networks with WPA2 or without a password, in the menu bar, in Control Center, in System Settings › Network and with the command `wifi`. Networks are remembered, and it connects again by itself. **The driver was tested only with a model of the chip so far.** At most 54 Mbit/s, no WPA3.
 - **All processor cores:** programs and their threads run at the same time on up to 64 cores. System Monitor shows each of them.
 - **USB sticks, drives and memory cards** at USB 2 and USB 3, with FAT12, FAT16, FAT32 and exFAT, for reading and writing. They appear in the Finder and on the desktop when they are plugged in, and are ejected there. Sticks with another format are shown with its name.
 - Commands `mount` and `eject`; `df` and `disks` show sticks too
 - `python run.py --cpus 4`, and the word `cpus=4` in `boot.cfg`
-- For programs: `SYS_cpuload`, `SYS_volume`, `volumes_get`, `volume_eject` and `PORT_SYSTEM`
+- For programs: `SYS_cpuload`, `SYS_volume`, `volumes_get`, `volume_eject` and `PORT_SYSTEM`; `SYS_wifi`, `wifi_state`, `wifi_list`, `wifi_ask`
 
 ### Changed
 
 - The key `S` at the start also leaves the other cores switched off.
+- The menu bar shows the symbol for a cable on computers with Wi-Fi only while a cable is plugged in.
+- Several network adapters may be in the computer: the one with a link is used, and a cable before Wi-Fi.
 
 ## 0.8 (2026-12-23)
 

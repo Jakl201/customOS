@@ -17,6 +17,7 @@ enum nic_kind {
     NIC_I219,                   /* inside the chipset, with a PHY chip on the mainboard */
 };
 struct nic {
+    struct nic *next;
     struct netdev nd;
     struct pci_dev *pci;
     volatile u8 *r;

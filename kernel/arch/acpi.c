@@ -197,5 +197,6 @@ NORETURN void machine_shutdown(bool again) {
     ahci_stop(!again);
     usb_stop();
     e1000e_stop();
+    ax200_stop();
     if (again) machine_reboot(); else machine_poweroff();
 }

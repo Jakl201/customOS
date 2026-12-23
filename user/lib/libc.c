@@ -367,7 +367,7 @@ int conf_set(const char *file, const char *key, const char *value) {
     return e;
 }
 bool config_of_system(const char *key) {
-    static const char *const keys[] = {"timezone", "clock", "hostname", "autologin", "sudo", "timesync", "timeserver"};
+    static const char *const keys[] = {"timezone", "clock", "hostname", "autologin", "sudo", "timesync", "timeserver", "wifi"};
     for (int i = 0; i < (int)ARRAY_LEN(keys); i++) if (!strcmp(keys[i], key)) return true;
     return false;
 }

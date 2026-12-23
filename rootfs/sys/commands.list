@@ -66,6 +66,7 @@ shutdown|System|shutdown|Turn the computer off at once.
 ping|Network|ping [-c COUNT] HOST|Check whether a computer answers.
 nslookup|Network|nslookup NAME|Look up the address of a name.
 ifconfig|Network|ifconfig|Show the network connection.
+wifi|Network|wifi [status, list, join NAME, password NAME, leave, known, forget NAME, on or off]|Show the Wi-Fi networks and connect to them. It asks for the password; networks are remembered, and "password" replaces one.
 wget|Network|wget URL [FILE]|Download a file over HTTP.
 nc|Network|nc HOST PORT or nc -l PORT|Connect to a TCP port, or wait for a connection.
 httpd|Network|httpd [PORT] [FOLDER]|Serve a folder over HTTP.
@@ -74,6 +75,7 @@ login|Internal|login [-f NAME]|Asks who is there and starts a shell, on the seri
 logd|Internal|logd|Service: writes the messages of the system to /var/log and describes crashes in /var/crash.
 crond|Internal|crond|Service: starts commands at fixed times, see /etc/crontab.
 timesyncd|Internal|timesyncd [once]|Service: sets the clock by a time server.
+wifid|Internal|wifid|Service: remembers Wi-Fi networks and connects to them.
 utest|Internal|utest|Self test of the system calls.
 fuzz|Internal|fuzz [SEED] [ROUNDS]|Calls the kernel with random arguments.
 hang|Internal|hang [window] or hang desktop MS|Runs without ever answering, or keeps the desktop busy for a while. For the tests.

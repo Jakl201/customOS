@@ -6,7 +6,7 @@
 #define XEV_H
 #include <xevyron/abi.h>
 #include <xevyron/string.h>
-#define XEV_VERSION_NUMBER 8                                /* 0.8: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
+#define XEV_VERSION_NUMBER 9                                /* 0.9: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
 
 /* ---- raw system calls ---- */
 #ifdef XEV_MODEL /* the program runs on the computer it was compiled on, and the tests play the kernel: tools/hwmodel/program.c */
@@ -103,7 +103,9 @@ void sha256_end(struct sha256 *s, u8 out[32]);
 void sha256(const void *d, size_t n, u8 out[32]);
 void hmac_sha256(const void *key, size_t kn, const void *d, size_t n, u8 out[32]);
 void pbkdf2(const char *password, const u8 *salt, size_t sn, u32 rounds, u8 out[32]);
+void pbkdf2_sha1(const char *password, const u8 *salt, size_t sn, u32 rounds, u8 out[32]); /* only for Wi-Fi, where the standard wants it */
 void hex(char *out, const u8 *d, size_t n);
+bool unhex(const char *s, u8 *out, size_t n);                /* n bytes from 2 * n digits; false: they are not */
 int  sha256_file(const char *path, char out[65]);
 static inline void random_get(void *p, size_t n) { SC(random, p, n); }       /* up to 256 bytes */
 
@@ -211,5 +213,18 @@ bool ip_parse(const char *s, u32 *ip);
 static inline ssize_t recvfrom(int fd, void *b, size_t n, struct sockaddr *a, u64 ms) { return SC(recvfrom, fd, b, n, a, ms); }
 static inline ssize_t sendto(int fd, const void *b, size_t n, const struct sockaddr *a) { return SC(sendto, fd, b, n, a); }
 #endif
+/* Wi-Fi. A password is turned into a key here, and only the key goes to the service. */
+int  wifi_state(struct wifistate *s);                        /* -ENODEV: there is no adapter */
+int  wifi_list(struct wifinet *out, int max);                /* what was heard last, the strongest first */
+void wifi_name(char out[64], const char *ssid);              /* to be shown */
+const char *wifi_error(int why);                             /* WIFI_NOT_FOUND ... */
+const char *wifi_protection(int security);
+bool wifi_password_fits(const char *password);
+int  wifi_ask(int what, const char *ssid, int security, const char *password, struct port *answer); /* WIFID_JOIN ...; answer, or NULL: a port that is opened for it */
+int  wifi_answer(struct port *p, u64 ms, struct wifiresult *r);
+struct wifiview { bool there; struct wifistate s; struct wifinet net[32]; int n; char known[64][33]; int nknown; struct port p; bool asking; int got; }; /* for a window; starts with zeros */
+bool wifi_look(struct wifiview *v, bool again);              /* never waits: to be called now and then. again: search, and ask which ones are remembered; true: something is new */
+bool wifi_known(const struct wifiview *v, const char *ssid);
+const char *wifi_symbol(int signal);                         /* "wifi", "wifi.2", "wifi.1" */
 /* Fetch http://... into memory. Returns the status code or -errno. */
 int  http_get(char *url, size_t cap, u8 **body, size_t *len); /* follows redirects and updates url; returns the status or an error */

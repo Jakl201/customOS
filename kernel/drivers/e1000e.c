@@ -8,7 +8,7 @@
 #define BUFSZ 2048
 #define SEC 1000000000ull
 
-static struct nic *nic;
+static struct nic *nics;
 
 void nic_say(struct nic *n, const char *trouble) {
     if (n->trouble != trouble) klog("e1000e: %s\n", trouble);
@@ -234,16 +234,17 @@ static void nic_thread(void *arg) {
 
 /* Before the computer is switched off or started again: nothing may arrive in memory any more. */
 void e1000e_stop(void) {
-    if (!nic) return;
-    nic->stopped = true;
-    if (nic->on) {
-        nic->on = nic->up = false;
-        wr(nic, IMC, ~0u);
-        wr(nic, RCTL, 0);
-        wr(nic, TCTL, TCTL_PSP);
-        if (nic->kind == NIC_I219) change(nic, CTRL_EXT, EXT_DRV_LOAD, 0);
+    for (struct nic *n = nics; n; n = n->next) {
+        n->stopped = true;
+        if (n->on) {
+            n->on = n->up = false;
+            wr(n, IMC, ~0u);
+            wr(n, RCTL, 0);
+            wr(n, TCTL, TCTL_PSP);
+            if (n->kind == NIC_I219) change(n, CTRL_EXT, EXT_DRV_LOAD, 0);
+        }
+        pci_write(n->pci, 4, pci_read(n->pci, 4) & 0xFFFF & ~4u);
     }
-    pci_write(nic->pci, 4, pci_read(nic->pci, 4) & 0xFFFF & ~4u);
 }
 
 static const u16
@@ -263,7 +264,9 @@ static int model_of(const struct pci_dev *d) {
 }
 
 void e1000e_init(void) {
-    for (struct pci_dev *d = pci_devs; d; d = d->next) {
+    struct nic **last = &nics;
+    int count = 0;
+    for (struct pci_dev *d = pci_devs; d && count < 4; d = d->next) {
         int m = model_of(d);
         struct nic *n = m < 0 ? NULL : kzalloc(sizeof *n);
         if (!n) continue;
@@ -273,7 +276,7 @@ void e1000e_init(void) {
         n->rxbuf_at = pmm_alloc_run(NRX * BUFSZ / PAGE_SIZE, 1);
         n->txbuf_at = pmm_alloc_run(NTX * BUFSZ / PAGE_SIZE, 1);
         n->r = bar && size >= 0x20000 ? vmm_map_mmio(bar, 0x20000, PTE_UC) : NULL;
-        if (!ring || !n->rxbuf_at || !n->txbuf_at || !n->r) { klog("e1000e: %02x:%02x.%x cannot be used\n", d->bus, d->dev, d->fn); return; }
+        if (!ring || !n->rxbuf_at || !n->txbuf_at || !n->r) { klog("e1000e: %02x:%02x.%x cannot be used\n", d->bus, d->dev, d->fn); continue; }
         n->rx_at = ring;
         n->tx_at = ring + PAGE_SIZE;
         n->rx = phys_to_virt(n->rx_at);
@@ -284,11 +287,12 @@ void e1000e_init(void) {
         n->kind = models[m].kind;
         n->gen = models[m].gen;
         n->nd = (struct netdev){.name = "eth0", .driver = "e1000e", .tx = nic_tx, .poll = nic_poll, .link = nic_link, .priv = n};
+        n->nd.name[3] = (char)('0' + count++);
         d->driver = "e1000e";
         n->polling = pci_msi(d, nic_irq, n, "e1000e") < 0;
-        nic = n;
-        kthread_create("eth0", nic_thread, n);
-        return;
+        *last = n;
+        last = &n->next;
+        kthread_create("eth", nic_thread, n);
     }
-    klog("e1000e: no adapter\n");
+    if (!count) klog("e1000e: no adapter\n");
 }

@@ -230,9 +230,129 @@ static int user_page(struct ui *u, int y) {
     if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Add…")) sheet_start(S_NEW);
     return y;
 }
+/* Wi-Fi: the networks, and a sheet for the password of a new one */
+static struct wifiview air;
+static struct { bool open, other, first, trying, answering; char ssid[33], pw[72], say[96]; int security; struct port p; } join;
+static void join_open(const char *ssid, int security) {
+    memset(&join, 0, sizeof join);
+    join.open = join.first = true;
+    join.other = !ssid;
+    if (ssid) strlcpy(join.ssid, ssid, sizeof join.ssid);
+    join.security = security;
+}
+static void join_ask(void) {
+    int e = wifi_ask(WIFID_JOIN, join.ssid, *join.pw ? WIFI_WPA2 : join.security, *join.pw ? join.pw : NULL, &join.p);
+    join.trying = join.answering = !e;
+    strlcpy(join.say, e == -EINVAL ? "A password has at least 8 characters." : e ? error_text(e) : "", sizeof join.say);
+}
+static void join_poll(void) {
+    struct wifiresult r;
+    int e;
+    if (!join.answering || (e = wifi_answer(&join.p, 0, &r)) == -ETIMEDOUT) return;
+    close(join.p.fd);
+    join.trying = join.answering = false;
+    if (r.why == WIFI_PASSWORD) { memset(join.pw, 0, sizeof join.pw); join.first = !join.other; } /* it cannot be seen, so it is typed again */
+    wifi_look(&air, true);
+    app_redraw();
+    if (!e && !r.error) { join.open = false; memset(join.pw, 0, sizeof join.pw); return; }
+    if (r.why == WIFI_UNSUPPORTED && join.other && !*join.pw) strlcpy(join.say, "This network needs a password.", sizeof join.say);
+    else strlcpy(join.say, r.error == -ECANCELED ? "It was cancelled." : r.why ? wifi_error(r.why) : error_text(e ? e : r.error), sizeof join.say);
+    if (!join.open) { char t[64]; wifi_name(t, join.ssid); notify(t, join.say); }
+}
+static void join_sheet(struct ui *u) {
+    char name[64], t[100];
+    struct rect r = ui_sheet(u, 420, 118 + (join.other ? 84 : 42) + 22);
+    int x = r.x + 126, w = r.w - 126 - 22, y = r.y + 54, by = r.y + r.h - 48;
+    bool ok = false, done = false, ready = join.other ? *join.ssid && (!*join.pw || strlen(join.pw) >= 8) : strlen(join.pw) >= 8;
+    wifi_name(name, join.ssid);
+    if (join.other) strlcpy(t, "Join Another Network", sizeof t); else snprintf(t, sizeof t, "Password for “%s”", name);
+    g_text_fit(&u->c, F_BOLD, R(r.x + 22, r.y + 16, r.w - 44, 24), t, T.text, -1);
+    if (join.other) {
+        g_text_fit(&u->c, F_UI, R(r.x + 12, y, 102, 32), "Name", T.text, 1);
+        ok |= ui_field(u, R(x, y, w, 32), join.ssid, sizeof join.ssid, "") == 2;
+        y += 42;
+    }
+    g_text_fit(&u->c, F_UI, R(r.x + 12, y, 102, 32), "Password", T.text, 1);
+    ok |= ui_secret(u, R(x, y, w, 32), join.pw, sizeof join.pw, join.other ? "Empty: no password" : "") == 2;
+    y += 42;
+    if (join.first) { if (join.other) ui_focus(u, join.ssid); else u->focus = (u64)join.pw; join.first = false; }
+    if (join.trying) g_text_fit(&u->c, F_SMALL, R(r.x + 22, y, r.w - 44, 18), "Connecting…", T.muted, -1);
+    else if (*join.say) g_text_fit(&u->c, F_SMALL, R(r.x + 22, y, r.w - 44, 18), join.say, T.danger, -1);
+    ok |= ui_button2(u, R(r.x + r.w - 122, by, 100, 32), "Join", BTN_PRIMARY, ready && !join.trying);
+    if (ui_button(u, R(r.x + r.w - 232, by, 100, 32), "Cancel") || u->key == KEY_ESC) done = true;
+    if (ok && ready && !join.trying) { join_ask(); u->again = true; }
+    if (done && join.answering) { close(join.p.fd); join.answering = false; wifi_ask(WIFID_LEAVE, NULL, 0, NULL, NULL); wifi_ask(WIFID_ON, NULL, 0, NULL, NULL); } /* back to the one before */
+    ui_sheet_end(u, done);
+    if (done) { join.open = false; memset(join.pw, 0, sizeof join.pw); }
+}
+static void join_known(const char *ssid, int security) { /* without a question */
+    memset(&join, 0, sizeof join);
+    strlcpy(join.ssid, ssid, sizeof join.ssid);
+    join.security = security;
+    join_ask();
+}
+static int wifi_part(struct ui *u, int y) {
+    static u64 looked;
+    char t[64], n[96];
+    const struct wifistate *s = &air.s;
+    bool on = s->state != WIFI_OFF || s->why == WIFI_BROKEN, was;
+    if (!looked || u->now - looked > 20000) { looked = u->now; wifi_look(&air, true); }
+    wifi_name(t, s->ssid);
+    if (s->state == WIFI_JOINED) snprintf(n, sizeof n, "Connected to “%s”%s", t, net.wireless && !net.configured ? ", waiting for an address" : "");
+    else if (s->state == WIFI_JOINING) snprintf(n, sizeof n, "Connecting to “%s”…", t);
+    else strlcpy(n, s->why ? wifi_error((int)s->why) : on ? "Not connected" : "Off", sizeof n);
+    card(u, &y, 64);
+    icon_draw(&u->c, s->state == WIFI_OFF ? "tile:wifi.off:7C818C" : "tile:wifi:2A8CFF", (float)X + 16, (float)y - 86 + 15, 34);
+    g_text(&u->c, F_MED, X + 62, y - 86 + 15, "Wi-Fi", T.text);
+    g_text_fit(&u->c, F_SMALL, R(X + 62, y - 86 + 33, W - 140, 18), n, T.muted, -1);
+    was = on;
+    if (s->why == WIFI_SWITCH) on = false;
+    if (ui_switch(u, R(X + W - 76, y - 86, 60, 64), &on) && s->why != WIFI_SWITCH && on != was) { wifi_ask(on ? WIFID_ON : WIFID_OFF, NULL, 0, NULL, NULL); looked = 0; u->again = true; }
+    if (s->state == WIFI_OFF) return y;
+    heading(u, &y, "Networks");
+    card(u, &y, (air.n + 1) * 44);
+    for (int i = 0; i < air.n; i++) {
+        const struct wifinet *w = &air.net[i];
+        struct rect all = R(X + 4, K.y + 2, W - 8, 40), r;
+        bool known = wifi_known(&air, w->ssid), possible = w->security <= WIFI_WPA2, used = w->used && s->state == WIFI_JOINED;
+        if (ui_hover(u, all)) g_round(&u->c, all, 10, T.card);
+        r = row(u, "", NULL);
+        int e = r.x + r.w;
+        wifi_name(t, w->ssid);
+        if (used) sym_draw(&u->c, "check", (float)X + 22, (float)r.y + 22, 15, T.accent);
+        sym_draw(&u->c, wifi_symbol(w->signal), (float)e - 10, (float)r.y + 21, 17, possible ? T.text : T.faint);
+        if (w->security) sym_draw(&u->c, "lock", (float)e - 34, (float)r.y + 21, 14, T.muted);
+        g_text_fit(&u->c, F_UI, R(X + 38, r.y, W - 250, 44), t, possible ? T.text : T.muted, -1);
+        const char *forget = used || known ? "Forget" : NULL;
+        if (forget && ui_button(u, R(e - 122, r.y + 7, 70, 30), forget)) { wifi_ask(WIFID_FORGET, w->ssid, 0, NULL, NULL); looked = 0; u->again = true; }
+        else if (!possible) g_text_fit(&u->c, F_SMALL, R(e - 250, r.y, 198, 44), "Protection not supported", T.muted, 1);
+        else if (ui_click(u, forget ? R(all.x, all.y, e - 130 - all.x, all.h) : all) && !used) { if (known || !w->security) join_known(w->ssid, w->security); else join_open(w->ssid, w->security); }
+    }
+    struct rect r = row(u, air.n ? "Another network" : s->scanning ? "Searching…" : "No network was found", NULL);
+    if (ui_button(u, R(r.x + r.w - 92, r.y + 7, 92, 30), "Join…")) join_open(NULL, 0);
+    int far = 0;
+    for (int i = 0; i < air.nknown; i++) { bool here = false; for (int k = 0; k < air.n; k++) here |= !strcmp(air.net[k].ssid, air.known[i]); if (!here) far++; }
+    if (!far) return y;
+    heading(u, &y, "Remembered");
+    card(u, &y, far * 44);
+    for (int i = 0; i < air.nknown; i++) {
+        bool here = false;
+        for (int k = 0; k < air.n; k++) here |= !strcmp(air.net[k].ssid, air.known[i]);
+        if (here) continue;
+        wifi_name(t, air.known[i]);
+        r = row(u, t, NULL);
+        if (ui_button(u, R(r.x + r.w - 70, r.y + 7, 70, 30), "Forget")) { wifi_ask(WIFID_FORGET, air.known[i], 0, NULL, NULL); looked = 0; u->again = true; }
+    }
+    return y;
+}
 static int network_page(struct ui *u, int y) {
     char a[64], b[24];
     bool on = !no_net && net.configured;
+    if (air.there) {
+        y = wifi_part(u, y);
+        if (net.wireless && !on) return y;
+        if (net.wireless) goto address;
+    }
     card(u, &y, 64);
     icon_draw(&u->c, on ? "tile:network:2A8CFF" : "tile:network.off:7C818C", (float)X + 16, (float)y - 86 + 15, 34);
     g_text(&u->c, F_MED, X + 62, y - 86 + 15, "Wired Connection", T.text);
@@ -240,6 +360,7 @@ static int network_page(struct ui *u, int y) {
     g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? (safe ? "Not available after a safe start" : dead_net ? "The network adapter does not respond" : other_net ? "The network adapter of this computer is not supported yet" : "No network adapter was found") : !net.up ? "The cable is unplugged" : on ? a : "Waiting for an address", T.muted);
     if (!no_net) g_disc(&u->c, (float)(X + W) - 26, (float)y - 86 + 32, 5, on ? T.good : T.faint);
     if (no_net) return y;
+address:
     heading(u, &y, "Address");
     card(u, &y, 4 * 44);
     ip_str(a, net.ip); fact(u, "IP address", on ? a : "–");
@@ -677,6 +798,7 @@ static void frame(struct ui *u) {
         y += 30;
     }
     if (sheet) user_sheet(u);
+    if (join.open) join_sheet(u);
     if (page == APPS && removing >= 0) remove_sheet(u);
     if (choosing) {
         static char p[PATH_MAX] = "/home/Pictures/";
@@ -694,6 +816,8 @@ static void frame(struct ui *u) {
 static void tick(void) {
     static int k;
     admin_poll();
+    join_poll();
+    if (page == NETWORK && wifi_look(&air, false)) app_redraw();
     if (++k % 5) return;
     refresh();
     if (page == APPS && apps_generation() != apps_seen) app_redraw();
@@ -718,9 +842,9 @@ static void net_widget(struct ui *u) {
     if (!net_was[0]) net_tick();
     widget_ground(u, 0);
     g_disc(&u->c, 38, 38, 19, on ? T.accent : T.fill);
-    sym_draw(&u->c, on ? "network" : "network.off", 38, 38, 21, on ? T.on_accent : T.muted);
+    sym_draw(&u->c, net.wireless ? on ? "wifi" : "wifi.off" : on ? "network" : "network.off", 38, 38, 21, on ? T.on_accent : T.muted);
     if (on) ip_str(a, net.ip);
-    g_text_fit(&u->c, F_BOLD, R(18, 64, u->w - 30, 20), on ? "Connected" : no_net ? "No adapter" : !net.up ? "Unplugged" : "Connecting…", T.text, -1);
+    g_text_fit(&u->c, F_BOLD, R(18, 64, u->w - 30, 20), on ? "Connected" : no_net ? "No adapter" : !net.up ? net.wireless ? "Not connected" : "Unplugged" : "Connecting…", T.text, -1);
     g_text_fit(&u->c, F_SMALL, R(18, 83, u->w - 30, 17), on ? a : "No address", T.muted, -1);
     for (int i = 0; i < 2 && on; i++) {
         char s[24], t[32];
@@ -744,6 +868,8 @@ int main(int argc, char **argv) {
     for (int i = 0; i < n; i++) if (pci[i].cls == 3) { snprintf(gpu, sizeof gpu, "%s (%04x:%04x)", pci[i].vendor == 0x1234 ? "QEMU Standard VGA" : pci[i].vendor == 0x8086 ? "Intel Graphics" : pci[i].vendor == 0x10DE ? "NVIDIA Graphics" : pci[i].vendor == 0x1002 ? "AMD Graphics" : pci[i].vendor == 0x15AD ? "VMware SVGA" : "Graphics adapter", pci[i].vendor, pci[i].device); break; }
     if (!config_get("wallpaper", wall, sizeof wall)) wall[0] = 0;
     users_load();
+    wifi_look(&air, true);
+    if (argc > 1 && !strncmp(argv[1], "wifi:", 5)) { page = NETWORK; join_open(argv[1] + 5, WIFI_WPA2); }
     for (int i = 0; i < PAGES && argc > 1; i++) if (!strcmp(argv[1], page_list[i].arg)) page = i;
     for (int i = 0; i < n; i++) if (pci[i].cls == 2) { if (*pci[i].driver) dead_net = true; else other_net = true; }
     char *words = (char *)read_file("/dev/cmdline", NULL);

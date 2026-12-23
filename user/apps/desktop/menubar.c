@@ -310,17 +310,19 @@ void menu_key(const struct key_event *k) {
 }
 
 /* ---- the bar itself ---- */
-static const struct { int id; } status[] = {{ST_CONTROL}, {ST_SEARCH}, {ST_POWER}, {ST_NETWORK}, {ST_VOLUME}}; /* right to left, next to the clock */
+static const struct { int id; } status[] = {{ST_CONTROL}, {ST_SEARCH}, {ST_POWER}, {ST_NETWORK}, {ST_WIFI}, {ST_VOLUME}}; /* right to left, next to the clock */
 static u32 has_battery;
 static const char *symbol(int id) {
     switch (id) {
     case ST_CONTROL: return "controls";
     case ST_SEARCH: return "search";
     case ST_POWER: return has_battery ? "battery" : "plug";
-    case ST_NETWORK: return net.configured ? "network" : "network.off";
+    case ST_NETWORK: return net.configured && !net.wireless ? "network" : "network.off";
+    case ST_WIFI: return air.s.state == WIFI_OFF ? "wifi.off" : air.s.state == WIFI_JOINED ? wifi_symbol(air.s.signal) : "wifi";
     }
     return !snd.present || snd.muted || !snd.volume ? "speaker.0" : snd.volume < 34 ? "speaker.1" : snd.volume < 67 ? "speaker.2" : "speaker.3";
 }
+static bool present(int id) { return id == ST_WIFI ? air.there : id != ST_NETWORK || !air.there || (net.up && !net.wireless); } /* a cable only if there is one, when there is another way */
 static void label(struct ui *u, int f, int x, const char *s, u32 c) {
     int y = (BAR_H - font_get(f)->height) / 2;
     if (light) g_text(&u->c, f, x, y, s, c); else g_text_shadow(&u->c, f, x, y, s, c, 0x46000000, 2);
@@ -340,11 +342,12 @@ static void frame(struct ui *u) {
     if (u->pressed && r_has(R(r.x, 0, r.w, BAR_H), u->mx, u->my)) status_toggle(ST_CLOCK, r.x + r.w / 2);
     x -= 8;
     for (int i = 0; i < (int)ARRAY_LEN(status); i++) {
+        if (!present(status[i].id)) continue;
         x -= 33;
         r = R(x, 3, 33, BAR_H - 6);
         if (open == status[i].id) mark(u, r);
         if (!light) sym_draw(&u->c, symbol(status[i].id), (float)x + 16.5f, BAR_H / 2.f + 1, 18, 0x38000000);
-        sym_draw(&u->c, symbol(status[i].id), (float)x + 16.5f, BAR_H / 2.f, 18, status[i].id == ST_VOLUME && !snd.present ? ALPHA(c, 120) : c);
+        sym_draw(&u->c, symbol(status[i].id), (float)x + 16.5f, BAR_H / 2.f, 18, (status[i].id == ST_VOLUME && !snd.present) || (status[i].id == ST_WIFI && (air.s.state == WIFI_IDLE || air.s.state == WIFI_JOINING)) ? ALPHA(c, 120) : c);
         if (u->pressed && r_has(R(x, 0, 33, BAR_H), u->mx, u->my)) status_toggle(status[i].id, x + 16);
         if (u->wheel && status[i].id == ST_VOLUME && r_has(r, u->mx, u->my)) volume_change(u->wheel * 4, false);
     }
@@ -356,17 +359,19 @@ void bar_changed(void) { if (!bar.px.px) return; build(); bar.dirty = true; }
 void bar_layout(void) { light = bar_on_light(); panel_place(&bar, R(0, 0, scr.w, BAR_H)); bar_changed(); }
 void bar_tick(void) {
     static const char *const mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}, *const day[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-    static bool was;
+    static int was;
     static struct audioinfo old;
     struct date m;
     char t[32];
     time_split(time_now() + timezone_offset(), &m);
     snprintf(t, sizeof t, "%s %d %s  %02d:%02d", day[m.wday], m.day, mon[m.mon - 1], m.hour, m.min);
     SC(netinfo, &net);
+    wifi_tick();
     SC(audio, AUDIO_INFO, &snd);
-    if (!strcmp(t, clock_text) && was == net.configured && old.volume == snd.volume && old.muted == snd.muted) return;
+    int now_ = net.configured | net.up << 1 | net.wireless << 2 | air.there << 3 | (int)air.s.state << 4 | (air.s.signal > -67) << 8 | (air.s.signal > -78) << 9;
+    if (!strcmp(t, clock_text) && was == now_ && old.volume == snd.volume && old.muted == snd.muted) return;
     strlcpy(clock_text, t, sizeof clock_text);
-    was = net.configured;
+    was = now_;
     old = snd;
     bar.dirty = true;
 }

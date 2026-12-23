@@ -22,6 +22,7 @@ enum syscall_nr {
     SYS_cred, SYS_chmod, SYS_chown, SYS_limit, SYS_debug, SYS_crashes, SYS_fdctl,
     SYS_cpuload,                /* u64 *, how many -> the number of cores in use; for each one the nanoseconds it had nothing to do */
     SYS_volume,                 /* VOLUME_* */
+    SYS_wifi,                   /* WIFI_GET and so on, argument, how many */
     SYS_COUNT
 };
 
@@ -242,4 +243,27 @@ struct netinfo {
     u32 ip, mask, gateway, dns;
     u64 rx_packets, tx_packets, rx_bytes, tx_bytes, rx_dropped;
     u32 speed; u8 full_duplex;                          /* Mbit/s, 0 without a link */
+    u8 wireless;
 };
+
+/* ---- wireless networks ---- */
+enum { WIFI_GET, WIFI_LIST, WIFI_SCAN, WIFI_JOIN, WIFI_LEAVE, WIFI_POWER }; /* from WIFI_SCAN on only for the system; users ask wifid */
+enum { WIFI_OFF, WIFI_IDLE, WIFI_JOINING, WIFI_JOINED };
+enum { WIFI_FINE, WIFI_NOT_FOUND, WIFI_NO_ANSWER, WIFI_REFUSED, WIFI_PASSWORD, WIFI_LOST, WIFI_UNSUPPORTED, WIFI_SWITCH, WIFI_BROKEN };
+                                                        /* WIFI_SWITCH: a switch of the computer turns it off. WIFI_BROKEN: the adapter does not start */
+enum { WIFI_OPEN, WIFI_WPA2, WIFI_WPA3, WIFI_WPA1, WIFI_WEP, WIFI_ENTERPRISE, WIFI_FAST_ONLY }; /* only the first two can be used */
+struct wifistate {
+    u32 state, why;                                     /* why: how the last connection ended, or did not begin */
+    u32 changes, joins;                                 /* joins: the number of the last request */
+    char ssid[33];
+    u8 bssid[6], security, channel, scanning;
+    i32 signal;                                         /* dBm, 0: not known */
+    u64 scanned;                                        /* when the last search has ended, as SYS_clock counts; 0: never */
+};
+struct wifinet { char ssid[33]; u8 bssid[6], security, channel, used; i32 signal; };
+/* The service wifid: messages of the type MSG_USER + one of these to the port "wifid", each with a struct wifiask; before WIFID_JOIN with
+ * a new password comes WIFID_KEY with the 32 bytes. The answer is a struct wifiresult; to WIFID_KNOWN one for each network, then -ENOENT. */
+enum { WIFID_KEY = 1, WIFID_JOIN, WIFID_LEAVE, WIFID_SCAN, WIFID_FORGET, WIFID_KNOWN, WIFID_ON, WIFID_OFF };
+struct wifiask { char ssid[33]; u8 security, key; i32 port; }; /* key: with the one sent before. Otherwise with the one that is remembered */
+struct wifiresult { i32 error, why; char ssid[33]; u8 security; };
+struct wifijoin { char ssid[33]; u8 security, pmk[32]; }; /* the key made of name and password with PBKDF2 */

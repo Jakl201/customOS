@@ -8,6 +8,7 @@ struct thread;
 struct thread *this_thread(void);
 u32  mmio_read(const volatile void *p);
 void mmio_write(volatile void *p, u32 v);
+void mmio_write8(volatile void *p, u8 v);
 u32  inl(u16 port);
 void outl(u16 port, u32 v);
 u64  irq_save(void);

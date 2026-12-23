@@ -14,6 +14,7 @@ static inline void io_wait(void) { outb(0x80, 0); }
 /* Registers of a device in memory. */
 static inline u32  mmio_read(const volatile void *p) { return *(const volatile u32 *)p; }
 static inline void mmio_write(volatile void *p, u32 v) { *(volatile u32 *)p = v; }
+static inline void mmio_write8(volatile void *p, u8 v) { *(volatile u8 *)p = v; }
 
 static inline void cli(void) { __asm__ volatile("cli" ::: "memory"); }
 static inline void sti(void) { __asm__ volatile("sti" ::: "memory"); }

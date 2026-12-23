@@ -7,7 +7,7 @@
 #include <irq.h>
 #include <klog.h>
 
-static struct netdev *dev;
+static struct netdev *devs, *dev; /* all, and the one that is used */
 static struct waitq net_q;
 static volatile bool net_pending;
 static u32 my_ip, my_mask, my_gw, my_dns;
@@ -279,11 +279,23 @@ static void dhcp_rx(const u8 *p, size_t n) {
         poll_notify();
     } else if (type == 6 && dh.state == 2) { dhcp_lost(); dh.state = 0; dh.next = t + 1000000000; }
 }
+/* A cable is better than no cable; one without a link is no use, though. */
+static void choose(void) {
+    struct netdev *best = NULL;
+    int most = -1;
+    for (struct netdev *d = devs; d; d = d->next) {
+        int points = d->sink ? -1 : (d->link(d) ? 2 : 0) + !d->wireless;
+        if (points > most) { most = points; best = d; }
+    }
+    dev = best;
+}
 static void dhcp_timer(u64 t) {
     static bool was_up;
+    static struct netdev *was;
     bool up = dev && dev->link(dev);
-    if (up != was_up) {
+    if (up != was_up || (up && dev != was)) {
         was_up = up;
+        if (up && was != dev) { if (was) { klog("net: %s is used now\n", dev->name); dhcp_lost(); } was = dev; } /* another way out has another address */
         poll_notify();
         if (up) { /* It may be another network now, so an address is asked for again. The one from before is used meanwhile: connections survive if only the cable was loose. */
             for (int i = 0; i < 32; i++) { arp[i].valid = false; arp[i].when = 0; }
@@ -647,7 +659,8 @@ void net_rx_frame(struct netdev *d, const void *f, size_t n) {
     const struct eth *e = f;
     d->rx_packets++;
     d->rx_bytes += n;
-    if (n < sizeof *e) return;
+    if (d->sink) { d->sink(d, f, n); return; }
+    if (n < sizeof *e || d != dev) return;
     if (e->type == bs16(0x806)) arp_rx((const u8 *)f + 14, n - 14);
     else if (e->type == bs16(0x800)) ip_rx((const u8 *)f + 14, n - 14);
 }
@@ -657,7 +670,8 @@ static void net_thread(void *arg) {
     (void)arg;
     for (;;) {
         net_pending = false;
-        if (dev) dev->poll(dev);
+        choose();
+        for (struct netdev *d = devs; d; d = d->next) d->poll(d);
         while (loop_head) {
             struct pkt *p = loop_head;
             loop_head = p->next;
@@ -675,8 +689,16 @@ static void net_thread(void *arg) {
     }
 }
 void net_init(void) { kthread_create("net", net_thread, NULL); }
+struct netdev *net_find(const char *name) {
+    struct netdev *d = devs;
+    while (d && strcmp(d->name, name)) d = d->next;
+    return d;
+}
 void net_register(struct netdev *d) {
-    dev = d;
+    struct netdev **t = &devs;
+    while (*t) t = &(*t)->next;
+    *t = d;
+    choose();
     klog("net: %s (%s) %02x:%02x:%02x:%02x:%02x:%02x\n", d->name, d->driver, d->mac[0], d->mac[1], d->mac[2], d->mac[3], d->mac[4], d->mac[5]);
     net_wake();
 }
@@ -691,6 +713,7 @@ int net_info(struct netinfo *o) {
     o->ip = my_ip; o->mask = my_mask; o->gateway = my_gw; o->dns = my_dns;
     o->rx_packets = dev->rx_packets; o->tx_packets = dev->tx_packets;
     o->rx_bytes = dev->rx_bytes; o->tx_bytes = dev->tx_bytes; o->rx_dropped = dev->rx_dropped;
+    o->wireless = dev->wireless;
     if (o->up) { o->speed = dev->speed; o->full_duplex = dev->full; }
     return 0;
 }

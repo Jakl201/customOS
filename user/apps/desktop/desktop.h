@@ -190,7 +190,7 @@ int  dock_space(void);                      /* height it takes from the screen *
 void dock_badge(void);                      /* the trash changed */
 
 /* overlay.c */
-enum { ST_NONE, ST_VOLUME, ST_POWER, ST_NETWORK, ST_SEARCH, ST_CONTROL, ST_CLOCK };
+enum { ST_NONE, ST_VOLUME, ST_POWER, ST_NETWORK, ST_WIFI, ST_SEARCH, ST_CONTROL, ST_CLOCK };
 void overlay_init(void);
 void overlay_reload(void);
 void apps_toggle(void);
@@ -214,6 +214,8 @@ void switcher_step(int dir);
 void switcher_commit(void);
 void volume_change(int delta, bool toggle_mute);
 extern struct netinfo net;
+extern struct wifiview air;
+void wifi_tick(void);                   /* once a second */
 extern struct audioinfo snd;
 
 /* widgets.c */

@@ -49,13 +49,15 @@ The live system starts from a USB stick and works with a copy of itself in memor
 | Keyboard and mouse | USB at a controller of the xHCI type, in PCs since about 2012, directly or through a hub; or PS/2 |
 | USB sticks and drives | USB 2 and USB 3, with FAT12, FAT16, FAT32 or exFAT, as almost all sticks and memory cards come |
 | Sound | Intel HD Audio with an analogue output |
-| Network | A cable, and one of these Intel adapters: I219 (on many mainboards with an Intel chipset since 2015; its driver was tested only with a model of the chip so far), I210, 82574L. With any other, for example from Realtek, the computer stays offline. No Wi-Fi. |
+| Network | A cable, and one of these Intel adapters: I219 (on many mainboards with an Intel chipset since 2015; its driver was tested only with a model of the chip so far), I210, 82574L. With any other, for example from Realtek, the computer stays offline unless it has Wi-Fi. |
+| Wi-Fi | Intel AX200. **Its driver was tested only with a model of the chip so far, never with a real one.** Networks with WPA2 and a password, or without one, at up to 54 Mbit/s |
 
 If something goes wrong:
 
 - **Press `V`** several times right after choosing the stick to see the messages of the kernel. If the desktop does not appear, they are shown after 20 seconds. A photo of them is the best report.
 - **The computer freezes at the start:** choose the stick again and press `S` several times right after it. This starts Xevyron OS on one processor core and without the drivers for network and sound.
 - **No network although the cable is plugged in:** type `ifconfig` in the Terminal. It shows the adapter and its state; `dmesg` shows the messages of the driver, which begin with `e1000e`, `eth0` or `net`.
+- **No Wi-Fi symbol in the menu bar, or no network in its list:** type `wifi`, then `dmesg`. The messages of this driver begin with `wlan0` or `wifi`.
 - **Red and blue are swapped, the screen has the wrong size, or the clock runs too fast or too slow:** if you copied the folders, add a word to the file `XEVYRON\BOOT.CFG` on the stick: `swap-colours`, `resolution=1280x720` or `timer=acpi`. [ARCHITECTURE.md](ARCHITECTURE.md#booting) lists all of them.
 
 ## Install it on a drive
@@ -134,7 +136,7 @@ VLC, GIMP and Firefox do not run on Xevyron OS. They need C++, Rust, GTK or Qt a
 
 ### Shown only when it is real
 
-The menu bar shows a network cable instead of Wi-Fi, and a battery only on computers that have one. Xevyron OS has no Wi-Fi driver. It recognises a battery, but cannot read its charge yet. The widgets show measured values; there is no invented weather.
+The menu bar shows Wi-Fi and a battery only on computers that have them. Xevyron OS recognises a battery, but cannot read its charge yet. The widgets show measured values; there is no invented weather.
 
 ### Shortcuts
 
@@ -169,15 +171,16 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Below the desktop
 
-- **Kernel:** preemptive multitasking for programs and threads on all processor cores (up to 64), a separate protected address space per process, memory allocated on first use, 76 system calls, users, file permissions, limits, and a debugging interface.
+- **Kernel:** preemptive multitasking for programs and threads on all processor cores (up to 64), a separate protected address space per process, memory allocated on first use, 77 system calls, users, file permissions, limits, and a debugging interface.
 - **Storage:** NovaFS, a journaling file system that stays consistent after a power cut; SATA and NVMe drives, also behind Intel's VMD; GPT partitions; a live system in memory and an installer.
 - **USB:** xHCI controllers, hubs, keyboards, mice, sticks, drives and card readers, which can be plugged in and out at any time; FAT12, FAT16, FAT32 and exFAT for reading and writing.
 - **Network:** drivers for Intel's gigabit adapters including the I219; Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, HTTP client and server.
+- **Wi-Fi:** Intel AX200 with the unchanged program that Intel provides for the chip, WPA2 with a password. Networks are remembered.
 - **Sound:** Intel HD Audio, several programs at the same time.
 
 ## Main limits
 
-- Programs run on all processor cores, the kernel itself on one at a time. No Wi-Fi or 3D acceleration, network only with some Intel adapters.
+- Programs run on all processor cores, the kernel itself on one at a time. No 3D acceleration, network only with some Intel adapters. Wi-Fi has the speed of the older standards (54 Mbit/s), and no WPA3.
 - USB sticks with NTFS, APFS or a file system of Linux are recognized, but cannot be read, and sticks cannot be formatted. Drives inside the computer that belong to other systems cannot be opened. Xevyron OS cannot share a drive with another system.
 - An installed Xevyron OS holds at most 32,768 files, however large the drive is.
 - Files on the drive are not encrypted, and packages are not signed.

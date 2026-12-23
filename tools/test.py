@@ -3,7 +3,7 @@
   python tools/test.py [GROUP...] [-j N] [--no-report]     results: console and TEST_RESULTS.md
 
 This file: kernel, shell, storage, network. The desktop and its programs are in test_desktop.py, the live system, USB and unusual
-computers in test_live.py, what all share in testkit.py.
+computers in test_live.py, Wi-Fi in test_wifi.py, what all share in testkit.py.
 """
 import datetime, os, random, re, subprocess, threading, time, urllib.request
 from testkit import *
@@ -211,5 +211,5 @@ def net_lease(t):
     r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
-    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries, test_ports, test_usb # they add their groups
+    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries, test_ports, test_usb, test_wifi # they add their groups
     main()

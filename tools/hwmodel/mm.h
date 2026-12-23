@@ -17,4 +17,6 @@ void *vmm_map_mmio(phys_t pa, size_t size, u64 cache);
 void *kmalloc(size_t n);
 void *kzalloc(size_t n);
 void  kfree(void *p);
+int copy_from_user(void *dst, const void *usrc, size_t n);
+int copy_to_user(void *udst, const void *src, size_t n);
 struct vmspace;

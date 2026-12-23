@@ -165,6 +165,8 @@ A program runs as the user who started it. `cred_get` says who that is. Somethin
 
 `http_get` loads an address. `tcp_connect` returns a descriptor for `read` and `write`. Servers use `<sys/socket.h>`.
 
+`wifi_state` and `wifi_list` say what Wi-Fi is doing and which networks are there. `wifi_ask` asks the service `wifid` for something, for example `WIFID_JOIN`, and `wifi_answer` waits for the result. Programs without the right `system` get neither names nor lists. Show a name only after `wifi_name`: strangers choose it. `wifi_look` is for windows, which must not wait.
+
 ## What stays the same
 
 The version of the interface is `XEV_VERSION_NUMBER` in `<xev.h>`. Before version 1.0 it may change; the changelog names every change. Programs contain the library, so an old program is affected only when a system call changes.

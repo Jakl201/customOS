@@ -33,4 +33,5 @@ def headers():
     h['freetype/config/ftmodule.h'] = T + '/config/ftmodule.h'
     return h
 
-LICENSES = {'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README'}
+LICENSES = {'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README', 'iwlwifi.txt': T + '/iwlwifi/LICENCE.iwlwifi_firmware'}
+FIRMWARE = [T + '/iwlwifi/iwlwifi-cc-a0-77.ucode'] # programs for chips, in /sys/firmware

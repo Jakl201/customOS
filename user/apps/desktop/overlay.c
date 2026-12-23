@@ -231,6 +231,36 @@ static void network_frame(struct ui *u) {
     rule(u, 216);
     if (row(u, 223, NULL, "Network Settings…")) { overlays_close(); launch("/apps/settings", "network"); }
 }
+struct wifiview air;
+#define WIFI_ROWS 8
+void wifi_tick(void) { if (wifi_look(&air, false) && panel_shown(&pop_p) && (pop_id == ST_WIFI || pop_id == ST_CONTROL)) pop_p.dirty = true; }
+static void wifi_frame(struct ui *u) {
+    bool on = air.s.state != WIFI_OFF;
+    char t[64];
+    head(u, "Wi-Fi", NULL);
+    if (ui_switch(u, R(u->w - 78, 6, 60, 32), &on) && air.s.why != WIFI_SWITCH) { wifi_ask(on ? WIFID_ON : WIFID_OFF, NULL, 0, NULL, NULL); u->again = true; }
+    rule(u, 42);
+    if (air.s.state == WIFI_OFF || !air.n) {
+        const char *say = air.s.state == WIFI_OFF ? air.s.why ? wifi_error((int)air.s.why) : "Wi-Fi is off." : air.s.scanning ? "Searching…" : "No network was found.";
+        ui_text(u, F_UI, R(18, 54, u->w - 36, 0), say, T.muted, true);
+    }
+    for (int i = 0, y = 48; i < MIN(air.n, WIFI_ROWS); i++, y += 30) {
+        const struct wifinet *w = &air.net[i];
+        struct rect r = R(8, y, u->w - 16, 30);
+        bool used = w->used && air.s.state == WIFI_JOINED, trying = air.s.state == WIFI_JOINING && !strcmp(air.s.ssid, w->ssid), possible = w->security <= WIFI_WPA2;
+        if (possible && ui_hover(u, r)) g_round(&u->c, r, 9, hover_col());
+        wifi_name(t, w->ssid);
+        badge(u, 29, (float)y + 15, 11, wifi_symbol(w->signal), used);
+        g_text_fit(&u->c, F_UI, R(48, y, u->w - 90 - (trying ? 78 : 0), 30), t, possible ? T.text : T.muted, -1);
+        if (trying) g_text_fit(&u->c, F_SMALL, R(u->w - 118, y, 78, 30), "Connecting…", T.muted, 1);
+        if (w->security) sym_draw(&u->c, "lock", (float)u->w - 26, (float)y + 15, 13, T.muted);
+        if (!possible || used || !ui_click(u, r)) continue;
+        if (!w->security || wifi_known(&air, w->ssid)) { wifi_ask(WIFID_JOIN, w->ssid, w->security, NULL, NULL); wifi_look(&air, false); u->again = true; }
+        else { char a[48]; snprintf(a, sizeof a, "wifi:%s", w->ssid); overlays_close(); launch("/apps/settings", a); return; }
+    }
+    rule(u, u->h - 45);
+    if (row(u, u->h - 38, NULL, "Wi-Fi Settings…")) { overlays_close(); launch("/apps/settings", "network"); }
+}
 static void power_frame(struct ui *u) {
     static struct hwinfo hw;
     if (!hw.cpus) SC(hwinfo, &hw);
@@ -259,7 +289,12 @@ static void control_frame(struct ui *u) {
     char ip[24] = "Not connected";
     int w = (u->w - 10) / 2;
     if (net.configured) ip_str(ip, net.ip);
-    if (tile(u, R(0, 0, w, 62), net.configured ? "network" : "network.off", "Network", ip, net.configured)) { overlays_close(); launch("/apps/settings", "network"); return; }
+    if (air.there && (net.wireless || !net.up)) {
+        char t[64];
+        bool on = air.s.state != WIFI_OFF;
+        wifi_name(t, air.s.ssid);
+        if (tile(u, R(0, 0, w, 62), on ? "wifi" : "wifi.off", "Wi-Fi", air.s.state >= WIFI_JOINING ? t : on ? "Not connected" : "Off", on) && air.s.why != WIFI_SWITCH) { wifi_ask(on ? WIFID_OFF : WIFID_ON, NULL, 0, NULL, NULL); wifi_look(&air, false); u->again = true; }
+    } else if (tile(u, R(0, 0, w, 62), net.configured ? "network" : "network.off", "Network", ip, net.configured)) { overlays_close(); launch("/apps/settings", "network"); return; }
     if (tile(u, R(w + 10, 0, w, 62), "moon", "Dark Mode", T.dark ? "On" : "Off", T.dark)) { appearance(!T.dark); return; }
     if (tile(u, R(0, 72, w, 62), "sun", "Night Light", night_on() ? "On" : "Off", night_on())) night_set(!night_on());
     if (tile(u, R(w + 10, 72, w, 62), "bell", "Do Not Disturb", dnd ? "On" : "Off", dnd)) { dnd = !dnd; setting_store("dnd", dnd); }
@@ -338,6 +373,7 @@ static void pop_frame(struct ui *u) {
     switch (pop_id) {
     case ST_VOLUME: volume_frame(u); break;
     case ST_NETWORK: network_frame(u); break;
+    case ST_WIFI: wifi_frame(u); break;
     case ST_POWER: power_frame(u); break;
     case ST_CONTROL: control_frame(u); break;
     case ST_CLOCK: clock_frame(u); break;
@@ -346,14 +382,15 @@ static void pop_frame(struct ui *u) {
 int status_open(void) { return panel_shown(&pop_p) ? pop_id : panel_shown(&apps_p) ? ST_SEARCH : ST_NONE; }
 static void notes_away(void);
 void status_toggle(int which, int x) {
-    static const struct { int w, h; } size[] = {[ST_VOLUME] = {290, 191}, [ST_POWER] = {270, 191}, [ST_NETWORK] = {290, 261}, [ST_CONTROL] = {346, 368}, [ST_CLOCK] = {330, 700}};
+    static const struct { int w, h; } size[] = {[ST_VOLUME] = {290, 191}, [ST_POWER] = {270, 191}, [ST_NETWORK] = {290, 261}, [ST_WIFI] = {290, 0}, [ST_CONTROL] = {346, 368}, [ST_CLOCK] = {330, 700}};
     if (which == ST_SEARCH) { apps_toggle(); return; }
     bool again = which == closed_id && clock_ms() - closed_at < 60;
     overlays_close();
     if (again) return; /* this click has just closed it */
     pop_id = which;
     cal_off = 0;
-    int w = size[which].w, h = MIN(size[which].h, scr.h - BAR_H - 90), left = CLAMP(x - w / 2, 8, scr.w - w - 8);
+    if (which == ST_WIFI) wifi_look(&air, true);
+    int w = size[which].w, h = MIN(which == ST_WIFI ? 48 + CLAMP(air.n + 2, 4, WIFI_ROWS) * 30 + 51 : size[which].h, scr.h - BAR_H - 90), left = CLAMP(x - w / 2, 8, scr.w - w - 8);
     if (which == ST_CONTROL || which == ST_CLOCK) left = scr.w - w - 10;
     notes_away();
     panel_open(&pop_p, R(left, BAR_H + 7, w, h), CLAMP((float)(x - left) / (float)w, 0.f, 1.f), 0);

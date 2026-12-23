@@ -28,6 +28,7 @@
 | Computers that differ from the usual virtual machine | `computers`, `clocks`, `own_clock`, `other_screens`, `power_button`, `messages` |
 | Network, address from the router, cable in and out | `net_*` |
 | Network adapters: Intel I219 and relatives | `nic_model`, `net_*` |
+| Wi-Fi: Intel AX200 (with a model), networks, keys, settings | `wifi_model`, `wifi_*` |
 | Sound | `sound`, `sound_interface` |
 | Window management, menu bar, Dock, panels | `windows`, `menu_bar`, `menus`, `dock`, `panels`, `battery`, `desktop_tcg` |
 | Applications | `finder_*`, `terminal`, `editor`, `settings`, `monitor`, `web_viewer`, `paint`, `paint_shapes`, `calculator`, `snake`, `sound` |
@@ -43,6 +44,7 @@ In this order, because each step makes the later ones safer or possible:
 2. **For large ports:** files in memory, thread-local variables, then C++ with its library, then FFmpeg. The small libraries in C are done. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
 3. **TLS:** opens most of the web to `wget` and the Web Viewer, and allows signed packages.
 4. **Several cores inside the kernel:** programs run on all cores, but the kernel on one at a time. Locks of its own for memory, files and the network would let programs that call the kernel often run faster.
-5. **Notebooks:** an interpreter for ACPI's byte code to read the battery, then Wi-Fi.
-6. **Desktop:** text through FreeType, more writing systems, several workspaces, a screen reader on top of `windows -l`.
-7. **Security:** encrypted drives, programs at random addresses.
+5. **Notebooks:** an interpreter for ACPI's byte code to read the battery.
+6. **Wi-Fi:** first of all reports from computers with an AX200. Then its relatives, WPA3, and the bundles of 802.11n and later for more speed.
+7. **Desktop:** text through FreeType, more writing systems, several workspaces, a screen reader on top of `windows -l`.
+8. **Security:** encrypted drives, programs at random addresses.

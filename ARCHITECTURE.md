@@ -1,6 +1,6 @@
 # Architecture
 
-About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for the build and test tools.
+About 43,000 lines of C with some x86-64 assembly, and 8,100 lines of Python for the build and test tools.
 
 | Folder | Contents |
 |---|---|
@@ -9,7 +9,7 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 | `kernel/arch` | CPU setup, starting the other cores, interrupts, ACPI, firmware services, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
-| `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice, sticks and drives), virtio-input |
+| `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219, AX200 for Wi-Fi), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice, sticks and drives), virtio-input |
 | `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, FAT and exFAT, memory file system, drives, partitions and volumes that come and go; network stack |
 | `user/lib` | C library and POSIX, maths, HTTP and DNS, sound, accounts, applications and packages, debugger, projects, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
 | `third_party` | Libraries of other projects, unchanged, with their licences; `config` holds what was set for Xevyron OS |
@@ -18,7 +18,7 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 | `docs/` | Documentation for developers, pictures |
 | `rootfs/` | Files for the disk: help pages, lists of applications and commands |
 | `assets/fonts` | The two typefaces as outlines, with their licence |
-| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller, of network adapters and of drives, and of the kernel for the installer |
+| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller, of network and Wi-Fi adapters and of drives, access points, and of the kernel for the installer |
 
 ## Booting
 
@@ -221,6 +221,22 @@ The address comes from the router (DHCP). When a cable is plugged in again it ma
 
 - **The gentle start comes first.** It resets only the controller and corrects only those settings of the PHY that are wrong. A link that already works is not interrupted.
 - **The thorough start** follows if the PHY does not answer, or if there is no good link after eight seconds. It asks the firmware to wake the PHY, or takes its power away for a moment, resets both chips and loads the settings that the maker of the mainboard has stored in the flash memory. The driver only ever reads that memory.
+
+**Wi-Fi** has four parts.
+
+| Part | Does |
+|---|---|
+| `kernel/drivers/ax200.c` | Starts the chip with Intel's program (`/sys/firmware`, streamed from the file, unchanged) and gives it orders: search, use this channel, this access point, this key. The chip encrypts, repeats lost frames and chooses the speed. |
+| `kernel/net/wifi.c` | What is the same for every adapter: the list of access points, joining, the exchange of keys, new keys, changing between the frames of Wi-Fi and Ethernet, noticing that an access point is gone. |
+| `/bin/wifid` | Remembers networks in `/etc/wifi.networks`, which only the system can read, and decides when to connect to which. Programs send it messages; the kernel takes such orders only from the system. |
+| `user/lib/wifi.c` | For the command `wifi`, the menu bar and the settings. A password is turned into a key here, and only the key is passed on and stored. |
+
+- **Strict where it matters.** Frames without encryption are dropped once there is a key, and so are frames whose number has been seen, bundles and fragments. A key is never put into the chip a second time, because that would start its numbers again. If the protection named in the exchange of keys differs from the one in the beacons, there is no connection.
+- **Only what works is offered.** Networks with WPA3 alone, WEP, the first WPA or an account per person are listed, but say that they cannot be used.
+- **Speed.** The driver uses the frames of 802.11a and g, one at a time. The bundles of the newer standards would be several times faster and need much more code.
+- **Which way out.** With a link on both, the cable is used.
+
+No virtual machine has such an adapter. The driver is therefore tested with a model of the chip that refuses everything the real one would, as far as that is known. The rest runs in QEMU: with `radio=eth0` in `boot.cfg`, `kernel/drivers/radio.c` sends the frames over an Ethernet adapter to `tools/radio.py`, which plays the chip and the access points. This tests everything above the driver, but says nothing about the real chip.
 
 ## Desktop
 

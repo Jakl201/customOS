@@ -38,7 +38,7 @@ u64 now_ns(void) { shim_now += 30; deliver(); return shim_now; }
 void udelay(u64 us) { for (u64 end = shim_now + us * 1000; shim_now < end;) { model.step(end); deliver(); } }
 /* Threads. Only one runs at a time, until it waits for something. The first one is the driver's own; every other one lives in a thread
  * of this computer, which the model starts and to which it hands over the turn. */
-static struct task { struct waitq *q; void (*fn)(void *); void *arg; u64 until; bool woken, used, ended; } tasks[24] = {{.used = true}};
+static struct task { struct thread t; struct waitq *q; void (*fn)(void *); void *arg; u64 until; bool woken, used, ended; } tasks[24] = {{.used = true}};
 static int cur;
 static struct { void (*start)(int i); void (*turn)(int i); } hosts;
 API void shim_hosts(void *callbacks) { memcpy(&hosts, callbacks, sizeof hosts); }

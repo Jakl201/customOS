@@ -4,6 +4,7 @@
 #include <irq.h>
 #include <dev.h>
 #include <net.h>
+#include <wifi.h>
 #include <klog.h>
 
 static u64 nsyscalls;
@@ -456,6 +457,7 @@ static i64 dispatch(struct regs *r) {
     }
 
     case SYS_socket: if (denied(DENY_NET)) return -EACCES; e = sock_create((int)a, &f); return e ? e : fd_install(f);
+    case SYS_wifi: return a != WIFI_GET && denied(DENY_SYSTEM) ? -EPERM : wifi_call((int)a, b, c);
     case SYS_netinfo: {
         struct netinfo ni;
         e = net_info(&ni);
