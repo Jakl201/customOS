@@ -39,7 +39,7 @@ static int cmp(const void *a, const void *b) {
 }
 static void sample(void) {
     static struct procinfo raw[256];
-    static struct appinfo apps[32];
+    static struct appinfo apps[MAX_APPS];
     static int napps = -1;
     if (napps < 0) napps = apps_load(apps, 32);
     last = s;
@@ -56,7 +56,7 @@ static void sample(void) {
         for (int k = 0; k < nprev; k++) if (prev[k].pid == raw[i].pid) old = prev[k].cpu_ns;
         q->p = raw[i];
         q->use = nprev && dt > 0 ? (float)((double)(raw[i].cpu_ns - old) * 100 / dt) : 0;
-        q->icon = !strcmp(raw[i].name, "desktop") ? "nova" : !strcmp(raw[i].name, "sh") ? "terminal" : "program";
+        q->icon = !strcmp(raw[i].name, "desktop") ? "xevyron" : !strcmp(raw[i].name, "sh") ? "terminal" : "program";
         strlcpy(q->name, raw[i].name, sizeof q->name);
         for (int k = 0; k < napps; k++) if (!strcmp(path_base(apps[k].exec), raw[i].name)) { q->icon = apps[k].icon; strlcpy(q->name, apps[k].name, sizeof q->name); }
         if (*query) { bool in = false; for (const char *c = q->name; *c && !in; c++) in = !strncasecmp(c, query, strlen(query)); if (!in && atoi(query) != raw[i].pid) np--; }
@@ -182,7 +182,7 @@ static void detail(struct ui *u, struct rect v) {
     int n = 0;
     u64 up = s.uptime_ns / 1000000000;
     if (page == CPU) {
-        SAY(0, "Model", "%s", s.cpu); SAY(1, "Speed", "%u.%02u GHz", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10); SAY(2, "Processors", hw.cpus > 1 ? "%u, NovaOS uses 1" : "%u", hw.cpus);
+        SAY(0, "Model", "%s", s.cpu); SAY(1, "Speed", "%u.%02u GHz", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10); SAY(2, "Processors", hw.cpus > 1 ? "%u, Xevyron OS uses 1" : "%u", hw.cpus);
         SAY(3, "Processes", "%u", s.procs); SAY(4, "Threads", "%u", s.threads); SAY(5, "Task switches", "%d per second", (int)per_sec_ctx); SAY(6, "System calls", "%d per second", (int)per_sec_sys);
         SAY(7, "Running for", "%lu:%02lu:%02lu", (unsigned long)(up / 3600), (unsigned long)(up / 60 % 60), (unsigned long)(up % 60));
         n = 8;
@@ -219,12 +219,12 @@ static void detail(struct ui *u, struct rect v) {
     facts(u, R(v.x, v.y + gh + 12, v.w, fh), f, n);
 }
 static void processes(struct ui *u, struct rect v) {
-    static const char *const head[] = {"Name", "CPU", "CPU Time", "Memory", "Threads", "PID", "State"}, *const st[] = {"Running", "Ready", "Waiting", "Ended"};
-    int w[7] = {0, 68, 88, 90, 68, 58, 78}, x, first = 0;
-    for (int i = 6; i > 0; i--) { int sum = 0; for (int k = 1; k < 7; k++) sum += w[k]; if (v.w - 28 - sum >= 150) break; first = i; w[i] = 0; } /* narrow windows drop columns */
+    static const char *const head[] = {"Name", "CPU", "CPU Time", "Memory", "Threads", "PID", "User", "State"}, *const st[] = {"Running", "Ready", "Waiting", "Ended"};
+    int w[8] = {0, 68, 88, 90, 68, 58, 84, 78}, x, first = 0;
+    for (int i = 7; i > 0; i--) { int sum = 0; for (int k = 1; k < 8; k++) sum += w[k]; if (v.w - 28 - sum >= 150) break; first = i; w[i] = 0; } /* narrow windows drop columns */
     (void)first;
     w[0] = v.w - 28;
-    for (int i = 1; i < 7; i++) w[0] -= w[i];
+    for (int i = 1; i < 8; i++) w[0] -= w[i];
     ui_scroll(u, v, np * ROW + 12, &off);
     struct rect old = u->c.clip;
     u->c.clip = r_and(old, R(v.x, 0, v.w, v.y + v.h));
@@ -245,7 +245,7 @@ static void processes(struct ui *u, struct rect v) {
         icon_draw(&u->c, ps[i].icon, (float)r.x + 7, (float)r.y + 4, 19);
         g_text_fit(&u->c, F_UI, R(r.x + 33, r.y, w[0] - 38, ROW), ps[i].name, c0, -1);
         x = r.x + w[0];
-        for (int k = 1; k < 7; x += w[k++]) {
+        for (int k = 1; k < 8; x += w[k++]) {
             if (!w[k]) continue;
             switch (k) {
             case 1: snprintf(a, sizeof a, "%d.%d%%", (int)ps[i].use, (int)(ps[i].use * 10) % 10); break;
@@ -253,20 +253,21 @@ static void processes(struct ui *u, struct rect v) {
             case 3: format_size(a, sizeof a, q->mem_bytes); break;
             case 4: snprintf(a, sizeof a, "%u", q->threads); break;
             case 5: snprintf(a, sizeof a, "%d", q->pid); break;
-            default: strlcpy(a, st[MIN(q->state, 3u)], sizeof a);
+            case 6: { static struct account all[64]; static int n = -1; if (n < 0) n = accounts(all, 64); snprintf(a, sizeof a, "%s", q->uid ? "" : "system"); for (int j = 0; j < n; j++) if (all[j].uid == q->uid) strlcpy(a, all[j].name, sizeof a); break; }
+            default: strlcpy(a, q->stopped ? "Paused" : st[MIN(q->state, 3u)], sizeof a);
             }
-            g_text_fit(&u->c, F_UI, R(x + (k == 6 ? 8 : 0), r.y, w[k] - (k == 6 ? 8 : 10), ROW), a, k == 6 ? c1 : c0, k == 6 ? -1 : 1);
+            g_text_fit(&u->c, F_UI, R(x + (k >= 6 ? 8 : 0), r.y, w[k] - (k >= 6 ? 8 : 10), ROW), a, k >= 6 ? c1 : c0, k >= 6 ? -1 : 1);
         }
     }
     if (!found) sel_pid = 0;
     u->c.clip = old;
     g_fill(&u->c, R(v.x, TOOL_H, v.w, 27), T.bg);
     x = v.x + 16;
-    for (int k = 0; k < 7; x += w[k++]) {
+    for (int k = 0; k < 8; x += w[k++]) {
         if (!w[k]) continue;
-        struct rect h = R(x - (k ? 8 : 0), TOOL_H, w[k] - (k == 6 || !k ? 0 : 10), 26);
+        struct rect h = R(x - (k ? 8 : 0), TOOL_H, w[k] - (k >= 6 || !k ? 0 : 10), 26);
         bool on = sort_by == k;
-        g_text_fit(&u->c, F_SMALLB, R(h.x + (k == 6 ? 16 : 0), h.y, h.w, h.h), head[k], on ? T.text : T.muted, k && k < 6 ? 1 : -1);
+        g_text_fit(&u->c, F_SMALLB, R(h.x + (k >= 6 ? 16 : 0), h.y, h.w, h.h), head[k], on ? T.text : T.muted, k && k < 6 ? 1 : -1);
         if (on) sym_draw(&u->c, reverse ? "chevron.up" : "chevron.down", (float)(k ? h.x + h.w - text_w(F_SMALLB, head[k]) - 9 : h.x + text_w(F_SMALLB, head[k]) + 10), (float)h.y + 13, 11, T.muted);
         if (k < 6 && ui_click(u, h)) { reverse = on && !reverse; sort_by = k; sort(ps, (size_t)np, sizeof *ps, cmp); u->again = true; }
     }
@@ -345,11 +346,50 @@ static void frame(struct ui *u) {
     if (!asking) return;
     snprintf(a, sizeof a, "“%s” (%d) is stopped at once. Changes it has not saved are lost.", ask_name, asking);
     int k = ui_dialog(u, "monitor", "Do you want to end this process?", a, btn, 2);
-    if (k == 0) { int e = kill(asking); if (e) notify("The process was not ended", error_text(e)); sample(); }
+    if (k == 0) { int e = kill(asking); char id[12], *arg[] = {"/bin/kill", id, NULL}; snprintf(id, sizeof id, "%d", asking); if (e == -EPERM) admin_start("“System Monitor” wants to end a process that belongs to somebody else.", arg, NULL); else if (e) notify("The process was not ended", error_text(e)); sample(); }
     if (k >= 0) asking = 0;
 }
+/* ---- widgets ---- */
+static void load_widget(struct ui *u) {
+    char t[24];
+    struct rect g = R(18, 50, u->w - 36, u->h - 72);
+    widget_ground(u, 0);
+    g_text_fit(&u->c, F_BOLD, R(18, 14, 200, 20), "Processor", T.text, -1);
+    amount(t, sizeof t, hist[H_CPU][N - 1], true);
+    g_text_fit(&u->c, F_TITLE, R(u->w - 118, 11, 100, 26), t, ink(0), 1);
+    for (int i = 0; i < 3; i++) g_fill(&u->c, R(g.x, g.y + g.h * i / 2, g.w, 1), T.line);
+    if (have > 1) for (int pass = 0; pass < 2; pass++) {
+        struct paint p = solid(pass ? ink(0) : ALPHA(ink(0), 40));
+        path_new(0, 0, 1, 1);
+        for (int k = N - have; k < N; k++) { float x = (float)g.x + (float)(k * g.w) / (N - 1), y = (float)(g.y + g.h) - hist[H_CPU][k] / 100 * (float)g.h; if (k == N - have) path_move(x, y); else path_line(x, y); }
+        if (pass) { g_stroke(&u->c, 2, &p); continue; }
+        path_line((float)(g.x + g.w), (float)(g.y + g.h)); path_line((float)g.x + (float)((N - have) * g.w) / (N - 1), (float)(g.y + g.h)); path_close();
+        g_path(&u->c, &p);
+    }
+    if (ui_click(u, R(0, 0, u->w, u->h))) widget_open("Processor");
+}
+static void busy_widget(struct ui *u) {
+    char t[24];
+    int y = 40, k = 0;
+    widget_ground(u, 0);
+    g_text_fit(&u->c, F_BOLD, R(18, 13, 120, 20), "Busy", T.text, -1);
+    for (int i = 0; i < np && k < 4; i++) {
+        if (!strcmp(ps[i].p.name, "idle") || ps[i].use < .5f) continue;
+        icon_draw(&u->c, ps[i].icon, 16, (float)y + 2, 20);
+        g_text_fit(&u->c, F_SMALL, R(42, y, 66, 24), ps[i].name, T.text, -1);
+        amount(t, sizeof t, ps[i].use, true);
+        g_text_fit(&u->c, F_SMALL, R(u->w - 58, y, 42, 24), t, T.muted, 1);
+        y += 27; k++;
+    }
+    if (!k) g_text_fit(&u->c, F_UI, R(12, 50, u->w - 24, 60), nprev ? "Nothing to do" : "Measuring…", T.muted, 0);
+    if (ui_click(u, R(0, 0, u->w, u->h))) widget_open("Processes");
+}
+
 int main(int argc, char **argv) {
-    static struct app a = {.title = "System Monitor", .icon = "monitor", .w = 860, .h = 560, .min_w = 600, .min_h = 400, .frame = frame, .tick = sample, .tick_ms = 1000};
+    static const struct widget widgets[] = {{"load", load_widget, sample, 1000}, {"busy", busy_widget, sample, 2000}};
+    int shown = widget_run(widgets, 2, argc, argv);
+    if (shown >= 0) return shown;
+    static struct app a = {.title = "System Monitor", .icon = "monitor", .w = 940, .h = 560, .min_w = 600, .min_h = 400, .frame = frame, .tick = sample, .tick_ms = 1000};
     npci = MAX(0, (int)SC(pcilist, pci, 64));
     SC(hwinfo, &hw);
     if (argc > 1) for (int i = 0; i < PAGES; i++) if (!strcasecmp(argv[1], page_list[i].name)) page = i;

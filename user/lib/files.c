@@ -21,53 +21,25 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
     return n;
 }
 
-/* ---- applications: exec|name|icon|group|description ---- */
-int apps_load(struct appinfo *o, int max) {
-    char *f = (char *)read_file("/sys/apps.list", NULL), *p = f;
-    int n = 0;
-    struct hwinfo hw;
-    bool live = !SC(hwinfo, &hw) && hw.live;
-    while (p && *p && n < max) {
-        char *e = strchr(p, '\n'), *fld[5] = {p};
-        if (e) *e = 0;
-        int k = 1;
-        for (char *q = p; k < 5 && (q = strchr(q, '|')); k++) { *q++ = 0; fld[k] = q; }
-        if (k == 5 && *p != '#' && (live || strcmp(p, "/apps/installer"))) { /* it has nothing to do once NovaOS is installed */
-            strlcpy(o[n].exec, fld[0], sizeof o->exec); strlcpy(o[n].name, fld[1], sizeof o->name); strlcpy(o[n].icon, fld[2], sizeof o->icon);
-            strlcpy(o[n].group, fld[3], sizeof o->group); strlcpy(o[n].desc, fld[4], sizeof o->desc);
-            n++;
-        }
-        if (!e) break;
-        p = e + 1;
-    }
-    free(f);
-    return n;
-}
-const struct appinfo *app_find(const char *key) {
-    static struct appinfo all[32];
-    static int n = -1;
-    if (n < 0) n = apps_load(all, (int)ARRAY_LEN(all));
-    for (int i = 0; i < n; i++) if (!strcmp(all[i].exec, key) || !strcmp(all[i].icon, key)) return &all[i];
-    return NULL;
-}
-
 /* ---- kinds ---- */
 static const struct { const char *ext, *icon, *kind; } kinds[] = {
     {"txt", "text", "Plain Text"}, {"md", "text", "Markdown Document"}, {"log", "text", "Log File"}, {"csv", "text", "Table"},
     {"c", "code", "C Source"}, {"h", "code", "C Header"}, {"asm", "code", "Assembly Source"}, {"py", "code", "Python Script"}, {"sh", "code", "Shell Script"}, {"json", "code", "JSON Data"},
     {"html", "web", "Web Page"}, {"htm", "web", "Web Page"}, {"bmp", "picture", "Bitmap Image"}, {"wav", "tile:music:F2437F", "Sound"},
-    {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
+    {"xapp", "tile:package:B07B45", "Application Package"}, {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
 };
 static int kind_of(const char *path) {
     const char *e = strrchr(path_base(path), '.');
     for (int i = 0; e && i < (int)ARRAY_LEN(kinds); i++) if (!strcasecmp(e + 1, kinds[i].ext)) return i;
     return -1;
 }
+static bool app_folder(const char *p) { return (!strncmp(p, "/apps/", 6) || !strncmp(p, USER_APPS "/", sizeof USER_APPS)) && app_find(p); }
 const char *file_icon(const char *p, u32 type) {
     static const struct { const char *path, *icon; } known[] = {
         {"/", "drive"}, {"/home", "folder.house"}, {"/home/Desktop", "folder.desktop"}, {"/home/Documents", "folder.doc"}, {"/home/Downloads", "folder.download"},
-        {"/home/Pictures", "folder.photo"}, {"/home/Music", "folder.music"}, {"/apps", "folder.apps"}, {"/bin", "folder.terminal"}, {"/sys", "folder.gear"}, {"/etc", "folder.gear"}, {"/home/.Trash", "trash"},
+        {"/home/Pictures", "folder.photo"}, {"/home/Music", "folder.music"}, {"/apps", "folder.apps"}, {USER_APPS, "folder.apps"}, {"/bin", "folder.terminal"}, {"/sys", "folder.gear"}, {"/etc", "folder.gear"}, {"/home/.Trash", "trash"},
     };
+    if (type == FT_DIR && app_folder(p)) return app_find(p)->icon;
     if (type == FT_DIR) { for (int i = 0; i < (int)ARRAY_LEN(known); i++) if (!strcmp(p, known[i].path)) return known[i].icon; return "folder"; }
     if (!strncmp(p, "/apps/", 6)) { const struct appinfo *a = app_find(p); return a ? a->icon : "program"; }
     if (!strncmp(p, "/bin/", 5)) return "program";
@@ -76,7 +48,7 @@ const char *file_icon(const char *p, u32 type) {
     return k < 0 ? "file" : kinds[k].icon;
 }
 const char *file_kind(const char *p, u32 type) {
-    if (type == FT_DIR) return !strcmp(p, "/") ? "Volume" : "Folder";
+    if (type == FT_DIR) return app_folder(p) ? "Application" : !strcmp(p, "/") ? "Volume" : "Folder";
     if (type == FT_CHAR) return "Device";
     if (type != FT_FILE) return "Special File";
     if (!strncmp(p, "/apps/", 6)) return "Application";
@@ -85,16 +57,20 @@ const char *file_kind(const char *p, u32 type) {
     return k < 0 ? "Document" : kinds[k].kind;
 }
 void file_label(const char *p, char *o, size_t cap) {
-    const struct appinfo *a = strncmp(p, "/apps/", 6) ? NULL : app_find(p);
-    strlcpy(o, !strcmp(p, "/") ? "NovaOS" : !strcmp(p, "/home") ? "Home" : !strcmp(p, "/apps") ? "Applications" : !strcmp(p, "/home/.Trash") ? "Trash" : a ? a->name : path_base(p), cap);
+    const struct appinfo *a = !strncmp(p, "/apps/", 6) || app_folder(p) ? app_find(p) : NULL;
+    strlcpy(o, !strcmp(p, "/") ? "Xevyron OS" : !strcmp(p, "/home") ? "Home" : !strcmp(p, "/apps") ? "Applications" : !strcmp(p, "/home/.Trash") ? "Trash" : a ? a->name : path_base(p), cap);
 }
 void open_path(const char *p) {
     struct stat st;
-    const char *icon = file_icon(p, stat(p, &st) ? FT_FILE : st.type);
-    if (!stat(p, &st) && st.type == FT_DIR) spawn_simple("/apps/files", p);
-    else if (!strncmp(p, "/apps/", 6)) spawn_simple(p, NULL);
-    else if (!strncmp(p, "/bin/", 5)) spawn_simple("/apps/terminal", p);
-    else spawn_simple(!strcmp(icon, "picture") ? "/apps/paint" : !strcmp(icon, "web") ? "/apps/browser" : strstr(icon, "music") ? "/apps/player" : "/apps/editor", p);
+    const char *icon = file_icon(p, stat(p, &st) ? FT_FILE : st.type), *dot = strrchr(path_base(p), '.');
+    const struct appinfo *a = app_find(p);
+    if (a) app_open(a->exec, NULL);
+    else if (!stat(p, &st) && st.type == FT_DIR) app_open("/apps/files", p);
+    else if (!strncmp(p, "/apps/", 6) && !strchr(p + 6, '/')) app_open(p, NULL);
+    else if (!strncmp(p, "/bin/", 5)) app_open("/apps/terminal", p);
+    else if (dot && !strcasecmp(dot, ".xapp")) app_open("/apps/package", p);
+    else if (kind_of(p) < 0 && (a = app_for(p, 0))) app_open(a->exec, p);
+    else app_open(!strcmp(icon, "picture") ? "/apps/paint" : !strcmp(icon, "web") ? "/apps/browser" : strstr(icon, "music") ? "/apps/player" : "/apps/editor", p);
 }
 
 /* ---- clipboard ---- */
@@ -131,7 +107,7 @@ void date_label(char *out, size_t cap, i64 t) {
     static int off = -1;
     if (off == -1) off = timezone_offset();
     i64 day = (t + off) / 86400, today = (time_now() + off) / 86400;
-    struct tm m;
+    struct date m;
     time_split(t + off, &m);
     if (t <= 0) strlcpy(out, "–", cap);
     else if (day == today || day == today - 1) snprintf(out, cap, "%s at %02d:%02d", day == today ? "Today" : "Yesterday", m.hour, m.min);

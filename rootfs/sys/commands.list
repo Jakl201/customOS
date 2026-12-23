@@ -18,6 +18,8 @@ rmdir|Files|rmdir FOLDER...|Remove empty folders.
 touch|Files|touch FILE...|Create empty files, or set the date of existing ones to now.
 cp|Files|cp [-r] FROM... TO|Copy files. -r copies folders with everything in them.
 mv|Files|mv FROM... TO|Move or rename files and folders.
+chmod|Files|chmod [-R] MODE FILE...|Change who may read (r), write (w) or run (x) a file: "chmod go-r letter.txt", "chmod 600 letter.txt".
+chown|Files|chown [-R] USER FILE...|Give files to another user. Only an administrator can: "sudo chown anna letter.txt".
 rm|Files|rm [-r] FILE...|Delete files for good. -r deletes folders with everything in them.
 find|Files|find [PATH] [TEXT]|List everything below a folder whose path contains a text.
 stat|Files|stat PATH...|Show type, size and dates of a file.
@@ -37,6 +39,15 @@ fastfetch|System|fastfetch [--no-logo]|Show the system at a glance: version, har
 uname|System|uname [-a]|Show the name of the system. -a adds host name, version and machine.
 uptime|System|uptime|Show how long the system has been running.
 whoami|System|whoami|Show the name of the user. It can be changed in System Settings.
+id|System|id|Show who you are and what you may do.
+passwd|System|passwd [NAME]|Change your password. An administrator can change that of others: "sudo passwd NAME".
+sudo|System|sudo [-u USER] [-a ADMINISTRATOR] COMMAND|Run a command with all rights, after the password of an administrator. -l shows whether you may.
+user|System|user [list, add, change or remove] [NAME] [-a or -s] [-n FULLNAME] [-p] [-f]|Show and manage the accounts. -a administrator, -s standard user, -p asks for a password, -f removes all files too.
+sysconf|System|sysconf [KEY [VALUE]]|Show the settings of the computer, or change one: "sudo sysconf hostname NAME".
+service|System|service [list, start, stop, restart, enable or disable] [NAME]|Show and control the programs that work in the background.
+env|System|env [NAME=VALUE...] [COMMAND]|Show the environment, or start a program with more of it.
+xpkg|System|xpkg build, check, install, remove, run, info or list, then what|Make, check, install, start and remove applications.
+ulimit|System|ulimit [OPTIONS] COMMAND|Run a command that can only use so much memory or start so many processes.
 date|System|date|Show date and time.
 ps|System|ps|List the running programs.
 kill|System|kill PID...|Stop programs by their number, see ps.
@@ -57,7 +68,14 @@ wget|Network|wget URL [FILE]|Download a file over HTTP.
 nc|Network|nc HOST PORT or nc -l PORT|Connect to a TCP port, or wait for a connection.
 httpd|Network|httpd [PORT] [FOLDER]|Serve a folder over HTTP.
 init|Internal|init|The first process. The kernel starts it.
+login|Internal|login [-f NAME]|Asks who is there and starts a shell, on the serial line.
+logd|Internal|logd|Service: writes the messages of the system to /var/log and describes crashes in /var/crash.
+crond|Internal|crond|Service: starts commands at fixed times, see /etc/crontab.
+timesyncd|Internal|timesyncd [once]|Service: sets the clock by a time server.
 utest|Internal|utest|Self test of the system calls.
 fuzz|Internal|fuzz [SEED] [ROUNDS]|Calls the kernel with random arguments.
 hang|Internal|hang [window] or hang desktop MS|Runs without ever answering, or keeps the desktop busy for a while. For the tests.
 fsstress|Internal|fsstress|Writes files without a pause, for power loss tests.
+xdev|Development|xdev new, build, run, test, debug or package|Make applications: from a template to a file that others can install.
+xcc|Development|xcc [-o PROGRAM] FILE.c...|Compile C sources into a program. -s leaves out what the debugger needs, -c only looks for mistakes.
+xdb|Development|xdb PROGRAM [ARGUMENTS]|Look into a running program: stop at a line, go on step by step, read and change variables.

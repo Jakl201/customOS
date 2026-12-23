@@ -1,4 +1,4 @@
-"""Contents of drives for the tests: what other systems leave on a computer, and a look at what NovaOS has put on one."""
+"""Contents of drives for the tests: what other systems leave on a computer, and a look at what Xevyron OS has put on one."""
 import binascii, os, struct, sys, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,9 +107,9 @@ def fat32_files(v):
         return out
     out = walk(root, 0, ''); assert free == n - len(seen) == sum(x == 0 for x in fat) and fat[nxt] == 0 and all(fat[c] == 0 for c in range(2, n + 2) if c not in seen), 'free clusters'; out['label'] = names; return out
 def installed(path, sec=512):
-    """Everything about a drive with NovaOS: (partitions, files of the EFI partition, the volume). Raises when something is wrong."""
+    """Everything about a drive with Xevyron OS: (partitions, files of the EFI partition, the volume). Raises when something is wrong."""
     size = os.path.getsize(path)
     with open(path, 'rb') as f:
-        t = table(f, size, sec); assert [(p[0], p[4]) for p in t] == [(mkimage.ESP_GUID, 'EFI'), (mkimage.NOVA_GUID, 'NovaOS')], t
+        t = table(f, size, sec); assert [(p[0], p[4]) for p in t] == [(mkimage.ESP_GUID, 'EFI'), (mkimage.XEV_GUID, 'Xevyron OS')], t
         f.seek(t[0][2]); files = fat32_files(f.read(t[0][3]))
     return t, files

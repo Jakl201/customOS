@@ -1,5 +1,5 @@
 /* Kernel start-up. */
-#include <nova/boot.h>
+#include <xevyron/boot.h>
 #include <dev.h>
 #include <vfs.h>
 #include <net.h>
@@ -29,7 +29,7 @@ bool cmdline_get(const char *key, char *out, size_t cap) {
     return found;
 }
 
-/* QEMU can append kernel options: -fw_cfg name=opt/nova/cmdline,string="..." */
+/* QEMU can append kernel options: -fw_cfg name=opt/xevyron/cmdline,string="..." */
 static void fw_cfg_cmdline(void) {
     char sig[4];
     if (!cpu.hypervisor) return; /* on a real computer these ports may belong to something else */
@@ -42,7 +42,7 @@ static void fw_cfg_cmdline(void) {
     for (; n--;) {
         u8 e[64];
         for (int i = 0; i < 64; i++) e[i] = inb(0x511);
-        if (strcmp((char *)e + 8, "opt/nova/cmdline")) continue;
+        if (strcmp((char *)e + 8, "opt/xevyron/cmdline")) continue;
         u32 size = (u32)e[0] << 24 | (u32)e[1] << 16 | (u32)e[2] << 8 | e[3];
         outw(0x510, (u16)(e[4] << 8 | e[5]));
         size_t l = strlen(boot.cmdline);
@@ -68,12 +68,14 @@ static void mount_root(void) {
     else if (!novafs_mount(ramdisk_create(boot.root_phys, boot.root_size), &root)) klog("live system: files are kept in memory only\n");
     if (!root) {
         klog("no NovaFS partition found, using an empty RAM disk as root\n");
-        root = tmpfs_create("tmpfs");
+        root = tmpfs_create("tmpfs", 0755);
     }
     vfs_mount("/", root);
     vfs_mkdir("/tmp");
     vfs_mkdir("/dev");
-    vfs_mount("/tmp", tmpfs_create("tmpfs"));
+    vfs_mkdir("/run");
+    vfs_mount("/tmp", tmpfs_create("tmpfs", 0777 | S_STICKY));
+    vfs_mount("/run", tmpfs_create("tmpfs", 0755)); /* what the system knows until it is switched off */
     devfs_init();
     ramdisk_publish();
 }
@@ -87,12 +89,23 @@ static ssize_t cmdline_read(struct file *f, void *buf, size_t n) {
     return (ssize_t)n;
 }
 static const struct file_ops cmdline_ops = {.read = cmdline_read};
+static ssize_t log_write(struct file *f, const void *buf, size_t n) { /* one line from a program, with its name in front */
+    (void)f;
+    char b[256];
+    size_t k = MIN(n, sizeof b - 1);
+    memcpy(b, buf, k);
+    for (size_t i = 0; i < k; i++) if ((u8)b[i] < 32) b[i] = i + 1 < k ? ' ' : 0;
+    b[k] = 0;
+    klog("%s[%d]: %s\n", current->proc->name, current->proc->pid, b);
+    return (ssize_t)n;
+}
+static const struct file_ops log_ops = {.write = log_write};
 
 static void start_init(void) {
     char prog[64] = "/bin/init";
     cmdline_get("init", prog, sizeof prog);
     char *argv[] = {prog};
-    int pid = proc_spawn(prog, argv, 1, NULL, NULL);
+    int pid = proc_spawn(prog, argv, 1, 0, NULL, NULL);
     if (pid < 0) panic("cannot start %s: error %d", prog, -pid);
     klog("init: %s is pid %d\n", prog, pid);
 }
@@ -118,7 +131,8 @@ static void kinit(void *arg) {
     else disk_start();
     fb_splash(50);
     mount_root();
-    devfs_add("cmdline", &cmdline_ops, NULL);
+    devfs_add("cmdline", &cmdline_ops, NULL, 0444);
+    devfs_add("log", &log_ops, NULL, 0222);
     tty_console_init();
     serial_enable_irq();
     fb_splash(70);
@@ -138,7 +152,7 @@ void kmain(struct boot_info *bi) {
     serial_init();
     if (bi->magic != BOOT_MAGIC) { serial_putc('!'); return; }
     memcpy(&boot, bi, sizeof boot);
-    klog("%s (x86_64), built %s %s\n", NOVA_VERSION, __DATE__, __TIME__);
+    klog("%s (x86_64), built %s %s\n", XEV_VERSION, __DATE__, __TIME__);
     gdt_init();
     idt_init();
     cpu_init_features();

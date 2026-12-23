@@ -1,5 +1,5 @@
 /* keymap: Show or change the keyboard layout until the next restart. keymap [us|de] */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     static const char *const n[] = {"us", "de"};

@@ -1,4 +1,4 @@
-/* fastfetch: The system at a glance, next to the NovaOS star. Every value is read from the running system. */
+/* fastfetch: The system at a glance, next to the Xevyron OS star. Every value is read from the running system. */
 #include <gui.h>
 
 static const char *const logo[] = {
@@ -93,18 +93,21 @@ int main(int argc, char **argv) {
     struct statfs fs;
     static struct procinfo pr[128];
     static struct pciinfo pci[64];
-    char a[32], b[32], g[64], v[64], user[32] = "nova";
+    char a[32], b[32], g[64], v[64], user[32] = "?", host[32] = "";
     sysinfo(&s);
     SC(hwinfo, &hw);
     int np = (int)SC(proclist, pr, 128), size = isatty(1) ? ttyctl(1, TTY_GETSIZE, 0) : 0, cols = size > 0 ? size >> 16 : 0;
-    const char *version = strncmp(s.version, "NovaOS ", 7) ? s.version : s.version + 7, *shell = ancestor(pr, np, 1), *term = ancestor(pr, np, 2);
-    config_get("username", user, sizeof user);
-    int n = snprintf(info[ni++], sizeof *info, "\033[1;36m%s\033[0m@\033[1;36mnovaos\033[0m", user) - 22;
+    const char *version = strncmp(s.version, "Xevyron OS ", 11) ? s.version : s.version + 11, *shell = ancestor(pr, np, 1), *term = ancestor(pr, np, 2);
+    struct cred cr;
+    struct account me;
+    if (!cred_get(&cr) && account_find(NULL, cr.uid, &me)) strlcpy(user, me.name, sizeof user);
+    if (!conf_get(CONFIG_SYSTEM, "hostname", host, sizeof host) || !*host) strlcpy(host, "xevyron", sizeof host);
+    int n = snprintf(info[ni++], sizeof *info, "\033[1;36m%s\033[0m@\033[1;36m%s\033[0m", user, host) - 22;
     for (int i = 0; i < n && i < 60; i++) strlcat(info[ni], "-", sizeof *info);
     ni++;
-    put("OS", "NovaOS %s x86_64", version);
+    put("OS", "Xevyron OS %s x86_64", version);
     if (*hw.product) put("Host", "%s%s%s%s", hw.product, *hw.maker ? " (" : "", hw.maker, *hw.maker ? ")" : "");
-    put("Kernel", "nova %s", version);
+    put("Kernel", "xevyron %s", version);
     u64 m = s.uptime_ns / 60000000000ull, sec = s.uptime_ns / 1000000000 % 60;
     if (m >= 1440) put("Uptime", "%lu days, %lu hours, %lu mins", m / 1440, m / 60 % 24, m % 60);
     else if (m >= 60) put("Uptime", "%lu hours, %lu mins", m / 60, m % 60);
@@ -114,8 +117,8 @@ int main(int argc, char **argv) {
     if (hw.width) put("Display", "%ux%u", hw.width, hw.height);
     if (port_find("desktop") > 0) {
         theme_load();
-        const char *accent = "Blue", *id, *name, *paper = "Nova Flow";
-        put("Desktop", "NovaOS Desktop (Liquid Glass)");
+        const char *accent = "Blue", *id, *name, *paper = "Xevyron Flow";
+        put("Desktop", "Xevyron OS Desktop (Liquid Glass)");
         for (int i = config_get("accent", v, sizeof v) ? atoi(v) : 0; i >= 0; i = -1) if (!theme_accent(i, &accent)) accent = "Blue";
         put("Theme", "%s, %s accent", T.dark ? "Dark" : "Light", accent);
         if (config_get("wallpaper", v, sizeof v)) for (int i = 0; wallpaper_list(i, &id, &name); i++) if (!strcmp(id, v)) paper = name;

@@ -5,14 +5,16 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 | Folder | Contents |
 |---|---|
 | `boot/` | UEFI loader and `boot.cfg` |
-| `include/nova/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
+| `include/xevyron/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
 | `kernel/arch` | CPU setup, interrupts, ACPI, firmware services, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
 | `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
 | `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system, drives and partitions; network stack |
-| `user/lib` | C library, maths, HTTP and DNS, sound, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
-| `user/bin`, `user/apps` | Commands; desktop, applications and installer |
+| `user/lib` | C library and POSIX, maths, HTTP and DNS, sound, accounts, applications and packages, debugger, projects, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
+| `user/bin`, `user/apps` | Commands, among them the compiler `xcc`; desktop, applications, Studio and installer |
+| `sdk/` | What developers get: headers of the C library, templates, examples |
+| `docs/` | Documentation for developers, pictures |
 | `rootfs/` | Files for the disk: help pages, lists of applications and commands |
 | `assets/fonts` | The two typefaces as outlines, with their licence |
 | `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller, of network adapters and of drives, and of the kernel for the installer |
@@ -22,9 +24,9 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 **Choice: UEFI with an own loader.** The alternatives were a BIOS boot sector and an existing loader such as GRUB or Limine.
 
 - UEFI starts in 64-bit mode, reads files from a FAT partition and hands over the graphics mode, memory map and ACPI tables. A BIOS boot sector has to do all of this in 16-bit code for an interface that new computers no longer have.
-- An existing loader would have saved about 300 lines. Writing them keeps the whole path from firmware to desktop in the project, and the hand-off structure (`include/nova/boot.h`) contains exactly what this kernel needs.
+- An existing loader would have saved about 300 lines. Writing them keeps the whole path from firmware to desktop in the project, and the hand-off structure (`include/xevyron/boot.h`) contains exactly what this kernel needs.
 
-Sequence: the firmware starts `\EFI\BOOT\BOOTX64.EFI`. The loader reads `\nova\boot.cfg` and `\nova\kernel.elf`, sets the graphics mode, shows the logo with a progress bar, builds page tables, leaves the firmware's boot services and jumps to `kmain`. The kernel builds its own page tables, starts its devices, mounts the file systems and runs `/bin/init`, which starts the desktop and a shell on the serial port. It restarts the shell whenever it ends, and the desktop up to four times.
+Sequence: the firmware starts `\EFI\BOOT\BOOTX64.EFI`. The loader reads `\xevyron\boot.cfg` and `\xevyron\kernel.elf`, sets the graphics mode, shows the logo with a progress bar, builds page tables, leaves the firmware's boot services and jumps to `kmain`. The kernel builds its own page tables, starts its devices, mounts the file systems and runs `/bin/init`, which starts the desktop and a shell on the serial port. It restarts the shell whenever it ends, and the desktop up to four times.
 
 Words in `boot.cfg`, separated by spaces:
 
@@ -43,7 +45,7 @@ Words in `boot.cfg`, separated by spaces:
 
 ### The live system
 
-`python build.py --iso` writes `NovaOS.iso`. One FAT volume holds the loader, the kernel and `root.img`, a NovaFS volume cut off behind its last used block. The image describes this volume three times, so that the same file works in three ways:
+`python build.py --iso` writes `XevyronOS.iso`. One FAT volume holds the loader, the kernel and `root.img`, a NovaFS volume cut off behind its last used block. The image describes this volume three times, so that the same file works in three ways:
 
 | Started from | What the firmware reads |
 |---|---|
@@ -51,7 +53,7 @@ Words in `boot.cfg`, separated by spaces:
 | a stick the image was written to | The GPT at the beginning, whose only partition is the FAT volume |
 | a stick with copied files | The files. An ISO 9660 directory points into the FAT volume, so every system can open the image and copy them. |
 
-**The original never changes.** The loader reads `root.img` into memory once and does not need the stick afterwards. The kernel maps this original read-only and makes a RAM disk that begins as a copy of it (`ramdisk.c`). Everything that is created, changed or installed goes there and is gone after a restart. A block gets memory when the file system claims it and gives it back when it is released; an eighth of the memory always stays free for programs. NovaOS has no driver that could write to a USB stick at all, and the drive it was started from is refused by the installer. If the checksum of the original is wrong, a notice says that the stick is damaged, and the installer does not use it.
+**The original never changes.** The loader reads `root.img` into memory once and does not need the stick afterwards. The kernel maps this original read-only and makes a RAM disk that begins as a copy of it (`ramdisk.c`). Everything that is created, changed or installed goes there and is gone after a restart. A block gets memory when the file system claims it and gives it back when it is released; an eighth of the memory always stays free for programs. Xevyron OS has no driver that could write to a USB stick at all, and the drive it was started from is refused by the installer. If the checksum of the original is wrong, a notice says that the stick is damaged, and the installer does not use it.
 
 The original can be read as `/dev/original`. The installer takes the system from there, not from the copy that may have been changed.
 
@@ -59,7 +61,7 @@ The original can be read as `/dev/original`. The installer takes the system from
 
 ### Installation
 
-`/apps/installer` puts NovaOS on a drive. The kernel makes sure that nothing else can write to one:
+`/apps/installer` puts Xevyron OS on a drive. The kernel makes sure that nothing else can write to one:
 
 - A drive can only be read. To write, a program has to *claim* it and state its name, model, serial number and size exactly as they were shown to the person. If any of this does not fit any more, for example because another drive was plugged in meanwhile, the claim fails. So it does if the drive is in use or the system was started from it.
 - With the claim comes a file descriptor for this one drive. When it is closed, or the program ends, the drive is protected again. While a drive is claimed the computer cannot be switched off from the desktop.
@@ -70,7 +72,7 @@ The installer shows what is on every drive (`user/lib/drives.c` recognises parti
 2. Erase the partition tables at both ends of the drive. From now on nothing starts from it until the last step is done, so a half-finished system is never started.
 3. Write a FAT32 volume with loader, kernel and `BOOT.CFG`, then a NovaFS volume over the rest of the drive. The files of the system come from the original. `/home`, `/etc` and everything that was added come from the running session, unless the person does not want that.
 4. Make the drive save its cache. Read back and compare all that was written.
-5. Write the partition table, save again, and add an entry *NovaOS* to the start menu of the firmware.
+5. Write the partition table, save again, and add an entry *Xevyron OS* to the start menu of the firmware.
 
 An error in between leaves a drive that nothing can be started from, and the installer says what has happened to the data.
 
@@ -107,6 +109,24 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 - Programs enter the kernel with `SYSCALL`. A crash in a program ends that program only.
 - Programs are static ELF files. `spawn` starts a program directly; there is no `fork`, so no copy-on-write is needed.
 
+## Users and rights
+
+| Part | Task |
+|---|---|
+| Kernel | Every process has a user (`uid`), abilities (`CAP_*`) and a list of what it is denied (`DENY_*`). It passes them on to everything it starts; nobody can get rid of a denial. |
+| NovaFS, `/tmp` | Every file has an owner, a group and rights for reading, writing and running |
+| `/etc/passwd`, `/etc/shadow` | Accounts; passwords as PBKDF2 with SHA-256, 60,000 rounds, readable by the system only |
+| `init` | Starts services, and the logins on the screen and on the serial line |
+| `sudo` | The only way from an administrator to the system. It belongs to `uid` 0 and has the flag that lets it run as its owner. |
+
+`/home` is not a folder. In every path the kernel replaces it with the home folder of the user of the process, `/users/NAME`, so programs need not know who runs them.
+
+Only a process with `CAP_CONSOLE` may take over screen, keyboard and mouse. The desktop runs as the user who is logged in. The login screen and the locked screen are the same program with other rights.
+
+**Applications of others** start with a denial for everything their `app.conf` does not ask for. Of the files of the user such a process sees its own data folder, the folder it was started from (only to read), and the one file that was opened with it. This file is named by the program that starts it, which must have access itself. The desktop learns from the kernel what the sender of a message is denied (`PORT_RIGHTS`), so that nobody can get round a denial by asking the desktop.
+
+A program with `S_SETUID` does not become its owner when anything is denied to the one who starts it.
+
 ## Communication
 
 - **Ports** are message queues with a name and fixed-size messages. The desktop uses one named `desktop`. Mouse movements that wait in a queue are joined, so a slow program never lags behind the pointer; a press or a release always keeps the place where it happened, and every event the time. Programs can fill a queue only up to three quarters; the rest is kept for input and for the news that a program has ended.
@@ -133,7 +153,7 @@ QEMU's devices are forgiving, and some do not exist there at all. A mistake in a
 
 `python tools/hwmodel/nic_scenes.py`, `usb_scenes.py` and `disk_scenes.py` list the scenes and play single ones. How strict a model is was measured by leaving out statements of the driver or changing its numbers, one at a time; the model has to notice.
 
-**The installer** is the one program that can do damage outside of NovaOS, so it has a counterpart as well (`program_model.py`, `program_scenes.py`). Its unchanged source is compiled for the development computer, and Python answers its system calls. The drives there forget what has not been saved when the power fails, or give back something else than they were given. The scenes let calls of every kind fail, once or from then on, cut the power before every single write, refuse every request for memory once, and check what is then on the drive: the complete system, or nothing that starts. Others let it look at tens of thousands of damaged partition tables and file systems. Damage that leads the program to a new place in its code is kept and damaged further.
+**The installer** is the one program that can do damage outside of Xevyron OS, so it has a counterpart as well (`program_model.py`, `program_scenes.py`). Its unchanged source is compiled for the development computer, and Python answers its system calls. The drives there forget what has not been saved when the power fails, or give back something else than they were given. The scenes let calls of every kind fail, once or from then on, cut the power before every single write, refuse every request for memory once, and check what is then on the drive: the complete system, or nothing that starts. Others let it look at tens of thousands of damaged partition tables and file systems. Damage that leads the program to a new place in its code is kept and damaged further.
 
 A model knows only what its author has understood. If the documentation was misread, driver and model share the mistake.
 
@@ -146,6 +166,16 @@ The drivers `ahci.c` and `nvme.c` work with one command at a time. What lies in 
 - **Errors.** A command that fails is tried three times. A drive that does not answer for 30 seconds gets a new link, or its controller is started again. Whatever does not help ends as an error for the program, never as an endless wait.
 - **Exchanged drives.** SATA drives can be pulled out and plugged in while the computer runs. After every new link the driver asks the drive who it is. If it is not the one from before, it gets nothing.
 - **Saving.** `sync` and the journal empty the cache of the drive. Before the computer is switched off, NVMe drives are told so and disks park their heads.
+
+## The compiler and the debugger
+
+`xcc` (`user/bin/xcc`) reads C, checks types, builds a tree for each function and writes machine code from it directly, with hardly any optimisation. There is no assembler and no linker as separate programs.
+
+The library is not compiled again for every program. The build links it once for the fixed address `0x10000000` (`sdk/xev.ld`); `xcc` copies it into the program and takes the addresses of its functions from its table of symbols. This is why a program is ready in a few milliseconds, and why the smallest has more than 300 KB.
+
+Whether `xcc` is right is tested in two ways: a list of features whose results clang agrees with, and the whole system. All programs are compiled with `xcc`, the compiler included; the compiler made that way has to write the same bytes again.
+
+The debugger uses the system call `SYS_debug`: attach, wait for an event, read and write memory and registers, single steps. Breakpoints are the instruction `int3`. The rules are strict: only processes of the same user, none that has other rights. `user/lib/debug.c` turns this into lines and variables with the help of [the information from the compiler](docs/DEBUG_FORMAT.md); `xdb` and Studio share it.
 
 ## Files
 
@@ -182,7 +212,9 @@ The address comes from the router (DHCP). When a cable is plugged in again it ma
 | `scene.c` | Layers from the wallpaper to the cursor, glass, shadows, animations, copy to the screen |
 | `wm.c` | Windows: requests from programs, order, geometry, pointer and keyboard |
 | `panel.c` | Surfaces of the desktop itself, drawn with the same toolkit as the applications |
-| `menubar.c`, `dock.c`, `desk.c`, `overlay.c` | Menu bar and all menus; Dock; desktop icons and widgets; applications, Control Center, calendar, notifications |
+| `menubar.c`, `dock.c`, `desk.c`, `overlay.c` | Menu bar and all menus; Dock; desktop icons; applications, Control Center, calendar, notifications |
+| `widgets.c` | Widgets: places, gallery, the processes that draw them |
+| `guard.c` | Login, locked screen, first start, question for the password of an administrator |
 
 ### A picture on its way to the screen
 
@@ -210,7 +242,7 @@ Eight styles differ in blur, tint and edge: menus, panels, Dock, sidebars, contr
 There are no picture files in the system. Text, symbols, icons and wallpapers are outlines or formulas, so they are sharp at every size.
 
 - `raster.c` fills outlines with exact coverage of each pixel. Rounded corners have continuous curvature.
-- `text.c` renders the two typefaces on demand, with quarter-pixel positions, kerning and a cache. `tools/fontimport.py` and `tools/novafont.py` turn the original fonts into the format of NovaOS.
+- `text.c` renders the two typefaces on demand, with quarter-pixel positions, kerning and a cache. `tools/fontimport.py` and `tools/novafont.py` turn the original fonts into the format of Xevyron OS.
 - `icons.c` holds line symbols and colour icons as short path descriptions, `wallpaper.c` computes four wallpapers in a light and a dark version.
 
 ### Toolkit and menus
@@ -232,6 +264,8 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 - **Desktop tests** (`tools/test_desktop.py`) work like a person: they look for a text on the screen with `windows -l` and click there. Three groups press random keys and buttons, then check that everything still works.
 - **Live system** (`tools/test_live.py`): the image is started as a CD, written to a stick, and as copies of its files; with everything connected through USB; and on machines that lack parts or have unusual ones. One test compares the disks of the computer before and after.
 - **Installation** (`tools/test_install.py`): complete installations on SATA and NVMe drives, then a start from the drive without the stick. The volumes are checked from outside, file by file. Other drives have to be the same byte for byte afterwards. Further tests let the drive fail at every stage, damage the stick, change files during the installation and look at drives with everything other systems leave there.
+- **Users and applications** (`tools/test_users.py`, `tools/test_apps.py`): what somebody without rights tries is refused, by the command line, by the desktop and by an application that was not given a permission.
+- **Development** (`tools/test_developer.py`): compiler, debugger, projects and Studio; all templates and examples are built and used; the C library with one program from two compilers; numbers against a calculation with 60 digits.
 - **Models** (`usb_model`, `nic_model`, `disk_model`, `program_model`): 13 scenes for USB, 88 for the network adapters, 158 for drives and 29 for the installer with the strict models described above, without a virtual machine.
 - **Network** (`net_*`): downloads with three kinds of adapters, a cable that is pulled out and plugged in, and a router made for the tests that is slow, refuses addresses or falls silent.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.

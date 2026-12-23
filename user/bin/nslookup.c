@@ -1,5 +1,5 @@
 /* nslookup: Resolve a host name. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     u32 ip;

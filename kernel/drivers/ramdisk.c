@@ -7,7 +7,7 @@
 #include <dev.h>
 #include <vfs.h>
 #include <klog.h>
-#include <nova/novafs.h>
+#include <xevyron/novafs.h>
 
 #define SPB (NFS_BLOCK / 512)
 
@@ -53,7 +53,7 @@ struct blockdev *ramdisk_create(phys_t at, u64 size) {
         klog("ramdisk: the image of the live system is damaged, its checksum should be %s\n", sum);
         original.damaged = true;
     }
-    if (used < 2 || s->magic != NFS_MAGIC || s->blocks < used) panic("the copy of NovaOS on this USB stick or disc cannot be used. Write NovaOS.iso to it again");
+    if (used < 2 || s->magic != NFS_MAGIC || s->blocks < used) panic("the copy of Xevyron OS on this USB stick or disc cannot be used. Write XevyronOS.iso to it again");
     if (!(ram.frame = vmalloc(s->blocks * sizeof *ram.frame))) goto full;
     ram.blocks = s->blocks;
     ram.reserve = MAX(pmm_total() / 8, 40ull << 20);
@@ -82,4 +82,4 @@ static ssize_t original_read(struct file *f, void *buf, size_t n) {
 }
 static u64 original_size(struct file *f) { return original.size; }
 static const struct file_ops original_ops = {.read = original_read, .size = original_size};
-void ramdisk_publish(void) { if (original.size) devfs_add("original", &original_ops, NULL); }
+void ramdisk_publish(void) { if (original.size) devfs_add("original", &original_ops, NULL, 0400); }

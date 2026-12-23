@@ -9,13 +9,14 @@ static struct icon { char path[PATH_MAX], name[NAME_MAX + 1]; u32 type; bool sel
 static int n, own;                      /* own: the first ones are no files, they always stay: the volume and, in a live system, the installer */
 static bool band;                       /* rubber band selection */
 static int bx, by, pressed = -1;
-static struct panel name_p, w_clock, w_cal, w_sys;
+static struct panel name_p;
 static char rename_buf[NAME_MAX + 1];
 static int renaming = -1;
 
 /* ---- icons ---- */
 static int per_col(void) { return MAX(1, (scr.h - BAR_H - 110) / CH); }
 static struct rect cell(int i) { int k = per_col(); return R(scr.w - 14 - CW - i / k * CW, BAR_H + 12 + i % k * CH, CW, CH); }
+bool desk_covers(struct rect r) { for (int i = 0; i < n; i++) if (!r_empty(r_and(cell(i), r))) return true; return false; }
 static struct rect image(struct rect c) { return R(c.x + (CW - 64) / 2, c.y + 4, 64, 64); }
 static int at(int x, int y) {
     for (int i = 0; i < n; i++) { struct rect c = cell(i); if (r_has(image(c), x, y) || r_has(R(c.x + 6, c.y + 68, CW - 12, 22), x, y)) return i; }
@@ -37,7 +38,7 @@ void desk_reload(void) {
     n = 0;
     if (!ic) return;
     struct hwinfo hw;
-    ic[n++] = (struct icon){.path = "/", .name = "NovaOS", .type = FT_DIR};
+    ic[n++] = (struct icon){.path = "/", .name = "Xevyron OS", .type = FT_DIR};
     if (!SC(hwinfo, &hw) && hw.live) ic[n++] = (struct icon){.path = INSTALLER, .name = "Install to Disk", .type = FT_FILE};
     own = n;
     for (int i = 0; i < k; i++) { path_join(ic[n].path, PATH_MAX, DIR, l[i].name); strlcpy(ic[n].name, l[i].name, sizeof ic->name); ic[n++].type = l[i].type; }
@@ -162,7 +163,8 @@ void desk_command(const char *menu, const char *l) {
     else if (!strcmp(l, "Get Info") && i >= 0) { char a[PATH_MAX + 8]; snprintf(a, sizeof a, "info:%s", ic[i].path); launch("/apps/files", a); }
     else if (!strcmp(l, "Move to Trash")) to_trash();
     else if (!strcmp(l, "Select All")) { for (int k = 0; k < n; k++) { ic[k].sel = true; redraw(k); } bar_changed(); }
-    else if (!strcmp(l, "Show Widgets")) { setting_store("widgets", !w_clock.l.on); desk_settings(); }
+    else if (!strcmp(l, "Show Widgets")) { setting_store("widgets", !widgets_shown()); desk_settings(); }
+    else if (!strcmp(l, "Edit Widgets…")) widgets_edit(true);
     else if (!strcmp(l, "Show Desktop")) show_desktop();
 }
 static void pick(const char *l) { desk_command("", l); }
@@ -170,12 +172,13 @@ const char *desk_menus(void) {
     static char s[1200];
     int i = selected(), o = i < 0 ? CMD_OFF : 0, f = i < own ? CMD_OFF : 0;
     snprintf(s, sizeof s, "0M0File\t\n1I0New Finder Window\t\n1I0New Folder\t\n1-0\t\n1I%dOpen\tEnter\n1I%dGet Info\t\n1I%dRename\tF2\n1-0\t\n1I%dMove to Trash\tDelete\n"
-        "0M0Edit\t\n1I0Select All\tCtrl+A\n0M0View\t\n1I%dShow Widgets\t\n1I0Show Desktop\tSuper+D\n1-0\t\n1I0Change Wallpaper…\t\n"
-        "0M0Go\t\n1I0Home\t\n1I0Desktop\t\n1I0Documents\t\n1I0Downloads\t\n1I0Pictures\t\n1-0\t\n1I0Applications\t\n1I0Computer\t\n1I0Trash\t\n", o, o, f, f, w_clock.l.on ? CMD_ON : 0);
+        "0M0Edit\t\n1I0Select All\tCtrl+A\n0M0View\t\n1I%dShow Widgets\t\n1I0Edit Widgets…\t\n1-0\t\n1I0Show Desktop\tSuper+D\n1-0\t\n1I0Change Wallpaper…\t\n"
+        "0M0Go\t\n1I0Home\t\n1I0Desktop\t\n1I0Documents\t\n1I0Downloads\t\n1I0Pictures\t\n1-0\t\n1I0Applications\t\n1I0Computer\t\n1I0Trash\t\n", o, o, f, f, widgets_shown() ? CMD_ON : 0);
     return s;
 }
 bool desk_key(const struct key_event *k) {
     if (name_p.l.on) { panel_key(&name_p, k); return true; }
+    if (widgets_key(k)) return true;
     int i = selected();
     switch (k->code) {
     case KEY_ENTER: case KEY_KPENTER: if (i >= 0) desk_command("", "Open"); return true;
@@ -205,7 +208,7 @@ static void mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, i
             if (i >= 0 && !ic[i].sel) select(i, false); else if (i < 0) desk_unselect();
             static char s[512];
             if (i >= 0) snprintf(s, sizeof s, "1I0Open\t\n1I0Get Info\t\n1I%dRename\t\n1-0\t\n1I%dMove to Trash\t\n", i < own ? CMD_OFF : 0, i < own ? CMD_OFF : 0);
-            else snprintf(s, sizeof s, "1I0New Folder\t\n1I0New Finder Window\t\n1I0Open Terminal\t\n1-0\t\n1I%dShow Widgets\t\n1I0Change Wallpaper…\t\n", w_clock.l.on ? CMD_ON : 0);
+            else snprintf(s, sizeof s, "1I0New Folder\t\n1I0New Finder Window\t\n1I0Open Terminal\t\n1-0\t\n1I%dShow Widgets\t\n1I0Edit Widgets…\t\n1I0Change Wallpaper…\t\n", widgets_shown() ? CMD_ON : 0);
             menu_popup(s, mx, my, NULL, pick);
             return;
         }
@@ -238,10 +241,10 @@ static void mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, i
     }
 }
 
-/* ---- widgets ---- */
+/* ---- the widgets that the desktop draws itself; widgets.c takes care of them ---- */
 #define WS 158
 static void clock_frame(struct ui *u) {
-    struct tm m;
+    struct date m;
     float c = WS / 2.f, r = 63;
     u32 ink = T.dark ? 0xF4FFFFFF : 0xE8101218, soft = T.dark ? 0x70FFFFFF : 0x66000000;
     time_split(time_now() + timezone_offset(), &m);
@@ -268,7 +271,7 @@ static void clock_frame(struct ui *u) {
 static void cal_frame(struct ui *u) {
     static const char *const mon[] = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
     static const u8 len[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    struct tm m;
+    struct date m;
     time_split(time_now() + timezone_offset(), &m);
     ui_glass(u, R(0, 0, WS, WS), 30, GLASS_CLEAR);
     g_round(&u->c, R(0, 0, WS, WS), 30, T.dark ? 0xD8191A1E : 0xF2FFFFFF);
@@ -312,46 +315,40 @@ static void sys_frame(struct ui *u) {
     g_text_fit(&u->c, F_SMALL, R(84, 116, 60, 16), "Uptime", 0x99FFFFFF, 0);
     if (ui_click(u, R(0, 0, WS, WS))) launch("/apps/monitor", NULL);
 }
+const struct builtin builtins[] = {{"clock", clock_frame, 1}, {"calendar", cal_frame, 30}, {"system", sys_frame, 2}, {NULL, NULL, 0}};
 void desk_tick(void) {
     static u64 idle, at_ns, count;
     struct sysinfo s;
     struct statfs f;
     if (count++ % 2 == 0) desk_reload();
-    if (!w_clock.l.on) return;
-    w_clock.dirty = true;
-    if (count % 30 == 1) w_cal.dirty = true;
-    if (count % 2 || sysinfo(&s)) return;
-    if (at_ns && s.uptime_ns > at_ns) cpu = 1 - (float)(s.idle_ns - idle) / (float)(s.uptime_ns - at_ns);
-    idle = s.idle_ns; at_ns = s.uptime_ns;
-    mem = (float)(s.mem_total - s.mem_free) / (float)MAX(s.mem_total, 1ull);
-    if (count % 10 == 2 && !SC(statfs, "/", &f) && f.blocks) disk = 1 - (float)f.free_blocks / (float)f.blocks;
-    w_sys.dirty = true;
+    if (widgets_shown() && count % 2 == 0 && !sysinfo(&s)) {
+        if (at_ns && s.uptime_ns > at_ns) cpu = 1 - (float)(s.idle_ns - idle) / (float)(s.uptime_ns - at_ns);
+        idle = s.idle_ns; at_ns = s.uptime_ns;
+        mem = (float)(s.mem_total - s.mem_free) / (float)MAX(s.mem_total, 1ull);
+        if (count % 10 == 2 && !SC(statfs, "/", &f) && f.blocks) disk = 1 - (float)f.free_blocks / (float)f.blocks;
+    }
+    widgets_tick();
 }
 void desk_layout(void) {
-    struct panel *w[] = {&w_clock, &w_cal, &w_sys};
     bg.r = R(0, 0, scr.w, scr.h);
-    for (int i = 0; i < 3; i++) panel_place(w[i], R(26 + i * (WS + 18), BAR_H + 20, WS, WS));
+    widgets_layout();
     damage(bg.r, Z_DESK);
 }
 void desk_settings(void) { /* the widgets may be switched on and off in System Settings too */
-    bool on = setting("widgets", 1);
-    if (on == w_clock.l.on) return;
-    layer_show(&w_clock.l, on); layer_show(&w_cal.l, on); layer_show(&w_sys.l, on);
+    if (setting("widgets", 1) == widgets_shown()) return;
+    widgets_show(!widgets_shown());
     desk_tick();
 }
 void desk_init(void) {
     static const char *const dirs[] = {DIR, "/home/Documents", "/home/Downloads", "/home/Pictures", "/home/Music"};
     for (int i = 0; i < (int)ARRAY_LEN(dirs); i++) mkdir(dirs[i]);
-    bg = (struct layer){.z = Z_DESK, .under = draw_icons, .hit = everywhere, .mouse = mouse};
+    bg = (struct layer){.z = Z_DESK, .r = R(0, 0, scr.w, scr.h), .under = draw_icons, .hit = everywhere, .mouse = mouse};
     layer_add(&bg);
-    panel_init(&name_p, Z_WIDGET + 5, SH_MENU, name_frame);
+    panel_init(&name_p, Z_WIDGET + 300, SH_MENU, name_frame);
     name_p.keys = true;
-    panel_init(&w_clock, Z_WIDGET, SH_TILE, clock_frame);
-    panel_init(&w_cal, Z_WIDGET + 1, SH_TILE, cal_frame);
-    panel_init(&w_sys, Z_WIDGET + 2, SH_TILE, sys_frame);
-    desk_layout();
     layer_show(&bg, true);
-    desk_settings();
     desk_reload();
+    widgets_init();
+    desk_settings();
     desk_tick();
 }

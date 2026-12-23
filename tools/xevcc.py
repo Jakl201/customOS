@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""A C compiler for programs of Xevyron OS that runs on another computer: clang, with the headers and the library of the system.
+
+  python tools/xevcc.py -o hello hello.c words.c        a program
+  python tools/xevcc.py -c -Ithird_party -DNDEBUG a.c   only a.o
+
+It is for sources that xcc cannot compile, and for speed. It understands the options of clang, so it can be the CC of a Makefile. To bring a program over, run
+"python -m http.server" here and "wget http://10.0.2.2:8000/hello" and "chmod 755 hello" in Xevyron OS.
+Needs what build.py has built. The kernel wants programs that are linked for a fixed place; shared libraries do not exist."""
+import glob, os, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, ROOT + '/tools']
+HERE = os.getcwd()
+import build                                    # goes to ROOT
+os.chdir(HERE)
+
+FLAGS = ['-target', 'x86_64-unknown-none-elf', '-nostdlibinc', '-fno-pic', '-fno-stack-protector', '-fno-asynchronous-unwind-tables', '-fno-math-errno', '-ffp-contract=off', '-ffunction-sections', '-fdata-sections',
+         '-D__xevyron__=1', '-DXEV_USER', '-I' + ROOT + '/sdk/libc', '-I' + ROOT + '/user/lib', '-I' + ROOT + '/include']
+TAKES = {'-I', '-D', '-U', '-include', '-isystem', '-x', '-MF', '-MT', '-MQ', '-Xclang'}  # options whose value may be the next word
+
+def library():
+    o = sorted(glob.glob(build.OUT + '/obj/user/user_lib_*.o')) + [build.OUT + '/obj/user/lib_string.c.o']
+    if len(o) < 5 or not os.path.exists(o[-1]): sys.exit('xevcc: the library has not been built. Run build.py first.')
+    return o
+
+def compile_link(args):
+    out, only, flags, sources, objects, i = None, False, [], [], [], 0
+    while i < len(args):
+        a = args[i]
+        if a == '-o': i += 1; out = args[i]
+        elif a in ('-c', '-E', '-S', '-fsyntax-only'): only = a
+        elif a in TAKES: flags += [a, args[i + 1]]; i += 1
+        elif a.startswith('-l') or a.startswith('-L') or a in ('-static', '-pthread'): pass  # all of it is in the one library
+        elif a.startswith('-'): flags.append(a)
+        elif a.endswith(('.o', '.a')): objects.append(a)
+        else: sources.append(a)
+        i += 1
+    cc = [build.tool('clang')] + ([] if any(f.startswith('-O') for f in flags) else ['-O2']) + FLAGS + flags
+    if only: return subprocess.call(cc + [only] + (['-o', out] if out else []) + sources)
+    if not sources and not objects: sys.exit(__doc__)
+    made = []
+    try:
+        for n, s in enumerate(sources):
+            o = '%s.%d.tmp.o' % (out or 'a.out', n); r = subprocess.call(cc + ['-c', s, '-o', o])
+            if r: return r
+            made.append(o)
+        return subprocess.call([build.tool('ld.lld'), '-T', ROOT + '/user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '--strip-debug', '-o', out or 'a.out'] + made + objects + library())
+    finally:
+        for o in made: os.remove(o)
+
+if __name__ == '__main__': sys.exit(compile_link(sys.argv[1:]))

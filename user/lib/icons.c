@@ -1,10 +1,10 @@
 /* Line symbols (24-unit grid) and full-colour icons (100-unit grid), both drawn as vectors at any size. */
-#include <gfx.h>
+#include <gui.h>
 
 /* ---- symbols ----
  * Groups separated by ';' are strokes with round caps; a leading F fills the group, E cuts it out of what is there already.
  * M x y, L x y, Q x1 y1 x y, C x1 y1 x2 y2 x y, Z; O cx cy r = circle, A cx cy r from to = arc in degrees,
- * R x y w h r = rounded rectangle, G cx cy outer inner teeth = gear, * cx cy r = the NovaOS star. */
+ * R x y w h r = rounded rectangle, G cx cy outer inner teeth = gear, * cx cy r = the Xevyron OS star. */
 static const struct { const char *name, *d; } syms[] = {
     {"chevron.left", "M14.3 6.2L8.7 12L14.3 17.8"}, {"chevron.right", "M9.7 6.2L15.3 12L9.7 17.8"},
     {"chevron.down", "M6.2 9.4L12 15.2L17.8 9.4"}, {"chevron.up", "M6.2 14.6L12 8.8L17.8 14.6"}, {"chevron.updown", "M8.4 9.2L12 5.6L15.6 9.2;M8.4 14.8L12 18.4L15.6 14.8"},
@@ -35,6 +35,7 @@ static const struct { const char *name, *d; } syms[] = {
     {"network", "R9 3.4 6 5.2 1.4;R3 15.4 6 5.2 1.4;R15 15.4 6 5.2 1.4;M12 8.8L12 12;M6 15.2L6 12L18 12L18 15.2"},
     {"network.off", "R9 3.4 6 5.2 1.4;R3 15.4 6 5.2 1.4;R15 15.4 6 5.2 1.4;M12 8.8L12 12;M6 15.2L6 12L18 12L18 15.2;EM2.4 4.6L4.6 2.4L21.6 19.4L19.4 21.6Z;M4 4L20 20"},
     {"wifi", "A12 18 12.6 -132 -48;A12 18 8.4 -132 -48;A12 18 4.4 -130 -50;FO12 17.6 1.5"},
+    {"package", "M12 3.4L19.8 7.4L19.8 16.6L12 20.6L4.2 16.6L4.2 7.4Z;M4.6 7.6L12 11.4L19.4 7.6;M12 11.4L12 20.2;M8.2 5.4L15.8 9.4"}, {"widgets", "R3.6 3.6 7.4 7.4 2;R13 3.6 7.4 7.4 2;R3.6 13 7.4 7.4 2;R13 13 7.4 7.4 2;M16.7 5.6L16.7 9;M15 7.3L18.4 7.3"}, {"hammer", "M13.6 10.4L5.4 18.6Q4.6 20 6 20.4Q7 20.4 7.6 19.8L15 12;M10.2 6.2L14 4.2Q16 3.8 17.4 5.2L20.6 8.6L17 12.2L13.6 8.8Z"}, {"bug", "R7.6 8.4 8.8 11.4 4.4;M9 8.4Q9 5 12 5Q15 5 15 8.4;M12 11L12 19.4;M7.4 12L3.8 10.4;M16.6 12L20.2 10.4;M7.4 15.6L3.8 17.4;M16.6 15.6L20.2 17.4"}, {"stop", "FR6 6 12 12 2.4"},
     {"plug", "M9 3.4L9 7.8;M15 3.4L15 7.8;M6.4 8L17.6 8L17.6 10.8Q17.6 16 12 16Q6.4 16 6.4 10.8Z;M12 16L12 20.6"},
     {"battery", "R2 7.2 17.6 9.6 2.8;FM21 10.2Q22.6 10.6 22.6 12Q22.6 13.4 21 13.8Z;FR4.2 9.4 13.2 5.2 1.2"},
     {"moon", "M20 14.4C18.9 14.9 17.7 15.1 16.4 15.1C12 15.1 8.8 11.9 8.8 7.5C8.8 6.2 9.1 5 9.6 3.9C6 5.1 3.7 8.3 3.7 12C3.7 16.8 7.4 20.3 12 20.3C15.7 20.3 18.8 18 20 14.4Z"},
@@ -70,7 +71,7 @@ static const struct { const char *name, *d; } syms[] = {
 };
 int sym_index(const char *n) { for (int i = 0; i < (int)ARRAY_LEN(syms); i++) if (!strcmp(syms[i].name, n)) return i; return -1; }
 
-void nova_star(float cx, float cy, float r) { /* four concave sides */
+void logo_star(float cx, float cy, float r) { /* four concave sides */
     float k = r * .16f;
     path_move(cx, cy - r);
     path_quad(cx + k, cy - k, cx + r, cy); path_quad(cx + k, cy + k, cx, cy + r);
@@ -108,7 +109,7 @@ static void sym_path(const char **s) {
         else if (op == 'A') path_arc(v[0], v[1], v[2], v[3] * (float)PI / 180, v[4] * (float)PI / 180);
         else if (op == 'R') path_rrect(v[0], v[1], v[2], v[3], v[4]);
         else if (op == 'G') gear(v[0], v[1], v[2], v[3], (int)v[4]);
-        else if (op == '*') nova_star(v[0], v[1], v[2]);
+        else if (op == '*') logo_star(v[0], v[1], v[2]);
     }
 }
 /* Coverage of a symbol in a box of size + 2 pixels; used by the glyph cache. */
@@ -172,7 +173,7 @@ static void i_files(void) {
     np(); path_move(22, 38); path_quad(22, 31, 28, 31); path_line(42, 31); path_quad(45, 31, 47, 33.4f); path_line(50, 37); path_line(72, 37); path_quad(78, 37, 78, 43); path_line(78, 52); path_line(22, 52); path_close();
     fill(down(0xFFBFE2FF, 0xFF8CC8FF, 31, 50));
     rr(20, 42, 60, 31, 6.5f, down(0xFFFFFFFF, 0xFFDDEEFF, 42, 73));
-    np(); nova_star(50, 57.5f, 11); fill(down(0xFF3E9BFF, 0xFF0A62E0, 47, 68));
+    np(); logo_star(50, 57.5f, 11); fill(down(0xFF3E9BFF, 0xFF0A62E0, 47, 68));
 }
 static void i_apps(void) {
     static const u32 c[9] = {0xFF2F8BFF, 0xFF18B9D0, 0xFF31C46C, 0xFFFFBE2B, 0xFFFF8B3A, 0xFFFF5B5E, 0xFFFF62A6, 0xFF8D6CFF, 0xFF98A2B3};
@@ -237,9 +238,9 @@ static void i_snake(void) {
 static void i_about(void) {
     tile(0xFF4B8DFF, 0xFF172A8C);
     np(); path_ellipse(50, 49, 27, 27, false); fill(radial(0x66BFE0FF, 0x00BFE0FF, 50, 49, 27));
-    np(); nova_star(50, 49, 31); fill(down(0xFFFFFFFF, 0xFFC4DBFF, 18, 80));
+    np(); logo_star(50, 49, 31); fill(down(0xFFFFFFFF, 0xFFC4DBFF, 18, 80));
 }
-static void i_nova(void) { np(); nova_star(50, 50, 46); fill(down(0xFF7DB9FF, 0xFF2D5BFF, 4, 96)); }
+static void i_xevyron(void) { np(); logo_star(50, 50, 46); fill(down(0xFF7DB9FF, 0xFF2D5BFF, 4, 96)); }
 
 static void folder_back(void) { np(); path_move(7, 28); path_quad(7, 19, 16, 19); path_line(35, 19); path_quad(40, 19, 43, 22.5f); path_line(47, 27); path_line(84, 27); path_quad(93, 27, 93, 36); path_line(93, 74); path_quad(93, 83, 84, 83); path_line(16, 83); path_quad(7, 83, 7, 74); path_close(); }
 static void folder(const char *emblem) {
@@ -271,7 +272,14 @@ static void i_program(void) { tile(0xFFE9ECF2, 0xFFBEC5D1); rr(19, 22, 62, 54, 7
 static void i_drive(void) {
     np(); path_rrect(9, 26, 82, 50, 9); fill(down(0xFFD9DDE4, 0xFF9AA2AF, 26, 76));
     rr(9, 26, 82, 36, 9, down(0xFFF6F8FB, 0xFFCDD3DC, 26, 62)); np(); path_rrect(9.6f, 26.6f, 80.8f, 48.8f, 8.6f); line(1.2f, solid(0x55FFFFFF));
-    dot(80, 69, 2.2f, solid(0xFF3BD17A)); np(); nova_star(50, 44, 11); fill(solid(0xFF7F8898));
+    dot(80, 69, 2.2f, solid(0xFF3BD17A)); np(); logo_star(50, 44, 11); fill(solid(0xFF7F8898));
+}
+static void i_studio(void) { /* brackets around a hammer */
+    tile(0xFF5C6BF7, 0xFF2B2F8F);
+    struct paint w = solid(W_);
+    np(); path_move(33, 30); path_line(17, 50); path_line(33, 70); line(6, w);
+    np(); path_move(67, 30); path_line(83, 50); path_line(67, 70); line(6, w);
+    np(); path_move(56, 25); path_line(44, 75); line(6, solid(0xFFFFC857));
 }
 static void i_installer(void) { /* an arrow into a drive */
     tile(0xFF4FD8C4, 0xFF0B7F93);
@@ -303,17 +311,35 @@ static void i_trash_full(void) { bin(true); }
 static void i_computer(void) {
     np(); path_move(41, 70); path_line(59, 70); path_line(62, 85); path_line(38, 85); path_close(); fill(down(0xFFB9C0CB, 0xFF8C95A3, 70, 85)); rr(31, 84, 38, 4.4f, 2, solid(0xFFC9CFD8));
     rr(6, 13, 88, 59, 7, down(0xFF3B3F4A, 0xFF1D1F25, 13, 72)); rr(9.5f, 16.5f, 81, 52, 4, linear3(0xFF0B2C7A, 0xFF2B7BE8, 0xFF9AD8FF, 10, 68, 88, 16));
-    np(); nova_star(50, 42.5f, 15); fill(solid(W_));
+    np(); logo_star(50, 42.5f, 15); fill(solid(W_));
 }
 
 static const struct { const char *n; void (*f)(void); } icons[] = {
-    {"files", i_files}, {"apps", i_apps}, {"terminal", i_terminal}, {"editor", i_editor}, {"browser", i_browser}, {"settings", i_settings}, {"calculator", i_calculator}, {"monitor", i_monitor},
-    {"paint", i_paint}, {"snake", i_snake}, {"player", i_player}, {"about", i_about}, {"nova", i_nova}, {"file", i_file}, {"text", i_text}, {"code", i_code}, {"web", i_web}, {"config", i_config}, {"picture", i_picture},
+    {"files", i_files}, {"apps", i_apps}, {"terminal", i_terminal}, {"editor", i_editor}, {"studio", i_studio}, {"browser", i_browser}, {"settings", i_settings}, {"calculator", i_calculator}, {"monitor", i_monitor},
+    {"paint", i_paint}, {"snake", i_snake}, {"player", i_player}, {"about", i_about}, {"xevyron", i_xevyron}, {"file", i_file}, {"text", i_text}, {"code", i_code}, {"web", i_web}, {"config", i_config}, {"picture", i_picture},
     {"program", i_program}, {"drive", i_drive}, {"trash", i_trash}, {"trash.full", i_trash_full}, {"computer", i_computer},
     {"installer", i_installer}, {"warning", i_warning},
 };
 static void render(const char *name) {
     if (!strncmp(name, "folder", 6)) { folder(name[6] == '.' ? name + 7 : NULL); return; }
+    if (!strncmp(name, "app:", 4)) { /* an installed application: its picture, or the tile named in its app.conf */
+        const struct appinfo *a = app_find(name);
+        const char *v = a ? a->look : "";
+        char p[PATH_MAX];
+        struct canvas pic;
+        if (*v && strncmp(v, "tile:", 5)) {
+            path_join(p, sizeof p, a->dir, v);
+            if (bmp_load(p, &pic)) {
+                struct canvas s = canvas_scaled(&pic, C->w, C->h);
+                tile(W_, W_);
+                for (int i = 0; i < C->w * C->h && s.px; i++) { u32 al = C->px[i] >> 24, c = s.px[i]; C->px[i] = al << 24 | ((c >> 16 & 255) * al / 255) << 16 | ((c >> 8 & 255) * al / 255) << 8 | (c & 255) * al / 255; }
+                canvas_free(&s); canvas_free(&pic);
+                return;
+            }
+        }
+        render(!strncmp(v, "tile:", 5) ? v : "tile:apps:7C818C");
+        return;
+    }
     if (!strncmp(name, "tile:", 5)) { /* tile:symbol:rrggbb - white symbol on a coloured tile */
         char s[32];
         strlcpy(s, name + 5, sizeof s);
@@ -328,16 +354,18 @@ static void render(const char *name) {
     i_program();
 }
 const struct canvas *icon_get(const char *name, int size) {
-    static struct { char name[32]; int size; u64 used; struct canvas c; } tab[96];
+    static struct { char name[48]; int size; u32 gen; u64 used; struct canvas c; } tab[96];
     static u64 tick;
     int old = 0;
+    u32 gen = strncmp(name, "app:", 4) ? 0 : apps_generation();
     for (int i = 0; i < (int)ARRAY_LEN(tab); i++) {
-        if (tab[i].size == size && !strcmp(tab[i].name, name)) { tab[i].used = ++tick; return &tab[i].c; }
+        if (tab[i].size == size && tab[i].gen == gen && !strcmp(tab[i].name, name)) { tab[i].used = ++tick; return &tab[i].c; }
         if (tab[i].used < tab[old].used) old = i;
     }
     canvas_free(&tab[old].c);
     strlcpy(tab[old].name, name, sizeof tab->name);
     tab[old].size = size;
+    tab[old].gen = gen;
     tab[old].used = ++tick;
     tab[old].c = canvas_new(size, size);
     struct canvas *keep = C;

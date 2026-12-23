@@ -10,10 +10,14 @@ GROUPS = {}
 ISOS = {}; _isos = threading.Lock()
 def live_iso(words=None, **conf):
     """An ISO image of the live system from what has been built, with neutral settings. Made once for each choice of settings."""
-    conf = {'keymap': 'us', 'timezone': '0', 'theme': 'dark', **conf}; key = (words, *sorted(conf.items()))
+    conf = {'keymap': 'us', 'timezone': '0', 'theme': 'dark', 'timesync': 'off', 'autologin': 'user', 'sudo': 'nopassword', **conf}; key = (words, *sorted(conf.items()))
     with _isos:
         if key not in ISOS: path = os.path.join(TMP, 'live-%d-%d.iso' % (os.getpid(), len(ISOS))); build.live_iso(path, conf, words); ISOS[key] = path
         return ISOS[key]
+
+def own_image(name, people, **conf):
+    """A system with its own accounts, for tests that change it or need other people."""
+    p = os.path.join(TMP, 'disk-%s-%d.img' % (name, os.getpid())); build.test_image(p, people, **conf); return p
 
 def group(limit=70):
     """Marks a function as a group of checks. limit: seconds after which its machines are stopped."""

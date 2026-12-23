@@ -1,5 +1,5 @@
 /* tee: Copy standard input to a file and standard output. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     static char b[8192];

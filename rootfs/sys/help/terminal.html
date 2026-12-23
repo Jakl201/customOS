@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html><head><title>Terminal Guide</title></head><body>
 <h1>Terminal Guide</h1>
-<p>The Terminal runs <code>sh</code>, the shell of NovaOS. Type a command and press <kbd>Enter</kbd>. <kbd>Tab</kbd> completes names, <kbd>↑</kbd> brings back earlier commands. <a href="index.html">Back to the overview</a></p>
+<p>The Terminal runs <code>sh</code>, the shell of Xevyron OS. Type a command and press <kbd>Enter</kbd>. <kbd>Tab</kbd> completes names, <kbd>↑</kbd> brings back earlier commands. <a href="index.html">Back to the overview</a></p>
 <h2>First steps</h2>
 <pre>help              list of the commands
 help ls           how one command is used
@@ -29,8 +29,11 @@ touch list.txt    create an empty file</pre>
 <pre>ls -l /bin | sort | head
 grep -n main hello.c
 echo "Buy milk" &gt;&gt; ~/Documents/list.txt
+sudo sysconf hostname kitchen
 ping example.com
 wget http://example.com/ page.html
 open ~/Pictures</pre>
+<p>Commands that change the whole computer need <code>sudo</code> in front of them and the password of an administrator. <code>ls -l</code> shows whose a file is and who may read (r), write (w) and run (x) it; <code>chmod</code> changes that.</p>
+<p>Programs can be written here as well, see the <a href="developers.html">Guide for Developers</a>.</p>
 <p><kbd>Ctrl</kbd> <kbd>C</kbd> stops a program, <kbd>Ctrl</kbd> <kbd>D</kbd> ends its input. <code>open</code> starts an application or opens a file or folder as a double click would.</p>
 </body></html>

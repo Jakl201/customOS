@@ -1,4 +1,4 @@
-/* What a program of NovaOS finds around itself when it runs in the model: system calls, which Python answers, and a heap whose blocks
+/* What a program of Xevyron OS finds around itself when it runs in the model: system calls, which Python answers, and a heap whose blocks
  * end where a page begins that nobody may touch. */
 #include <installer.h>
 

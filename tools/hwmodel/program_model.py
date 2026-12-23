@@ -62,7 +62,7 @@ class View:
 class Program(Machine):
     SOURCES = 'user/apps/installer/engine.c', 'user/lib/drives.c', 'user/lib/libc.c'
     def __init__(s, seed=1):
-        s.lib = ctypes.CDLL(library('program', s.SOURCES, ('tools/hwmodel/program.c',), ('-DNOVA_USER', '-DNOVA_MODEL', '-g0', '-Dmain=program_main', '-fsanitize=local-bounds', '-fsanitize-trap=local-bounds', '-fsanitize-coverage=trace-pc'), (('user', 'lib'), ('user', 'apps', 'installer')), 'x86_64-pc-windows-cygnus'))
+        s.lib = ctypes.CDLL(library('program', s.SOURCES, ('tools/hwmodel/program.c',), ('-DXEV_USER', '-DXEV_MODEL', '-g0', '-Dmain=program_main', '-fsanitize=local-bounds', '-fsanitize-trap=local-bounds', '-fsanitize-coverage=trace-pc'), (('user', 'lib'), ('user', 'apps', 'installer')), 'x86_64-pc-windows-cygnus'))
         s.bugs = []; s.lines = []; s.now_ = ctypes.c_uint64(0); s.keep = []; s.rng = random.Random(seed); s.edge = Edge(); s.play = None; L = s.lib; u64, v = ctypes.c_uint64, ctypes.c_void_p
         s.sizes = list((u64 * 7).in_dll(L, 'shim_sizes')); assert s.sizes[:2] == [ctypes.sizeof(Drive), ctypes.sizeof(Job)], s.sizes; names = 'open close read write seek stat fstat readdir clock random hwinfo disk'.split()
         s.calls = dict(zip((ctypes.c_uint32 * len(names)).in_dll(L, 'shim_calls'), [(n, getattr(s, 'sys_' + n)) for n in names])); s.ways = (ctypes.c_ubyte * 65536).in_dll(L, 'shim_ways')

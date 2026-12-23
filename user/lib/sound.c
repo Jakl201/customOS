@@ -1,5 +1,5 @@
 /* Sound: short system sounds, computed when they are needed, and WAV files. The device takes 48 kHz, 16 bit, stereo. */
-#include <nova.h>
+#include <xev.h>
 
 #define RATE 48000
 static void strike(float *b, int n, double at, double hz, double secs, double level) { /* a soft bell: three partials that fade at different speeds */

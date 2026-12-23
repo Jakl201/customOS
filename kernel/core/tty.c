@@ -100,7 +100,7 @@ static void echo(struct tty *t, const char *s) {
 }
 
 /* One byte arriving from the keyboard side. May run in interrupt context (serial console). */
-static void tty_input(struct tty *t, char c) {
+static void tty_char(struct tty *t, char c) {
     if (t->mode == TTY_RAW) ring_put(&t->in, (u8)c);
     else {
         if (c == '\r') c = '\n';
@@ -124,6 +124,9 @@ static void tty_input(struct tty *t, char c) {
             if (c == '\n') { ring_write(&t->in, (u8 *)t->line, t->len); t->len = 0; }
         }
     }
+}
+static void tty_input(struct tty *t, const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) tty_char(t, s[i]);
     wq_wake_all(&t->rq);
     poll_notify();
 }
@@ -191,7 +194,7 @@ static ssize_t master_read(struct file *f, void *buf, size_t n) {
     return (ssize_t)r;
 }
 static ssize_t master_write(struct file *f, const void *buf, size_t n) {
-    for (size_t i = 0; i < n; i++) tty_input(f->priv, ((const char *)buf)[i]);
+    tty_input(f->priv, buf, n);
     return (ssize_t)n;
 }
 static int master_poll(struct file *f) {
@@ -264,10 +267,10 @@ int tty_ctl(struct file *f, int op, u64 arg) {
     return -EINVAL;
 }
 
-void tty_console_input(char c) { if (console) tty_input(console, c); }
+void tty_console_input(char c) { if (console) tty_input(console, &c, 1); }
 void tty_console_init(void) {
     console = tty_new();
     ASSERT(console);
     console->sink = serial_putc;
-    devfs_add("console", &console_ops, console);
+    devfs_add("console", &console_ops, console, 0600);
 }

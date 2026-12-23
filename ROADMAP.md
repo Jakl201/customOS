@@ -15,6 +15,11 @@
 | Live system for CD and USB stick | `live_image`, `live_cd` |
 | A session lives in a RAM disk, the original never changes | `live_reset`, `live_damaged` |
 | Drives: SATA, NVMe, behind Intel's VMD controller | `drives`, `hidden_bus`, `no_drives`, `disk_model` |
+| Users, rights, administrators | `users_*` |
+| Applications with permissions, packages | `apps_*` |
+| Widgets of any application | `apps_widgets` |
+| Compiler, debugger, projects, Studio, examples | `compiler*`, `debugger`, `projects`, `studio`, `examples` |
+| Standard C and POSIX, exact numbers | `standard_c`, `numbers` |
 | Installation on a drive | `install`, `install_nvme`, `install_faults`, `install_source`, `install_files`, `installer_window`, `program_model` |
 | Computers that differ from the usual virtual machine | `computers`, `clocks`, `own_clock`, `other_screens`, `power_button`, `messages` |
 | Network, address from the router, cable in and out | `net_*` |
@@ -30,9 +35,10 @@
 In this order, because each step makes the later ones safer or possible:
 
 1. **Real hardware:** reports from physical computers come first. Then more network adapters (Intel I225, Realtek), USB sticks and disks, and an installation that leaves other systems on the drive alone.
-2. **Security:** user accounts, file permissions, a cryptographic random generator, address space randomisation.
-3. **TLS:** needs the random generator. Opens most of the web to `wget` and the Web Viewer.
+2. **Libraries of others in C:** zlib, libpng, libjpeg, FreeType. They try out the C library and bring PNG and JPEG. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
+3. **TLS:** opens most of the web to `wget` and the Web Viewer, and allows signed packages.
 4. **Several processor cores:** the kernel relies on running on one core without preemption. This needs a locking design first.
 5. **Notebooks:** an interpreter for ACPI's byte code to read the battery, then Wi-Fi.
-6. **Desktop:** PNG and JPEG pictures, more writing systems, several workspaces, a screen reader on top of `windows -l`.
-7. **Convenience:** programs built inside NovaOS, a package format.
+6. **For large ports:** files in memory, thread-local variables, C++ with its library.
+7. **Desktop:** more writing systems, several workspaces, a screen reader on top of `windows -l`.
+8. **Security:** encrypted drives, programs at random addresses.

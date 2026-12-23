@@ -1,12 +1,12 @@
-/* NovaOS UEFI loader.
+/* Xevyron OS UEFI loader.
  *
- * Picks a graphics mode and shows the logo, loads \nova\kernel.elf and, for a live system, \nova\root.img from the volume
+ * Picks a graphics mode and shows the logo, loads \xevyron\kernel.elf and, for a live system, \xevyron\root.img from the volume
  * it was started from, builds the initial page tables (identity map, direct map, kernel image), leaves boot services and
  * jumps to the kernel. The key V, pressed while it works, makes the kernel show its messages, S leaves out what a computer can do without. */
 #include "efi.h"
-#include <nova/boot.h>
-#include <nova/elf.h>
-#include <nova/splash.h>
+#include <xevyron/boot.h>
+#include <xevyron/elf.h>
+#include <xevyron/splash.h>
 
 static efi_handle IMAGE;
 static struct efi_system_table *ST;
@@ -47,7 +47,7 @@ static NORETURN void fail(const char *msg, efi_status st) {
     struct efi_key k;
     for (int i = 0; i < 16; i++) hex[19 - i] = "0123456789abcdef"[(st >> (i * 4)) & 15];
     if (screen.fb) { gop->set_mode(gop, old_mode); ST->con_out->clear_screen(ST->con_out); }
-    puts16("NovaOS loader error: ");
+    puts16("Xevyron OS loader error: ");
     puts16(msg);
     puts16(hex);
     puts16("Press a key to leave.\n");
@@ -236,7 +236,7 @@ static void read_origin(struct boot_info *bi, efi_handle device) {
         }
         p = (void *)(b + len);
     }
-    if (usb) bi->part_kind = 0; /* NovaOS finds no drives at USB. One that looks the same can only be a copy. */
+    if (usb) bi->part_kind = 0; /* Xevyron OS finds no drives at USB. One that looks the same can only be a copy. */
 }
 
 /* Name of the machine and of its firmware from the SMBIOS tables. */
@@ -291,14 +291,14 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
     bi->magic = BOOT_MAGIC;
 
     u64 size;
-    char *cfg = read_file(root, u"\\nova\\boot.cfg", &size, 0, 0);
+    char *cfg = read_file(root, u"\\xevyron\\boot.cfg", &size, 0, 0);
     if (cfg)
         for (u64 i = 0; i < size && i < sizeof bi->cmdline - 1; i++)
             bi->cmdline[i] = cfg[i] < ' ' ? ' ' : cfg[i];
     setup_graphics(bi);
 
-    u8 *elf = read_file(root, u"\\nova\\kernel.elf", &size, 1, 4);
-    if (!elf) fail("\\nova\\kernel.elf not found", 0);
+    u8 *elf = read_file(root, u"\\xevyron\\kernel.elf", &size, 1, 4);
+    if (!elf) fail("\\xevyron\\kernel.elf not found", 0);
     struct elf64_ehdr *eh = (void *)elf;
     if (*(u32 *)elf != ELF_MAGIC || eh->machine != EM_X86_64) fail("kernel is not an x86_64 ELF", 0);
 
@@ -319,7 +319,7 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
     bi->kernel_size = kpages * PAGE_SIZE;
     if (bi->splash) bi->splash = 4;
 
-    bi->root_phys = (u64)read_file(root, u"\\nova\\root.img", &bi->root_size, 4, 45);
+    bi->root_phys = (u64)read_file(root, u"\\xevyron\\root.img", &bi->root_size, 4, 45);
     if (bi->root_phys && bi->splash) bi->splash = 45;
 
     for (u64 i = 0; i < st->config_count; i++)

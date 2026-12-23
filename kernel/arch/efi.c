@@ -1,5 +1,5 @@
 /* What is left of the firmware after the start: its variables. They hold the list of the systems the computer can start, and an installed
- * NovaOS wants to be on that list.
+ * Xevyron OS wants to be on that list.
  *
  * The firmware is called with page tables of its own, in which its memory has the same addresses as while the computer was starting.
  * Nothing else is there at these addresses, so firmware that touches what it has not asked for causes an exception, not damage. The
@@ -87,7 +87,7 @@ static bool set(const char *var, size_t n) {
 }
 
 /* ---- the list of systems ---- */
-static const u16 title[] = u"NovaOS", file[] = u"\\EFI\\NOVAOS\\NOVAX64.EFI";
+static const u16 title[] = u"Xevyron OS", file[] = u"\\EFI\\XEVYRON\\XEVX64.EFI";
 static bool same16(const u8 *a, const u16 *b, size_t bytes) { return !memcmp(a, b, bytes); }
 /* One of ours -> the GUID of its partition */
 static const u8 *ours(const u8 *d, int n) {
@@ -153,7 +153,7 @@ int efi_startup(const u8 guid[16], u32 part, u64 start, u64 sectors, bool first)
     for (u32 i = 0; i < count; i++) if (order[i] != id) o[k++] = order[i];
     if (!first) o[k++] = id;
     e = set("BootOrder", k * 2ul) && get("BootOrder") == (int)(k * 2) ? 0 : -EIO;
-    if (!e) klog("efi: %s starts NovaOS from partition %u, %s\n", var, part, first ? "before everything else" : "after everything else");
+    if (!e) klog("efi: %s starts Xevyron OS from partition %u, %s\n", var, part, first ? "before everything else" : "after everything else");
 out:
     mutex_unlock(&lock);
     return broken ? -ENOSYS : e;

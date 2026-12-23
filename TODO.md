@@ -7,6 +7,8 @@
 - [ ] Fuzz network packets and damaged NovaFS images. Only system calls, program files and partition tables are fuzzed today.
 - [ ] Move the test programs `fuzz`, `fsstress`, `hang` and `utest` out of the normal image
 - [ ] Keep the order and places of the windows when the desktop restarts (applications reconnect, positions are not remembered)
+- [ ] Finder: leave out programs in `/apps` that are not meant to be opened by hand
+- [ ] Shell: `read`, `if`, `for`
 - [ ] Reassemble fragmented IP packets
 - [ ] IPv6
 
@@ -19,27 +21,35 @@
 - No sleep mode. The lid and the brightness of a notebook are not handled.
 - The size of the screen can be changed in QEMU only. On a real computer it is the one the firmware sets at the start.
 - The live system forgets everything when the computer is switched off. That is its purpose, and "Install to Disk" is the way to keep things.
-- The installer needs a whole drive of 1 GB or more. It cannot share a drive with another system, change the size of partitions, or install on USB drives. There is no way to uninstall NovaOS except by using the drive for something else.
+- The installer needs a whole drive of 1 GB or more. It cannot share a drive with another system, change the size of partitions, or install on USB drives. There is no way to uninstall Xevyron OS except by using the drive for something else.
 - Computers have to start through UEFI, with Secure Boot switched off. There is no start through an old BIOS.
 - A battery is recognised by its entry in the ACPI tables. Its charge is not read, because this needs an interpreter for ACPI's byte code. The menu bar says so.
 - Tested only in QEMU 11 on Windows, with WHPX and with full emulation. No start on a physical computer has been reported yet.
 
 **Security**
-- No users and no file permissions. The user name in System Settings is only a name.
-- Random numbers are not suitable for cryptography.
-- No address space randomisation. No protection against processor side channels such as Spectre.
+- Files on the drive are not encrypted. Whoever takes the drive out can read them.
+- Packages carry a checksum, but no signature. Who made an application is only a claim.
+- Every application can read the clipboard. Permissions cover files, network, sound, starting programs, functions of the system and the windows of others.
+- Programs of the same user are not protected from each other, unless they were installed as applications.
+- The random generator (ChaCha20, fed by RDRAND and interrupts) was not examined by anybody else.
+- Only the stack lies at a random address. No protection against processor side channels such as Spectre.
 - No TLS.
 
 **Files**
 - The journal protects metadata. After a power cut, a file changed in the last two seconds without `sync` can contain old data.
 - A volume holds at most 32,768 files, on a drive of any size. The disk image for QEMU and the RAM disk of the live system have 256 MB. The size is set in `tools/mkimage.py`.
-- Consistency is checked by the host tool only; there is no repair program inside NovaOS.
+- Consistency is checked by the host tool only; there is no repair program inside Xevyron OS.
 
 **Desktop**
 - The typefaces contain Latin letters, common symbols and box drawing. Other writing systems show as boxes.
 - Pictures are read and written as BMP, sounds as WAV (PCM with 8, 16 or 24 bit).
 - Web Viewer: no scripts, no style sheets, no `https`, only forms that use GET.
 - One workspace. The language of the interface is English.
+
+**Development**
+- `xcc`: C only; no inline assembly, variable-length arrays, `<stdatomic.h>`, `_Complex` or thread-local variables. Hardly any optimisation. It stops at the first mistake.
+- C library: no `fork`, no signals from other programs, no links, no `mmap`, no shared libraries, no wide characters, IPv4 only.
+- VLC, GIMP and Firefox do not run, see [docs/PORTING.md](docs/PORTING.md).
 
 **Tests**
 - The drivers for drives have never run on a physical computer. SATA and NVMe were tested in QEMU and, much more strictly, with models written from the specifications. QEMU has no VMD controller: there a separate PCI bus takes its place, and the controller itself exists only as a model. Driver and models may share a misunderstanding.

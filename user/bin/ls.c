@@ -1,5 +1,5 @@
 /* ls: List directories. -l: details, -a: hidden files. */
-#include <nova.h>
+#include <xev.h>
 
 static bool lng, all;
 static int cmp(const void *a, const void *b) {
@@ -7,12 +7,27 @@ static int cmp(const void *a, const void *b) {
     if ((x->type == FT_DIR) != (y->type == FT_DIR)) return x->type == FT_DIR ? -1 : 1;
     return strcasecmp(x->name, y->name);
 }
-static void show(const struct dirent *d, bool color, int width) {
+static void rights(const char *path, const struct dirent *d) { /* drwxr-xr-x owner */
+    struct stat st = {0};
+    struct account a;
+    char m[11] = "-rwxrwxrwx", who[32];
+    stat(path, &st);
+    m[0] = d->type == FT_DIR ? 'd' : d->type == FT_CHAR ? 'c' : '-';
+    for (int i = 0; i < 9; i++) if (!(st.mode >> (8 - i) & 1)) m[i + 1] = '-';
+    if (st.mode & S_SETUID) m[3] = 's';
+    if (st.mode & S_STICKY) m[9] = 't';
+    if (account_find(NULL, st.uid, &a)) strlcpy(who, a.name, sizeof who); else snprintf(who, sizeof who, "%u", st.uid);
+    printf("%s %-8s", m, who);
+}
+static void show(const char *dir, const struct dirent *d, bool color, int width) {
     const char *c = d->type == FT_DIR ? "\033[1;34m" : d->type == FT_CHAR ? "\033[1;33m" : "";
     if (lng) {
-        struct tm t;
+        struct date t;
+        char p[PATH_MAX];
+        if (dir) path_join(p, sizeof p, dir, d->name); else strlcpy(p, d->name, sizeof p);
         time_split(d->mtime + timezone_offset(), &t);
-        printf("%c %10lu  %04d-%02d-%02d %02d:%02d  ", d->type == FT_DIR ? 'd' : d->type == FT_CHAR ? 'c' : '-', d->size, t.year, t.mon, t.day, t.hour, t.min);
+        rights(p, d);
+        printf(" %10lu  %04d-%02d-%02d %02d:%02d  ", d->size, t.year, t.mon, t.day, t.hour, t.min);
     }
     printf("%s%s%s", color ? c : "", d->name, color && *c ? "\033[0m" : "");
     if (width) printf("%*s", width - (int)strlen(d->name), "");
@@ -25,11 +40,12 @@ static int list(const char *p) {
     if (st.type != FT_DIR) {
         struct dirent d = {.size = st.size, .mtime = st.mtime, .type = st.type};
         strlcpy(d.name, p, sizeof d.name);
-        show(&d, color, 0);
+        show(NULL, &d, color, 0);
         putch('\n');
         return 0;
     }
     int fd = open(p, O_RDONLY), n = 0, cap = 0, w = 0;
+    if (fd < 0) { fdprintf(2, "ls: %s: %s\n", p, strerror(fd)); return 1; }
     struct dirent *v = NULL, d;
     while (readdir(fd, &d) == 1) {
         if (d.name[0] == '.' && !all) continue;
@@ -42,7 +58,7 @@ static int list(const char *p) {
     int cols = color && !lng ? MAX(1, (ttyctl(1, TTY_GETSIZE, 0) >> 16) / (w + 2)) : 1;
     for (int i = 0; i < n; i++) {
         bool last = i % cols == cols - 1 || i == n - 1;
-        show(&v[i], color, last ? 0 : w + 2);
+        show(p, &v[i], color, last ? 0 : w + 2);
         if (last) putch('\n');
     }
     free(v);

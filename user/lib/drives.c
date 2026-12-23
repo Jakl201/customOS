@@ -157,7 +157,7 @@ static bool look_gpt(struct src *s, struct drive *d, u64 at) {
         {{0xA4,0xBB,0x94,0xDE,0xD1,0x06,0x40,0x4D,0xA1,0x6A,0xBF,0xD5,0x01,0x79,0xD6,0xAC}, "Windows Recovery"},
         {{0xAF,0x3D,0xC6,0x0F,0x83,0x84,0x72,0x47,0x8E,0x79,0x3D,0x69,0xD8,0x47,0x7D,0xE4}, "Linux"},
         {{0x6D,0xFD,0x57,0x06,0xAB,0xA4,0xC4,0x43,0x84,0xE5,0x09,0x33,0xC8,0x4B,0x4F,0x4F}, "Linux Swap"},
-        {{0x41,0x56,0x4F,0x4E,0x01,0x00,0x53,0x46,0x80,0x00,0x4E,0x6F,0x76,0x61,0x4F,0x53}, "NovaOS"},
+        {{0x41,0x56,0x4F,0x4E,0x01,0x00,0x53,0x46,0x80,0x00,0x4E,0x6F,0x76,0x61,0x4F,0x53}, "Xevyron OS"},
     };
     u32 unit = s->block;
     const u8 *p = get(s, at * unit, 512);
@@ -267,7 +267,7 @@ void drive_contents(char *out, size_t cap, const struct drive *d) {
     int n = d->count + d->more;
     char t[40] = "";
     if (n == 1) strlcpy(t, "1 partition", sizeof t); else if (n) snprintf(t, sizeof t, "%d partitions", n);
-    if (d->error) strlcpy(out, "Cannot be read", cap);
+    if (d->error) strlcpy(out, d->error == -EPERM || d->error == -EACCES ? "Only an administrator can see what is on it" : "Cannot be read", cap);
     else if (d->raid) strlcpy(out, "Belongs to a RAID volume", cap);
     else if (!d->used) strlcpy(out, "Empty", cap);
     else {
@@ -275,7 +275,7 @@ void drive_contents(char *out, size_t cap, const struct drive *d) {
         int k = 0;
         if (d->windows) os[k++] = "Windows";
         if (d->linux_) os[k++] = "Linux";
-        if (d->nova) os[k++] = "NovaOS";
+        if (d->nova) os[k++] = "Xevyron OS";
         snprintf(out, cap, "%s%s%s%s%s%s%s", k ? os[0] : "", k > 1 ? ", " : "", k > 1 ? os[1] : "", k > 2 ? ", " : "", k > 2 ? os[2] : "", k && *t ? ", " : "", *t ? t : k ? "" : "Unknown data");
     }
 }

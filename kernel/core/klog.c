@@ -47,10 +47,12 @@ void klog(const char *fmt, ...) {
     vklog(fmt, ap);
     va_end(ap);
 }
-size_t klog_read(char *buf, size_t cap) {
+size_t klog_read(char *buf, size_t cap, u64 *from) { /* the end of the log, or what has been added since *from, which moves on */
     u64 f = irq_save();
     size_t n = MIN(MIN(head, sizeof ring), cap);
-    for (size_t i = 0; i < n; i++) buf[i] = ring[(head - n + i) % sizeof ring];
+    u64 at = head - n;
+    if (from) { at = CLAMP(*from, head > sizeof ring ? head - sizeof ring : 0, head); n = MIN(head - at, cap); *from = at + n; }
+    for (size_t i = 0; i < n; i++) buf[i] = ring[(at + i) % sizeof ring];
     irq_restore(f);
     return n;
 }

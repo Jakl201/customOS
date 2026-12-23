@@ -1,6 +1,6 @@
 /* fuzz: Test program. Random system calls with hostile arguments, and damaged programs. The kernel has to
  * answer every one of them with a result or an error. fuzz [SEED] */
-#include <nova.h>
+#include <xev.h>
 
 static u64 s;
 static u64 r64(void) { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; }
@@ -28,6 +28,9 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
     s = seed;
     area = mmap(AREA);
     if (!area) return 1;
+    chdir("/tmp/fuzzing"); /* what it does to ".." must not hit the files of the user */
+    char *v[] = {"/bin/sleep", "9", NULL};
+    int none[3] = {-1, -1, -1}, victim = spawn(v[0], v, none, 0);
     for (int i = 0; i < 1500; i++) {
         u32 n = rnd(SYS_COUNT + 3);
         for (int k = 0; k < 8; k++) ((u64 *)area)[rnd(AREA / 8)] = arg();
@@ -38,6 +41,12 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
         u64 a = arg(), b = arg(), c = arg(), d = arg(), e = arg();
         if (n == SYS_write && a < 3) a = 9;                       /* keep the console readable */
         if (n == SYS_sleep) a &= 0xFFFFF;
+        if (n == SYS_debug) { /* only its own victim: whoever stops the program that watches this one waits for ever */
+            if (victim <= 0) continue;
+            b = (u64)victim;
+            if (rnd(2)) a = rnd(11);
+            if (a == DBG_WAIT) c &= 3;
+        }
         if (n == SYS_poll) c &= 3;
         if (n == SYS_futex_wait || n == SYS_recv) c &= 3;
         if (n == SYS_recvfrom) e &= 3;
@@ -55,6 +64,7 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
         i64 res = syscall(n, a, b, c, d, e);
         if (n == SYS_mmap && res > 0) { mapped = (u64)res; mapped_size = a; if (a >= 8) *(volatile u64 *)res = 1; }
     }
+    if (victim > 0) kill(victim);
     return 0;
 }
 int main(int argc, char **argv) {
@@ -63,7 +73,7 @@ int main(int argc, char **argv) {
     struct sysinfo before, after;
     int crashed = 0, killed = 0, ran = 0, refused = 0;
     if (argc > 2) return child(seed);
-    mkdir("/tmp/fuzz");
+    mkdir("/tmp/fuzz"); mkdir("/tmp/fuzzing");
     sysinfo(&before);
     for (int i = 0; i < 40; i++) {
         snprintf(num, sizeof num, "%lu", (unsigned long)(seed * 1000003 + (u64)i * 7919 + 1));

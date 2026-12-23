@@ -238,7 +238,7 @@ int ui_line(struct ui *u, struct rect r, int font, char *b, size_t cap, const ch
                 if (nl) *nl = 0;
                 if (c && replace_sel(b, cap, c, strlen(c))) ret = 1;
                 free(c);
-            } else if (u->ch >= 32 && !ct && !(u->mods & MOD_ALT)) {
+            } else if (u->ch >= 32 && !ct && !(u->mods & (MOD_ALT | MOD_SUPER))) {
                 char t[4];
                 if (replace_sel(b, cap, t, (size_t)utf8_put(t, (u32)u->ch))) ret = 1;
             } else used = false;
@@ -272,6 +272,42 @@ int ui_field(struct ui *u, struct rect r, char *b, size_t cap, const char *hint)
     g_round(&u->c, r, 8, T.dark ? 0x14FFFFFF : 0xFFFFFFFF);
     g_round_border(&u->c, r, 8, T.dark ? 0x26FFFFFF : 0x22000000);
     int e = ui_line(u, R(r.x + 10, r.y, r.w - 20, r.h), F_UI, b, cap, hint);
+    if (u->focus == (u64)b && u->focused) focus_ring(u, r, 8);
+    return e;
+}
+int ui_password(struct ui *u, struct rect r, char *b, size_t cap, const char *hint, u32 col) {
+    int ret = 0, len = (int)strlen(b), n = 0;
+    if (want_next && u->focus != (u64)b) { want_next = false; u->focus = (u64)b; }
+    if (ui_hover(u, r)) { u->cursor = CUR_TEXT; if (u->pressed) u->focus = (u64)b; }
+    bool foc = u->focus == (u64)b;
+    if (foc && u->key) {
+        bool ct = u->mods & MOD_CTRL, used = true;
+        if (u->key == KEY_ENTER || u->key == KEY_KPENTER) ret = 2;
+        else if (u->key == KEY_TAB) { want_next = true; u->again = true; }
+        else if (u->key == KEY_BACKSPACE) { if (len) { if (ct) memset(b, 0, (size_t)len); else { int p = u_prev(b, len); memset(b + p, 0, (size_t)(len - p)); } ret = 1; } }
+        else if (ct && u->ch == 'v') {
+            char *c = clip_get();
+            if (c) { c[strcspn(c, "\n")] = 0; if (strlen(c) + (size_t)len < cap) strlcat(b, c, cap); ret = 1; }
+            free(c);
+        } else if (u->ch >= 32 && !ct && !(u->mods & (MOD_ALT | MOD_SUPER))) {
+            char t[4];
+            int k = utf8_put(t, (u32)u->ch);
+            if ((size_t)(len + k) < cap) { memcpy(b + len, t, (size_t)k); b[len + k] = 0; ret = 1; }
+        } else used = false;
+        if (used) { u->key = 0; u->ch = 0; }
+    }
+    g_note(&u->c, r, foc ? ":secret focused" : ":secret", -1); /* never what is in it */
+    for (const char *p = b; *p; p++) n += (*p & 0xC0) != 0x80;
+    if (!n && hint) g_text_fit(&u->c, F_UI, r, hint, ALPHA(col, 130), -1);
+    int room = (r.w - 6) / 11, show = MIN(n, room);
+    for (int i = 0; i < show; i++) g_disc(&u->c, (float)(r.x + 5 + i * 11), (float)r.y + (float)r.h / 2, 3.5f, col);
+    if (foc && u->focused && u->now / 530 % 2 == 0) g_fill(&u->c, R(r.x + show * 11, r.y + r.h / 2 - 8, 2, 16), col);
+    return ret;
+}
+int ui_secret(struct ui *u, struct rect r, char *b, size_t cap, const char *hint) {
+    g_round(&u->c, r, 8, T.dark ? 0x14FFFFFF : 0xFFFFFFFF);
+    g_round_border(&u->c, r, 8, T.dark ? 0x26FFFFFF : 0x22000000);
+    int e = ui_password(u, R(r.x + 10, r.y, r.w - 20, r.h), b, cap, hint, T.text);
     if (u->focus == (u64)b && u->focused) focus_ring(u, r, 8);
     return e;
 }
@@ -382,7 +418,7 @@ int ui_prompt(struct ui *u, const char *title, char *b, size_t cap, const char *
 
 /* ---- file chooser ---- */
 int ui_filedialog(struct ui *u, const char *title, char *path, size_t cap, bool save) {
-    static const struct { const char *sym, *name, *path; } fav[] = {{"house", "Home", "/home"}, {"desktop", "Desktop", "/home/Desktop"}, {"doc", "Documents", "/home/Documents"}, {"download", "Downloads", "/home/Downloads"}, {"photo", "Pictures", "/home/Pictures"}, {"drive", "NovaOS", "/"}};
+    static const struct { const char *sym, *name, *path; } fav[] = {{"house", "Home", "/home"}, {"desktop", "Desktop", "/home/Desktop"}, {"doc", "Documents", "/home/Documents"}, {"download", "Downloads", "/home/Downloads"}, {"photo", "Pictures", "/home/Pictures"}, {"drive", "Xevyron OS", "/"}};
     static char dir[PATH_MAX], name[NAME_MAX + 1], shown[PATH_MAX];
     static struct dirent *ls;
     static int n, off, ret, over;

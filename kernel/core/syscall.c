@@ -46,17 +46,23 @@ static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
         if (r <= 0) break;
         done += r;
         if ((size_t)r < c || (!write && f->type != FT_FILE && f->type != FT_DISK)) break; /* short transfer: report it */
+        if (need_resched) yield(); /* gigabytes must not keep everybody else waiting */
+        if (current->proc->killed) break;
     }
     if (k != small) kfree(k);
     file_put(f);
     return done ? done : r;
 }
 
+static bool denied(u32 what) { return current->proc->cred.deny & what; }
+static bool in_front(void) { return is_system() || current->proc->cred.caps & CAP_CONSOLE; } /* of the computer */
+
 static i64 sys_open(u64 upathp, u32 flags) {
     char path[PATH_MAX];
     struct file *f;
     int e = upath(path, upathp);
-    if (!e) e = vfs_open(path, flags, &f);
+    if (!e && denied(DENY_SOUND) && !strcmp(path, "/dev/audio")) e = -EACCES;
+    if (!e) e = vfs_open(path, flags & ~O_EXEC_, &f);
     return e ? e : fd_install(f);
 }
 
@@ -66,22 +72,46 @@ static i64 sys_spawn(u64 up, u64 uargv, u64 uopts) {
     int e = upath(path, up);
     if (e) return e;
     if (copy_from_user(&o, (void *)uopts, sizeof o)) return -EFAULT;
-    char *argv[64], *buf = kmalloc(32768);
-    if (!buf) return -ENOMEM;
-    int argc = 0;
+    if (denied(DENY_SPAWN) || (o.flags & SPAWN_CRED && !is_system())) return -EPERM;
+    enum { STRINGS = 49152, MANY = 256 };
+    struct { char *argv[2 * MANY], home[sizeof current->proc->cred.home], confine[sizeof current->proc->confine], grant[PATH_MAX], text[STRINGS]; } *k = kmalloc(sizeof *k);
+    if (!k) return -ENOMEM;
+    int n = 0, argc = 0;
     size_t used = 0;
-    for (; argc < 64; argc++) {
-        u64 p;
-        if (copy_from_user(&p, (void *)(uargv + (u64)argc * 8), 8)) { kfree(buf); return -EFAULT; }
-        if (!p) break;
-        int l = strncpy_from_user(buf + used, (const char *)p, 32768 - used);
-        if (l < 0) { kfree(buf); return -E2BIG; }
-        argv[argc] = buf + used;
-        used += (size_t)l + 1;
+    i64 r = 0;
+    k->home[0] = k->confine[0] = k->grant[0] = 0;
+    if (o.flags & SPAWN_CRED && o.home && strncpy_from_user(k->home, o.home, sizeof k->home) < 0) r = -EFAULT;
+    if (o.confine && strncpy_from_user(k->confine, o.confine, sizeof k->confine) < 0) r = -EFAULT;
+    if (o.grant && !r) r = upath(k->grant, (u64)o.grant);
+    o.grant = k->grant;
+    o.home = k->home;
+    o.confine = k->confine;
+    for (int list = 0; list < 2 && !r; list++) { /* the arguments, then the environment */
+        u64 from = list ? (u64)o.envp : uargv, p;
+        if (list) argc = n;
+        for (int i = 0; from && !r; i++) {
+            if (copy_from_user(&p, (void *)(from + (u64)i * 8), 8)) { r = -EFAULT; break; }
+            if (!p) break;
+            if (i == MANY) { r = -E2BIG; break; }
+            int l = strncpy_from_user(k->text + used, (const char *)p, STRINGS - used);
+            if (l < 0) { r = l == -EFAULT ? -EFAULT : -E2BIG; break; }
+            k->argv[n++] = k->text + used;
+            used += (size_t)l + 1;
+        }
     }
-    i64 r = argc == 64 ? -E2BIG : proc_spawn(path, argv, argc, &o, current->proc);
-    kfree(buf);
+    if (!r) r = proc_spawn(path, k->argv, argc, n - argc, &o, current->proc);
+    kfree(k);
     return r;
+}
+
+static i64 sys_limit(u32 which, u64 v) {
+    struct proc *p = current->proc;
+    if (which >= LIMIT_COUNT) return -EINVAL;
+    u64 old = p->limit[which];
+    if (v == LIMIT_KEEP) return (i64)old;
+    if (!is_system() && old && (!v || v > old)) return -EPERM;
+    p->limit[which] = v;
+    return (i64)old;
 }
 
 static i64 sys_poll(u64 ufds, u32 n, i64 timeout_ms) {
@@ -125,7 +155,7 @@ static i64 sys_sysinfo(u64 u) {
     s.disk_writes = disk_write_sectors;
     if (!net_info(&ni)) { s.net_rx = ni.rx_bytes; s.net_tx = ni.tx_bytes; }
     strlcpy(s.cpu, cpu.brand, sizeof s.cpu);
-    strlcpy(s.version, NOVA_VERSION, sizeof s.version);
+    strlcpy(s.version, XEV_VERSION, sizeof s.version);
     return copy_to_user((void *)u, &s, sizeof s);
 }
 
@@ -156,6 +186,7 @@ static bool owns_display(void) {
 }
 bool display_taken(void) { return display_owner != 0; }
 static i64 sys_display_acquire(u64 u) {
+    if (!in_front()) return -EPERM;
     if (!owns_display()) return -EBUSY;
     struct display_info i;
     int e = fb_info(&i);
@@ -182,6 +213,7 @@ static i64 sys_disk(int op, u64 u, u64 max) {
     struct diskstart s;
     char name[sizeof c.name];
     i64 e = -EINVAL;
+    if (op != DISK_FIND && op != DISK_FLUSH && !is_system()) return -EPERM; /* a disk holds the files of everybody */
     switch (op) {
     case DISK_FIND: {
         struct diskinfo *k = kzalloc(32 * sizeof *k);
@@ -227,12 +259,17 @@ static i64 dispatch(struct regs *r) {
         if (pid > 0 && b && copy_to_user((void *)b, &st, 4)) return -EFAULT;
         return pid;
     }
-    case SYS_kill: return proc_kill((int)a, 137);
+    case SYS_kill: return proc_signal((int)a, (int)b);
     case SYS_getpid: return current->proc->pid;
     case SYS_yield: yield(); return 0;
     case SYS_sleep: sleep_ns(a); return 0;
     case SYS_clock: return a == CLOCK_REALTIME ? realtime() : (i64)now_ns();
-    case SYS_mmap: { u64 p = vm_map_anon(current->proc->vm, 0, a, VMA_R | VMA_W); return p ? (i64)p : -ENOMEM; }
+    case SYS_mmap: {
+        u64 max = current->proc->limit[LIMIT_MEMORY];
+        if (max && current->proc->vm->anon_pages * PAGE_SIZE + a > max) return -ENOMEM;
+        u64 p = vm_map_anon(current->proc->vm, 0, a, VMA_R | VMA_W);
+        return p ? (i64)p : -ENOMEM;
+    }
     case SYS_munmap: return vm_unmap(current->proc->vm, a, b);
 
     case SYS_open: return sys_open(a, (u32)b);
@@ -292,6 +329,14 @@ static i64 dispatch(struct regs *r) {
         if (g) file_put(g);
         return (i64)b;
     }
+    case SYS_fdctl:
+        if (!(f = fget((int)a))) return -EBADF;
+        if (b == FD_FLAGS) return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK);
+        if (b == FD_SETFLAGS) { f->flags = (f->flags & ~(u32)(O_APPEND | O_NONBLOCK)) | ((u32)c & (O_APPEND | O_NONBLOCK)); return 0; }
+        if (b == FD_TRUNCATE) { file_get(f); e = file_truncate(f, c); file_put(f); return e; }
+        if (b != FD_DUP) return -EINVAL;
+        for (u64 i = c; i < MAX_FDS; i++) if (!current->proc->fds[i]) { current->proc->fds[i] = file_get(f); return (i64)i; }
+        return -EMFILE;
     case SYS_pipe: e = pipe_create(&f, &g); return two_fds(e, f, g, a);
     case SYS_openpty: e = pty_create(&f, &g); return two_fds(e, f, g, a);
     case SYS_sync: return vfs_sync();
@@ -305,6 +350,8 @@ static i64 dispatch(struct regs *r) {
     case SYS_port_create: {
         char name[32] = "";
         if (a && (e = strncpy_from_user(name, (char *)a, sizeof name)) < 0) return e;
+        if (*name && port_find(name) > 0) return -EEXIST;
+        if (!strcmp(name, "desktop") ? !in_front() : !strncmp(name, "sys.", 4) && !is_system()) return -EPERM; /* nobody can pretend to be these */
         int id = port_create(name, (u32)b, &f), fd;
         if (id < 0) return id;
         if ((fd = fd_install(f)) < 0) return fd;
@@ -335,29 +382,36 @@ static i64 dispatch(struct regs *r) {
     case SYS_shm_grant: return shm_grant((int)a, (int)b);
     case SYS_shm_close: return shm_close((int)a);
     case SYS_display_acquire: return sys_display_acquire(a);
-    case SYS_display_mode: return owns_display() ? fb_set_mode((u32)a, (u32)b) : -EPERM;
-    case SYS_input_attach: return !owns_display() ? -EPERM : (f = fget((int)a)) ? input_attach(f) : -EBADF;
-    case SYS_keymap: return input_set_keymap((int)a);
+    case SYS_display_mode: return owns_display() && in_front() ? fb_set_mode((u32)a, (u32)b) : -EPERM;
+    case SYS_input_attach: return !owns_display() || !in_front() ? -EPERM : (f = fget((int)a)) ? input_attach(f) : -EBADF;
+    case SYS_keymap: return denied(DENY_SYSTEM) ? -EPERM : input_set_keymap((int)a);
 
     case SYS_sysinfo: return sys_sysinfo(a);
     case SYS_proclist: return sys_list(a, (int)b, false);
     case SYS_pcilist: return sys_list(a, (int)b, true);
     case SYS_power:
+        if (!in_front() && !(current->proc->cred.caps & CAP_ADMIN)) return -EPERM;
+        if (denied(DENY_SYSTEM)) return -EPERM;
         if (disk_claimed()) return -EBUSY; /* half a system on a drive helps nobody */
         klog("power: %s requested by %s\n", a == POWER_REBOOT ? "reboot" : "shutdown", current->proc->name);
         machine_shutdown(a == POWER_REBOOT);
     case SYS_klog: {
+        if (!is_system() && !(current->proc->cred.caps & CAP_ADMIN)) return -EPERM;
         char *k = kmalloc(65536);
         if (!k) return -ENOMEM;
-        size_t n = klog_read(k, MIN(b, 65536));
+        u64 from = 0;
+        if (c && copy_from_user(&from, (void *)c, 8)) { kfree(k); return -EFAULT; }
+        size_t n = klog_read(k, MIN(b, 65536), c ? &from : NULL);
         e = copy_to_user((void *)a, k, n);
+        if (!e && c) e = copy_to_user((void *)c, &from, 8);
         kfree(k);
         return e ? e : (i64)n;
     }
     case SYS_hwinfo: { struct hwinfo hw; machine_info(&hw); return copy_to_user((void *)a, &hw, sizeof hw); }
-    case SYS_settime: return realtime_set((i64)a);
+    case SYS_settime: return is_system() ? realtime_set((i64)a) : -EPERM;
     case SYS_audio: {
         struct audioinfo ai;
+        if (a != AUDIO_INFO && denied(DENY_SYSTEM)) return -EPERM;
         if (a == AUDIO_VOLUME) { audio_set((int)MIN(b, 100ul), -1); return 0; }
         if (a == AUDIO_MUTE) { audio_set(-1, b != 0); return 0; }
         if (a != AUDIO_INFO) return -EINVAL;
@@ -365,14 +419,20 @@ static i64 dispatch(struct regs *r) {
         return copy_to_user((void *)b, &ai, sizeof ai);
     }
     case SYS_disk: return sys_disk((int)a, b, c);
+    case SYS_cred: return copy_to_user((void *)a, &current->proc->cred, sizeof current->proc->cred);
+    case SYS_chmod: return (e = upath(path, a)) ? e : vfs_chown(path, ~0u, ~0u, (u32)b);
+    case SYS_chown: return (e = upath(path, a)) ? e : vfs_chown(path, (u32)b, (u32)c, ~0u);
+    case SYS_limit: return sys_limit((u32)a, b);
+    case SYS_debug: return debug_call((int)a, (int)b, c, d, r->r8);
+    case SYS_crashes: return crash_list(a, b, c);
     case SYS_random: {
         u8 k[256];
         if (b > sizeof k) return -EINVAL;
-        for (u64 i = 0; i < b; i += 8) { u64 v = random_u64(); memcpy(k + i, &v, MIN(b - i, 8)); }
+        random_bytes(k, b);
         return copy_to_user((void *)a, k, b);
     }
 
-    case SYS_socket: e = sock_create((int)a, &f); return e ? e : fd_install(f);
+    case SYS_socket: if (denied(DENY_NET)) return -EACCES; e = sock_create((int)a, &f); return e ? e : fd_install(f);
     case SYS_netinfo: {
         struct netinfo ni;
         e = net_info(&ni);
@@ -417,5 +477,5 @@ void syscall_dispatch(struct regs *r) {
     nsyscalls++;
     r->rax = (u64)dispatch(r);
     cli();
-    return_to_user_work();
+    return_to_user_work(r);
 }

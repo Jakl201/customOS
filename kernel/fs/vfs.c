@@ -47,6 +47,38 @@ int vfs_canon(char *out, const char *cwd, const char *path) {
     return 0;
 }
 
+/* ---- who may do what ---- */
+static bool may(const struct inode *i, u32 want) {
+    const struct proc *p = self();
+    if (is_system()) return !(want & S_IX) || i->type == FT_DIR || i->own.mode & 0111;
+    u32 m = i->own.mode;
+    if (i->own.uid == p->cred.uid) m >>= 6;
+    else if (i->own.gid == p->cred.gid || (i->own.gid == GID_ADMIN && p->cred.caps & CAP_ADMIN)) m >>= 3;
+    return (m & want) == want;
+}
+static bool may_remove(const struct inode *dir, const struct inode *i) { return !(dir->own.mode & S_STICKY) || is_system() || i->own.uid == self()->cred.uid || dir->own.uid == self()->cred.uid; }
+/* What is new belongs to whoever makes it. What the system makes in the folder of a user belongs to that user. */
+static struct owner new_owner(const struct inode *dir, u32 mode) {
+    const struct proc *p = self();
+    return p && p->cred.uid ? (struct owner){p->cred.uid, p->cred.gid, mode} : (struct owner){dir->own.uid, dir->own.gid, mode};
+}
+/* /home stands for the home folder of the user. Programs that have not asked for the files of the user only get at their own folder there. */
+static int real_path(char *out, const char *path, bool write) {
+    const struct proc *p = self();
+    if (!p) { strlcpy(out, path, PATH_MAX); return 0; }
+    bool home = *p->cred.home && !strncmp(path, "/home", 5) && (path[5] == '/' || !path[5]);
+    if (home && strlen(p->cred.home) + strlen(path + 5) >= PATH_MAX) return -ENAMETOOLONG;
+    strlcpy(out, home ? p->cred.home : path, PATH_MAX);
+    if (home) strlcat(out, path + 5, PATH_MAX);
+    if (!(p->cred.deny & DENY_FILES) || strncmp(out, "/users/", 7)) return 0;
+    size_t n = strlen(p->confine), h = strlen(p->cred.home), g = strlen(p->ground);
+    if (n && !strncmp(out, p->confine, n) && (out[n] == '/' || !out[n])) return 0;
+    if (*p->granted && !strcmp(out, p->granted)) return 0;
+    if (!write && g && !strncmp(out, p->ground, g) && (out[g] == '/' || !out[g])) return 0; /* its own pictures and texts */
+    if (!write && !strncmp(out, p->cred.home, h) && (!out[h] || !strcmp(out + h, "/.config/xevyron.conf"))) return 0; /* how everything looks */
+    return -EACCES;
+}
+
 /* Find the filesystem responsible for an absolute path; *rest = remainder without leading slash. */
 static struct fs *fs_for(const char *path, const char **rest) {
     struct mount *best = NULL;
@@ -69,6 +101,7 @@ static int walk(struct fs *fs, const char *rest, struct inode **out, const char 
         size_t l = 0;
         while (rest[l] && rest[l] != '/') l++;
         if (i->type != FT_DIR) { inode_put(i); return -ENOTDIR; }
+        if (!may(i, S_IX)) { inode_put(i); return -EACCES; }
         if (last && !rest[l]) { *last = rest; *out = i; return 0; }
         memcpy(name, rest, l);
         name[l] = 0;
@@ -107,7 +140,8 @@ void inode_put(struct inode *i) {
 
 static void fill_stat(struct inode *i, struct stat *st) {
     *st = (struct stat){.ino = i->ino, .size = i->size, .blocks = ALIGN_UP(i->size, 512) / 512,
-                        .mtime = i->mtime, .ctime = i->ctime, .type = i->type, .nlink = i->nlink, .dev = i->fs->dev};
+                        .mtime = i->mtime, .ctime = i->ctime, .type = i->type, .nlink = i->nlink, .dev = i->fs->dev,
+                        .mode = i->own.mode, .uid = i->own.uid, .gid = i->own.gid};
 }
 
 /* ---- open files ---- */
@@ -129,27 +163,36 @@ void file_put(struct file *f) {
     kfree(f);
 }
 
-int vfs_open(const char *path, u32 flags, struct file **out) {
+int vfs_open(const char *given, u32 flags, struct file **out) {
     const char *rest, *name;
+    char path[PATH_MAX];
+    int e = real_path(path, given, (flags & O_ACCMODE) != O_RDONLY || flags & O_CREAT);
+    if (e) return e;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i = NULL;
     mutex_lock(&fs->lock);
-    int e = walk(fs, rest, &i, NULL);
+    e = walk(fs, rest, &i, NULL);
+    bool made = false;
     if (!e && (flags & O_CREAT) && (flags & O_EXCL)) { inode_put(i); e = -EEXIST; }
     else if (e == -ENOENT && (flags & O_CREAT)) {
         struct inode *dir;
         e = walk(fs, rest, &dir, &name);
         if (!e) {
-            e = fs->ops->create ? fs->ops->create(dir, name, FT_FILE, &i) : -EROFS;
+            struct owner o = new_owner(dir, 0644);
+            e = !may(dir, S_IW | S_IX) ? -EACCES : fs->ops->create ? fs->ops->create(dir, name, FT_FILE, &o, &i) : -EROFS;
+            made = !e;
             inode_put(dir);
         }
     }
     if (!e) {
         bool wr = (flags & O_ACCMODE) != O_RDONLY;
+        u32 want = flags & O_EXEC_ ? S_IX : (flags & O_ACCMODE) == O_RDONLY ? S_IR : wr && (flags & O_ACCMODE) == O_WRONLY ? S_IW : S_IR | S_IW;
         if (i->type == FT_DIR && (wr || (flags & O_TRUNC))) e = -EISDIR;
+        else if (!made && !may(i, want)) e = -EACCES;
         else if (i->type != FT_DIR && (flags & O_DIRECTORY)) e = -ENOTDIR;
         else if ((flags & O_TRUNC) && wr && i->type == FT_FILE && i->size) e = fs->ops->truncate(i, 0);
+        if (!e && wr && i->own.mode & S_SETUID && i->type == FT_FILE) { struct owner o = i->own; o.mode &= ~(u32)S_SETUID; e = fs->ops->chown(i, &o); } /* it is not the same program any more */
         struct file *f = e ? NULL : file_new(i->type, flags, i->type == FT_CHAR ? i->dev : NULL, i->priv);
         if (!e && !f) e = -ENOMEM;
         if (e) inode_put(i);
@@ -206,86 +249,137 @@ int file_readdir(struct file *f, struct dirent *d) {
 int file_poll(struct file *f) { return f->ops && f->ops->poll ? f->ops->poll(f) : POLLIN | POLLOUT; }
 
 /* ---- path operations ---- */
-int vfs_stat(const char *path, struct stat *st) {
+int vfs_stat(const char *given, struct stat *st) {
     const char *rest;
+    char path[PATH_MAX];
+    int e = real_path(path, given, false);
+    if (e) return e;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i;
     mutex_lock(&fs->lock);
-    int e = walk(fs, rest, &i, NULL);
+    e = walk(fs, rest, &i, NULL);
     if (!e) { fill_stat(i, st); inode_put(i); }
     mutex_unlock(&fs->lock);
     return e;
 }
-int vfs_mkdir(const char *path) {
+int vfs_mkdir(const char *given) {
     const char *rest, *name;
+    char path[PATH_MAX];
+    int e = real_path(path, given, true);
+    if (e) return e;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *dir, *i;
     mutex_lock(&fs->lock);
-    int e = walk(fs, rest, &dir, &name);
+    e = walk(fs, rest, &dir, &name);
     if (e == -EBUSY) e = -EEXIST;
     if (!e) {
         if (!fs->ops->lookup(dir, name, &i)) { inode_put(i); e = -EEXIST; }
-        else if (!(e = fs->ops->create ? fs->ops->create(dir, name, FT_DIR, &i) : -EROFS)) inode_put(i);
+        else if (!may(dir, S_IW | S_IX)) e = -EACCES;
+        else {
+            struct owner o = new_owner(dir, 0755);
+            if (!(e = fs->ops->create ? fs->ops->create(dir, name, FT_DIR, &o, &i) : -EROFS)) inode_put(i);
+        }
         inode_put(dir);
     }
     mutex_unlock(&fs->lock);
     return e;
 }
-int vfs_unlink(const char *path, bool want_dir) {
+static int removable(struct inode *dir, const char *name, bool maybe) { /* maybe: it is fine when there is no such thing */
+    struct inode *i;
+    if (!may(dir, S_IW | S_IX)) return -EACCES;
+    int e = dir->fs->ops->lookup(dir, name, &i);
+    if (e) return e == -ENOENT && maybe ? 0 : e;
+    if (!may_remove(dir, i)) e = -EPERM;
+    inode_put(i);
+    return e;
+}
+int vfs_unlink(const char *given, bool want_dir) {
     const char *rest, *name;
+    char path[PATH_MAX];
+    int e = real_path(path, given, true);
+    if (e) return e;
     for (int m = 0; m < nmounts; m++) if (!strcmp(path, mounts[m].path)) return -EBUSY;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *dir;
     mutex_lock(&fs->lock);
-    int e = walk(fs, rest, &dir, &name);
+    e = walk(fs, rest, &dir, &name);
     if (!e) {
-        e = fs->ops->unlink ? fs->ops->unlink(dir, name, want_dir) : -EROFS;
+        if (!(e = removable(dir, name, false))) e = fs->ops->unlink ? fs->ops->unlink(dir, name, want_dir) : -EROFS;
         inode_put(dir);
     }
     mutex_unlock(&fs->lock);
     return e;
 }
-int vfs_rename(const char *from, const char *to) {
+int vfs_rename(const char *given, const char *given_to) {
     const char *r1, *r2, *n1, *n2;
+    char *from = kmalloc(2 * PATH_MAX), *to = from + PATH_MAX;
+    if (!from) return -ENOMEM;
+    int e = real_path(from, given, true);
+    if (!e) e = real_path(to, given_to, true);
+    if (e) goto out;
+    for (int m = 0; m < nmounts; m++) if (!strcmp(from, mounts[m].path) || !strcmp(to, mounts[m].path)) { e = -EBUSY; goto out; }
     struct fs *fs = fs_for(from, &r1);
-    if (!fs) return -ENOENT;
-    if (fs_for(to, &r2) != fs) return -EXDEV;
+    e = -ENOENT;
+    if (!fs) goto out;
+    e = -EXDEV;
+    if (fs_for(to, &r2) != fs) goto out;
     size_t l = strlen(from);
-    if (!strncmp(from, to, l) && to[l] == '/') return -EINVAL; /* directory into itself */
-    if (!strcmp(from, to)) return 0;
+    e = -EINVAL;
+    if (!strncmp(from, to, l) && to[l] == '/') goto out; /* directory into itself */
+    e = 0;
+    if (!strcmp(from, to)) goto out;
     struct inode *d1, *d2;
     mutex_lock(&fs->lock);
-    int e = walk(fs, r1, &d1, &n1);
+    e = walk(fs, r1, &d1, &n1);
     if (!e) {
         e = walk(fs, r2, &d2, &n2);
-        if (!e) { e = fs->ops->rename ? fs->ops->rename(d1, n1, d2, n2) : -EROFS; inode_put(d2); }
+        if (!e) {
+            if (!(e = removable(d1, n1, false)) && !(e = removable(d2, n2, true))) e = fs->ops->rename ? fs->ops->rename(d1, n1, d2, n2) : -EROFS;
+            inode_put(d2);
+        }
         inode_put(d1);
     }
     mutex_unlock(&fs->lock);
+out:
+    kfree(from);
     return e;
 }
-int vfs_truncate(const char *path, u64 size) {
+int vfs_truncate(const char *given, u64 size) {
     const char *rest;
+    char path[PATH_MAX];
+    int e = real_path(path, given, true);
+    if (e) return e;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i;
     mutex_lock(&fs->lock);
-    int e = walk(fs, rest, &i, NULL);
-    if (!e) { e = i->type == FT_FILE ? fs->ops->truncate(i, size) : -EISDIR; inode_put(i); }
+    e = walk(fs, rest, &i, NULL);
+    if (!e) { e = i->type != FT_FILE ? -EISDIR : !may(i, S_IW) ? -EACCES : fs->ops->truncate(i, size); inode_put(i); }
     mutex_unlock(&fs->lock);
     return e;
 }
-int vfs_statfs(const char *path, struct statfs *out) {
+int file_truncate(struct file *f, u64 size) {
+    if ((f->flags & O_ACCMODE) == O_RDONLY || f->ops || f->type != FT_FILE) return -EINVAL;
+    struct fs *fs = f->inode->fs;
+    mutex_lock(&fs->lock);
+    int e = fs->ops->truncate(f->inode, size);
+    mutex_unlock(&fs->lock);
+    return e;
+}
+int vfs_statfs(const char *given, struct statfs *out) {
     const char *rest;
+    char path[PATH_MAX];
+    int e = real_path(path, given, false);
+    if (e) return e;
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     memset(out, 0, sizeof *out);
     strlcpy(out->type, fs->name, sizeof out->type);
     mutex_lock(&fs->lock);
-    int e = fs->ops->statfs ? fs->ops->statfs(fs, out) : 0;
+    e = fs->ops->statfs ? fs->ops->statfs(fs, out) : 0;
     mutex_unlock(&fs->lock);
     return e;
 }
@@ -301,11 +395,32 @@ int vfs_sync(void) {
     }
     return r;
 }
-int vfs_read_all(const char *path, u8 **data, size_t *size) {
+/* Only the owner decides who may use a file, and only the system gives it to somebody else. */
+int vfs_chown(const char *given, u32 uid, u32 gid, u32 mode) {
+    const char *rest;
+    char path[PATH_MAX];
+    int e = real_path(path, given, true);
+    if (e) return e;
+    struct fs *fs = fs_for(path, &rest);
+    if (!fs) return -ENOENT;
+    struct inode *i;
+    mutex_lock(&fs->lock);
+    if (!(e = walk(fs, rest, &i, NULL))) {
+        struct owner o = {uid == ~0u ? i->own.uid : uid, gid == ~0u ? i->own.gid : gid, mode == ~0u ? i->own.mode : mode & 07777};
+        if (!is_system() && (i->own.uid != self()->cred.uid || o.uid != i->own.uid || (o.gid != i->own.gid && o.gid != self()->cred.gid) || o.mode & S_SETUID)) e = -EPERM;
+        else if (!fs->ops->chown) e = -EROFS;
+        else { if (uid != ~0u && mode == ~0u) o.mode &= ~(u32)S_SETUID; if (!(e = fs->ops->chown(i, &o))) i->own = o; }
+        inode_put(i);
+    }
+    mutex_unlock(&fs->lock);
+    return e;
+}
+int vfs_program(const char *path, u8 **data, size_t *size, struct owner *own) {
     struct file *f;
-    int e = vfs_open(path, O_RDONLY, &f);
+    int e = vfs_open(path, O_RDONLY | O_EXEC_, &f);
     if (e) return e;
     if (f->type != FT_FILE) { file_put(f); return -EACCES; }
+    *own = f->inode->own;
     size_t n = f->inode->size, got = 0;
     u8 *buf = kmalloc(n + 1);
     if (!buf) { file_put(f); return -ENOMEM; }

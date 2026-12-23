@@ -1,7 +1,7 @@
 /* Takes the place of kernel/include/mm.h, see cpu.h. */
 #pragma once
-#include <nova/types.h>
-#include <nova/boot.h>
+#include <xevyron/types.h>
+#include <xevyron/boot.h>
 typedef u64 phys_t;
 extern u64 shim_offset;
 static inline void *phys_to_virt(phys_t p) { return (void *)(p + shim_offset); }

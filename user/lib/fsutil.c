@@ -1,5 +1,5 @@
 /* Recursive file operations shared by the commands and the file manager. */
-#include <nova.h>
+#include <xev.h>
 
 int copy_tree(const char *a, const char *b) {
     struct stat st, sb;
@@ -29,6 +29,7 @@ int copy_tree(const char *a, const char *b) {
     free(buf);
     close(in);
     close(out);
+    if (st.type == FT_FILE && n >= 0) chmod(b, st.mode & 0777); /* a copy of a program is a program; who may use it stays the same */
     return (int)n;
 }
 int remove_tree(const char *p) {

@@ -27,6 +27,7 @@ enum gui_msg {
     GUI_END,                /* d: POWER_*: ask all windows to close, then switch off or restart */
     GUI_FRAMES,             /* d: reply port; the answer has d: frames drawn since the last question, microseconds for one, for the longest one, milliseconds since then */
     GUI_SHOW,               /* s + 4: icon name; the windows of this application come to the front */
+    GUI_OPEN,               /* d: win; s + 4: argument; a widget wants the application it belongs to */
     /* server -> client */
     GUI_CREATED,            /* d: win, w, h */
     GUI_KEY,                /* d: win, code, down, mods, ch */
@@ -43,8 +44,10 @@ enum { MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP, MOUSE_WHEEL, MOUSE_LEAVE };
 enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS };
 enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8, WS_MOVES = 16 }; /* WS_MOVES: on its way to the place and size that are listed */
 #define WIN_FIXED 1         /* not resizable */
+#define WIN_WIDGET 2        /* a widget: lies on the desktop. Only for programs that the desktop has started as one, see widget_run() */
 
-#define READ_FILE "/tmp/.window"
+#define READ_FILE "/tmp/.window"     /* made by the program that asks, which may belong to another user */
+void read_answer(const char *text, size_t n);
 struct glass_region { struct rect r; int radius, style; };
 
 /* ---- look: colours are straight ARGB, many of them translucent so they work on glass too ---- */
@@ -104,6 +107,8 @@ bool ui_segmented(struct ui *u, struct rect r, const char *const *labels, int n,
 int  ui_field(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint);  /* 1 = changed, 2 = enter */
 int  ui_search(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint); /* same, as a glass capsule */
 int  ui_line(struct ui *u, struct rect r, int font, char *buf, size_t cap, const char *hint); /* just the text, without a frame */
+int  ui_secret(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint); /* a field for a password: dots, changed only at its end */
+int  ui_password(struct ui *u, struct rect r, char *buf, size_t cap, const char *hint, u32 col); /* the same without a frame */
 void ui_focus(struct ui *u, const char *buf);
 void ui_select(int from, int to);                            /* selection of the focused field */
 /* Vertical scroll state for a region; draws the bar and returns the (clamped) offset. */
@@ -160,9 +165,45 @@ void app_drag_file(const char *paths);          /* turns the current press into 
 int  desktop_port(void);
 void desktop_send(int type, int a, int b, int c);
 
-struct appinfo { char exec[48], name[32], icon[24], group[24], desc[64]; };
+int  admin_start(const char *reason, char *const argv[], const char *input); /* runs a program as the system once an administrator agrees; -> pid of the question, its status is that of the program (2: refused) */
+
+/* ---- applications (apps.c) ---- */
+#define MAX_APPS 96
+#define USER_APPS "/home/Applications"
+#define APP_DATA "/home/.apps"                  /* each application has a folder of its own in there; getenv("APP_DATA") names it */
+struct appinfo { char exec[128], name[32], icon[48], group[24], desc[96], id[40], dir[112], version[16], author[48], types[64], look[48]; u32 deny; }; /* from id on only for installed ones; look: their "icon=" */
 int  apps_load(struct appinfo *out, int max);
-const struct appinfo *app_find(const char *icon_or_exec);
+void apps_forget(void);                                   /* look again at the next question */
+u32  apps_generation(void);                               /* another number after something was installed or removed */
+const struct appinfo *app_find(const char *icon_exec_id_or_folder);
+const struct appinfo *app_for(const char *path, int nth); /* installed applications for this kind of file, NULL = no more */
+const char *app_read(const char *dir, struct appinfo *a); /* the application in this folder; NULL, or what is wrong with it */
+int  app_start(const char *exec, char *const args[]);     /* with the permissions it has asked for; args without the name, ends with NULL */
+int  app_open(const char *exec, const char *file);        /* the user has chosen this file for it: it may read and change it, whatever its permissions are */
+int  app_spawn(const struct appinfo *a, char *const args[]); /* like app_open as a child to wait for; the folder need not be installed (app_read) */
+struct app_env { struct spawn_opts o; char *env[64], id[64], dir[160], home[160], real[128]; };
+int  app_environment(const struct appinfo *a, struct app_env *e); /* what it is started with: for spawn_with(), when more has to be chosen. *e must live until then */
+u32  app_permission(const char *name);                    /* -> DENY_* */
+const char *app_permission_text(int i, u32 *deny);        /* NULL after the last one */
+u32  app_refused(const char *id);                         /* what the user has taken away from it */
+int  app_refuse(const char *id, u32 deny);                /* counts from its next start on */
+int  app_remove(const struct appinfo *a, bool data);
+struct widgetinfo { char exec[128], name[24], title[32], desc[96], app[32], icon[48], key[72]; int size; };
+enum { WIDGET_SMALL, WIDGET_WIDE, WIDGET_LARGE };         /* 158 x 158, 334 x 158, 334 x 334 */
+int  widgets_load(struct widgetinfo *out, int max);
+#define WIDGET_RADIUS 30
+static inline struct rect widget_size(int size) { return (struct rect){0, 0, size == WIDGET_SMALL ? 158 : 334, size == WIDGET_LARGE ? 334 : 158}; }
+/* A program that offers widgets calls widget_run() first in main(). When the desktop has started it to show one of them, the call returns
+ * its exit status when the widget ends; otherwise -1, and the program goes on as usual. A widget gets clicks; dragging moves it on the desktop. */
+struct widget { const char *name; void (*frame)(struct ui *); void (*tick)(void); int tick_ms; }; /* name as in "widget=" of app.conf */
+int  widget_run(const struct widget *list, int n, int argc, char **argv);
+void widget_ground(struct ui *u, u32 colour);             /* the usual tile on glass; colour 0: that of the theme */
+void widget_open(const char *argument);                   /* starts the application the widget belongs to, NULL: without an argument */
+struct xapp { struct appinfo app; u8 *bytes; size_t len; u64 size; u32 files; }; /* a package; app.exec is only the name of the file */
+const char *xapp_open(const char *file, struct xapp *x);  /* NULL, or what is wrong with it */
+void xapp_close(struct xapp *x);
+int  xapp_install(const struct xapp *x, bool everybody);
+int  xapp_build(const char *dir, const char *out, const char **why);
 
 /* ---- files ---- */
 int  dir_list(const char *path, struct dirent **out, bool hidden); /* sorted, directories first; returns the count, caller frees */

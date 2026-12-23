@@ -57,12 +57,17 @@ static void exception(struct regs *r) {
             if (r->rip >= (u64)user_memcpy && r->rip < (u64)user_memcpy_fail) { r->rip = (u64)user_memcpy_fail; return; }
         }
         if (from_user(r)) {
+            if (current->proc->tracer) { proc_stop_here(r, DBG_FAULT, 14, addr); return; }
+            crash_record(r, addr);
             klog("%s[%d]: segfault at %p rip %p err %lx\n", current->proc->name, current->proc->pid, (void *)addr, (void *)r->rip, r->err);
             proc_kill_current(139);
             return;
         }
         klog("fault address %p error %lx\n", (void *)addr, r->err);
     } else if (from_user(r)) {
+        if (r->vec == 1 && !current->step && !current->proc->tracer) { r->rflags &= ~0x100ull; return; } /* it has set the flag itself */
+        if (current->proc->tracer) { proc_stop_here(r, r->vec == 3 ? DBG_BREAKPOINT : r->vec == 1 ? DBG_STEPPED : DBG_FAULT, (int)r->vec, r->rip); return; }
+        crash_record(r, 0);
         klog("%s[%d]: %s at rip %p err %lx\n", current->proc->name, current->proc->pid, name, (void *)r->rip, r->err);
         proc_kill_current(128 + (int)r->vec);
         return;
@@ -79,5 +84,5 @@ void isr_dispatch(struct regs *r) {
         irq_eoi();
     }
     /* The kernel itself is not preemptible: only switch when about to resume user code. */
-    if (from_user(r)) return_to_user_work();
+    if (from_user(r)) return_to_user_work(r);
 }

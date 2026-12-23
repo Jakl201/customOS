@@ -1,5 +1,5 @@
-/* The NovaOS shell: line editing, history, completion, pipelines, redirection, globbing, ; && || &. */
-#include <nova.h>
+/* The Xevyron OS shell: line editing, history, completion, pipelines, redirection, globbing, ; && || &. */
+#include <xev.h>
 
 #define MAXARG 64
 static int last_status;
@@ -11,6 +11,7 @@ static int nvars;
 static bool name_char(char c, bool first) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (!first && isdigit(c)); }
 static void var_set(const char *name, const char *val) {
     int i = 0;
+    if (getenv(name)) { setenv(name, val, 1); return; } /* what has been exported stays so */
     while (i < nvars && strcmp(vars[i].name, name)) i++;
     if (i == (int)ARRAY_LEN(vars)) return;
     if (i == nvars) { strlcpy(vars[nvars++].name, name, sizeof vars->name); vars[i].val = NULL; }
@@ -22,7 +23,8 @@ static const char *var_get(const char *name) {
     if (!strcmp(name, "?")) { snprintf(b, sizeof b, "%d", last_status); return b; }
     if (!strcmp(name, "PWD")) { getcwd(b, sizeof b); return b; }
     for (int i = 0; i < nvars; i++) if (!strcmp(vars[i].name, name)) return vars[i].val;
-    return "";
+    const char *e = getenv(name);
+    return e ? e : "";
 }
 
 /* ---- line editor ---- */
@@ -262,7 +264,7 @@ static int help(const char *what) {
     bool all = what && !strcmp(what, "-a"), found = false;
     int w = screen_w() > 1000 ? 80 : screen_w(), x = 0;
     if (!text) { fdprintf(2, "help: the command reference is missing\n"); return 1; }
-    if (!what) printf("\033[1mNovaOS commands\033[0m, \033[1mhelp NAME\033[0m explains one of them, \033[1mhelp -a\033[0m all\n");
+    if (!what) printf("\033[1mXevyron OS commands\033[0m, \033[1mhelp NAME\033[0m explains one of them, \033[1mhelp -a\033[0m all\n");
     while (next_entry(&p, f)) {
         if (what && !all) { if (!strcmp(f[0], what)) { printf("\033[1m%s\033[0m\n  %s\n", f[2], f[3]); found = true; } continue; }
         if (!strcmp(f[1], "Internal")) continue;
@@ -292,6 +294,11 @@ static bool builtin(struct cmd *c) {
         last_status = e != 0;
     } else if (!strcmp(n, "exit")) exit(c->argc > 1 ? atoi(c->argv[1]) : last_status);
     else if (!strcmp(n, "history")) { for (int i = 0; i < nhist; i++) printf("%3d  %s\n", i + 1, history[i]); last_status = 0; }
+    else if (!strcmp(n, "export")) {
+        for (int i = 1; i < c->argc; i++) { char *e = strchr(c->argv[i], '='); if (e) *e = 0; const char *v = e ? e + 1 : var_get(c->argv[i]); setenv(c->argv[i], v, 1); }
+        if (c->argc == 1) for (char **e = environ; *e; e++) printf("%s\n", *e);
+        last_status = 0;
+    } else if (!strcmp(n, "unset")) { for (int i = 1; i < c->argc; i++) { unsetenv(c->argv[i]); var_set(c->argv[i], ""); } last_status = 0; }
     else if (!strcmp(n, "help")) last_status = help(c->argc > 1 ? c->argv[1] : NULL);
     else if (eq && name_char(*n, true) && c->argc == 1) {
         char name[24];
@@ -399,9 +406,13 @@ int main(int argc, char **argv) {
     int np = (int)SC(proclist, pr, 128), parent = 0;
     for (int i = 0; i < np; i++) if (pr[i].pid == getpid()) parent = pr[i].ppid;
     for (int i = 0; i < np; i++) if (pr[i].pid == parent) gui = !strcmp(pr[i].name, "terminal");
-    char user[32];
-    if (!config_get("username", user, sizeof user) || !*user) strlcpy(user, "nova", sizeof user);
-    var_set("HOME", "/home"); var_set("USER", user);
+    char user[32], host[32] = "";
+    struct cred cr;
+    struct account me;
+    cred_get(&cr);
+    strlcpy(user, account_find(NULL, cr.uid, &me) ? me.name : "?", sizeof user);
+    if (!conf_get(CONFIG_SYSTEM, "hostname", host, sizeof host) || !*host) strlcpy(host, "xevyron", sizeof host);
+    setenv("HOME", "/home", 1); setenv("USER", user, 1);
     struct sysinfo si;
     sysinfo(&si);
     printf("\033[1m%s\033[0m - type \033[1mhelp\033[0m for a list of commands\n", si.version);
@@ -410,7 +421,7 @@ int main(int argc, char **argv) {
         getcwd(cwd, sizeof cwd);
         if (!strncmp(cwd, "/home", 5) && (!cwd[5] || cwd[5] == '/')) { dir = cwd + 4; *dir = '~'; }
         if (gui) printf("\033]0;%s — sh\007", dir);
-        snprintf(prompt, sizeof prompt, "\033[1;32m%s@novaos\033[0m \033[1;34m%s\033[0m %s ", user, dir, last_status ? "\033[1;31m$\033[0m" : "$");
+        snprintf(prompt, sizeof prompt, "\033[1;32m%s@%s\033[0m \033[1;34m%s\033[0m %s%s\033[0m ", user, host, dir, last_status ? "\033[1;31m" : "", cr.uid ? "$" : "#");
         if (!edit_line(prompt, line, sizeof line)) break;
         hist_add(line);
         if (gui && *line) { char name[40]; int k = 0; while (line[k] && line[k] != ' ' && k < 39) { name[k] = line[k]; k++; } name[k] = 0; printf("\033]0;%s — %s\007", dir, name); flush(); }

@@ -26,10 +26,10 @@ static void look_again(void) {
     if (!looking) answer = -ENOMEM;
 }
 static const char *unusable(const struct drive *d) { /* why nothing can be installed on it, NULL: it can */
-    if (d->d.flags & DISK_SOURCE) return "NovaOS was started from this drive";
+    if (d->d.flags & DISK_SOURCE) return "Xevyron OS was started from this drive";
     if (d->d.flags & DISK_IN_USE || d->error == -EBUSY) return "In use";
     if (d->error) return "This drive cannot be read";
-    if (d->d.sectors * 512 < MIN_DRIVE) return "Too small, NovaOS needs 1 GB";
+    if (d->d.sectors * 512 < MIN_DRIVE) return "Too small, Xevyron OS needs 1 GB";
     return NULL;
 }
 static const char *kind(const struct drive *d) { return d->d.bus == DISK_NVME ? "NVMe" : "SATA"; }
@@ -77,7 +77,7 @@ static void option(struct ui *u, int y, const char *label, const char *note, boo
 static void drives_page(struct ui *u) {
     char a[96], b[24];
     int y = TOOL_H + 6, end = u->h - 64, right = u->w - M;
-    y = text(u, F_UI, y, "NovaOS runs from memory now. Installed on a drive of this computer, it starts without the USB stick or disc, and your files and settings stay when the computer is switched off.", T.muted) + 14;
+    y = text(u, F_UI, y, "Xevyron OS runs from memory now. Installed on a drive of this computer, it starts without the USB stick or disc, and your files and settings stay when the computer is switched off.", T.muted) + 14;
     g_text(&u->c, F_BOLD, M + 4, y, "Which drive?", T.text);
     y += 26;
     int options = 2 * ROW, room = end - y - options - 48, want = MAX(count, 1) * ROW + 8, h = CLAMP(want, ROW + 8, MAX(room, ROW + 8));
@@ -88,7 +88,7 @@ static void drives_page(struct ui *u) {
         g_text_fit(&u->c, F_UI, R(v.x + 62, v.y, v.w - 70, h), "Looking for drives…", T.muted, -1);
     } else if (!count) {
         g_text_fit(&u->c, F_UI, R(v.x + 16, v.y + 8, v.w - 32, 22), answer < 0 ? error_text(answer) : "No drive was found.", T.text, -1);
-        g_text_fit(&u->c, F_SMALL, R(v.x + 16, v.y + 31, v.w - 32, 18), "NovaOS can use SATA and NVMe drives. USB drives are not supported.", T.muted, -1);
+        g_text_fit(&u->c, F_SMALL, R(v.x + 16, v.y + 31, v.w - 32, 18), "Xevyron OS can use SATA and NVMe drives. USB drives are not supported.", T.muted, -1);
     }
     ui_scroll(u, v, want, &off);
     u->c.clip = r_and(old, r_inset(v, 1));
@@ -111,9 +111,9 @@ static void drives_page(struct ui *u) {
     u->c.clip = old;
     y += h + 14;
     ui_card(u, inner(u, y, options));
-    option(u, y, "Copy my files and settings", "Also programs you have added. Off: NovaOS is installed as it was delivered.", &keep);
+    option(u, y, "Copy my files and settings", "Also programs you have added. Off: Xevyron OS is installed as it was delivered.", &keep);
     g_fill(&u->c, R(M + 16, y + ROW, u->w - 2 * M - 32, 1), T.line);
-    option(u, y + ROW, "Start NovaOS when the computer is switched on", "Other systems stay in the boot menu of the computer.", &first);
+    option(u, y + ROW, "Start Xevyron OS when the computer is switched on", "Other systems stay in the boot menu of the computer.", &first);
 
     int step = u->key == KEY_DOWN ? 1 : u->key == KEY_UP ? -1 : 0;
     for (int i = chosen < 0 ? (step > 0 ? 0 : count - 1) : chosen + step; step && i >= 0 && i < count; i += step) if (!unusable(&list[i])) { chosen = i; u->again = true; break; }
@@ -148,7 +148,7 @@ static void warning_page(struct ui *u) {
     ui_card(u, v);
     ui_scroll(u, v, rows * 30 + 10, &voff);
     u->c.clip = r_and(old, r_inset(v, 1));
-    if (!rows) g_text_fit(&u->c, F_UI, R(v.x + 16, v.y, v.w - 32, h), d->used ? "Data that NovaOS does not recognise" : "NovaOS has found nothing on this drive.", T.muted, -1);
+    if (!rows) g_text_fit(&u->c, F_UI, R(v.x + 16, v.y, v.w - 32, h), d->used ? "Data that Xevyron OS does not recognise" : "Xevyron OS has found nothing on this drive.", T.muted, -1);
     for (int i = 0; i < rows; i++) {
         struct rect r = R(v.x + 16, v.y + 5 + i * 30 - voff, v.w - 32, 30);
         if (r.y + 30 < v.y || r.y > v.y + v.h) continue;
@@ -169,12 +169,12 @@ static void warning_page(struct ui *u) {
 }
 
 static void work_page(struct ui *u) {
-    static const char *const steps[STEPS] = {"Preparing", "Erasing the drive", "Copying NovaOS", "Checking the copy", "Setting up the start"};
+    static const char *const steps[STEPS] = {"Preparing", "Erasing the drive", "Copying Xevyron OS", "Checking the copy", "Setting up the start"};
     char a[160];
     int y = TOOL_H + 12, s = job.step, p = s == STEP_PLAN ? 0 : s == STEP_ERASE ? 2 : s == STEP_START ? 98 : 4 + job.percent * 94 / 100;
     icon_draw(&u->c, "installer", (float)u->w / 2 - 48, (float)y, 96);
     y += 108;
-    middle(u, F_TITLE, y, "Installing NovaOS", T.text);
+    middle(u, F_TITLE, y, "Installing Xevyron OS", T.text);
     y += 34;
     snprintf(a, sizeof a, "on “%s”", drive_name(&job.target));
     middle(u, F_UI, y, a, T.muted);
@@ -196,12 +196,12 @@ static void done_page(struct ui *u) {
     int y = TOOL_H + 26, right = u->w - M;
     icon_draw(&u->c, "tile:check:2DA84F", (float)u->w / 2 - 48, (float)y, 96);
     y += 112;
-    middle(u, F_TITLE, y, "NovaOS is installed", T.text);
+    middle(u, F_TITLE, y, "Xevyron OS is installed", T.text);
     y += 40;
     static const char menu[] = "To choose it, press F8, F11, F12 or Esc right after switching on, depending on the computer.";
-    if (job.entry) snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. It did not accept NovaOS on its list of systems, so it may start something else first. %s", menu);
-    else if (!job.first) snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. NovaOS is on its list of systems. %s", menu);
-    else snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. NovaOS then starts from “%s”.", drive_name(&job.target));
+    if (job.entry) snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. It did not accept Xevyron OS on its list of systems, so it may start something else first. %s", menu);
+    else if (!job.first) snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. Xevyron OS is on its list of systems. %s", menu);
+    else snprintf(a, sizeof a, "Remove the USB stick or disc and restart the computer. Xevyron OS then starts from “%s”.", drive_name(&job.target));
     y = centred(u, F_UI, y, u->w - 2 * M - 40, a, T.text) + 12;
     centred(u, F_UI, y, u->w - 2 * M - 40, job.keep ? "Your files and settings have been copied. What you change from now on is not copied any more and is lost with the restart." : "What you have saved in this session was not copied and is lost with the restart.", T.muted);
     if (foot(u, &right, "Restart", BTN_PRIMARY, true)) desktop_send(GUI_END, POWER_REBOOT, 0, 0);
@@ -213,11 +213,11 @@ static void failed_page(struct ui *u) {
     int y = TOOL_H + 26, right = u->w - M;
     const char *s = "Something went wrong inside the program.";
     switch (job.why) {
-    case F_MEDIUM: s = "The copy of NovaOS in memory is damaged. Write NovaOS.iso to the USB stick or disc again and start from it once more."; break;
+    case F_MEDIUM: s = "The copy of Xevyron OS in memory is damaged. Write XevyronOS.iso to the USB stick or disc again and start from it once more."; break;
     case F_MEMORY: s = "There is not enough free memory. Close other programs and try again."; break;
     case F_FILE: snprintf(a, sizeof a, "“%s” cannot be read.", job.detail); s = a; break;
-    case F_SMALL: s = "There is not enough space on the drive for NovaOS and your files."; break;
-    case F_MANY: s = "There are more files than fit on a NovaOS volume. Switch off “Copy my files and settings”, or delete some of them."; break;
+    case F_SMALL: s = "There is not enough space on the drive for Xevyron OS and your files."; break;
+    case F_MANY: s = "There are more files than fit on a Xevyron OS volume. Switch off “Copy my files and settings”, or delete some of them."; break;
     case F_GONE: s = "The drive is not there any more, or it is a different one now."; break;
     case F_BUSY: s = "The drive is in use."; break;
     case F_WRITE: s = "The drive reports an error when it is written to. It is protected or faulty."; break;
@@ -228,7 +228,7 @@ static void failed_page(struct ui *u) {
     }
     icon_draw(&u->c, "warning", (float)u->w / 2 - 48, (float)y, 96);
     y += 112;
-    middle(u, F_TITLE, y, "NovaOS was not installed", T.text);
+    middle(u, F_TITLE, y, "Xevyron OS was not installed", T.text);
     y += 40;
     y = centred(u, F_UI, y, u->w - 2 * M - 40, s, T.text) + 12;
     static const char *const state[] = {"Nothing has been changed on “%s”.", "“%s” could not be erased. What was on it may be damaged.", "“%s” has already been erased. What was on it is gone, and nothing can be started from it now."};
@@ -243,14 +243,14 @@ static void not_page(struct ui *u) {
     bool bad = hw.live;
     icon_draw(&u->c, bad ? "warning" : "installer", (float)u->w / 2 - 48, (float)y, 96);
     y += 112;
-    middle(u, F_TITLE, y, bad ? "This copy of NovaOS is damaged" : "NovaOS is already installed", T.text);
-    centred(u, F_UI, y + 40, u->w - 2 * M - 40, bad ? "The USB stick or disc NovaOS was started from contains errors. It is not installed like this. Write NovaOS.iso to it again and start from it once more."
-                                                    : "This computer has started NovaOS from a drive. To put it on another computer, start that one from a USB stick or disc with NovaOS.", T.text);
+    middle(u, F_TITLE, y, bad ? "This copy of Xevyron OS is damaged" : "Xevyron OS is already installed", T.text);
+    centred(u, F_UI, y + 40, u->w - 2 * M - 40, bad ? "The USB stick or disc Xevyron OS was started from contains errors. It is not installed like this. Write XevyronOS.iso to it again and start from it once more."
+                                                    : "This computer has started Xevyron OS from a drive. To put it on another computer, start that one from a USB stick or disc with Xevyron OS.", T.text);
     if (foot(u, &right, "Close", BTN_PRIMARY, true)) app_quit();
 }
 
 static bool may_close(void) {
-    if (page == P_WORK) notify("NovaOS is being installed", "This window can be closed when that is finished.");
+    if (page == P_WORK) notify("Xevyron OS is being installed", "This window can be closed when that is finished.");
     return page != P_WORK;
 }
 static void frame(struct ui *u) {

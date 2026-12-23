@@ -1,0 +1,2 @@
+name=Fetch
+description=Works in a second thread while the window stays usable, and asks for the permission to use the network.

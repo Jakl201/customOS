@@ -1,5 +1,5 @@
 /* String and formatting routines, compiled into both the kernel and user space. */
-#include <nova/string.h>
+#include <xevyron/string.h>
 
 void *memset(void *d, int c, size_t n) {
     void *r = d;
@@ -61,11 +61,12 @@ size_t strlcat(char *d, const char *s, size_t cap) {
     size_t l = strnlen(d, cap);
     return l == cap ? l + strlen(s) : l + strlcpy(d + l, s, cap - l);
 }
+#if !defined(XEV_USER) || defined(XEV_MODEL) /* programs have the one of the standard, in user/lib/stdlib.c */
 long strtol(const char *s, char **end, int base) {
     while (isspace((u8)*s)) s++;
     bool neg = *s == '-';
     if (*s == '-' || *s == '+') s++;
-    if ((base == 0 || base == 16) && s[0] == '0' && (s[1] | 32) == 'x') { s += 2; base = 16; }
+    if ((base == 0 || base == 16) && s[0] == '0' && (s[1] | 32) == 'x' && (isdigit((u8)s[2]) || ((s[2] | 32) >= 'a' && (s[2] | 32) <= 'f'))) { s += 2; base = 16; }
     if (!base) base = 10;
     unsigned long v = 0;
     for (;; s++) {
@@ -77,6 +78,7 @@ long strtol(const char *s, char **end, int base) {
     return neg ? -(long)v : (long)v;
 }
 int atoi(const char *s) { return (int)strtol(s, NULL, 10); }
+#endif
 
 /* The checksum of zip files and partition tables. Start with 0, or go on with the result of what came before. */
 u32 crc32(u32 crc, const void *p, size_t n) {
@@ -107,88 +109,161 @@ void guid_text(char out[37], const u8 g[16]) {
 struct out { char *buf; size_t cap, len; };
 static void put(struct out *o, char c) { if (o->len + 1 < o->cap) o->buf[o->len] = c; o->len++; }
 static void pad(struct out *o, char c, int n) { while (n-- > 0) put(o, c); }
+struct form { bool left, zero, plus, space, alt; int width, prec; };
+/* sign and prefix, zeros, digits, and the space around them */
+static void field(struct out *o, const struct form *f, const char *pre, const char *digits, int n, int zeros) {
+    int fill = f->width - (int)strlen(pre) - zeros - n;
+    if (!f->left && !f->zero) pad(o, ' ', fill);
+    while (*pre) put(o, *pre++);
+    if (!f->left && f->zero) pad(o, '0', fill);
+    pad(o, '0', zeros);
+    for (int i = 0; i < n; i++) put(o, digits[i]);
+    if (f->left) pad(o, ' ', fill);
+}
+#if defined(XEV_USER) && !defined(XEV_MODEL)
+/* float_digits gives all digits of the number, so what is rounded here is rounded once, to the even neighbour when it is exactly between two. */
+static int round_digits(char *d, int n, int keep, int *point) {
+    if (keep >= n) return n;
+    if (keep < 0) return 0;
+    bool up = d[keep] > '5' || (d[keep] == '5' && (keep + 1 < n || (keep && (d[keep - 1] & 1))));
+    n = keep;
+    if (up) {
+        while (n && d[n - 1] == '9') n--;
+        if (n) d[n - 1]++; else { d[n++] = '1'; ++*point; }
+    }
+    while (n && d[n - 1] == '0') n--;
+    return n;
+}
+static void put_float(struct out *o, struct form *f, double v, char kind) {
+    char d[800], pre[4] = "", tail[8] = "", low = (char)(kind | 32);
+    bool up = kind != low, trim = low == 'g' && !f->alt;
+    u64 bits;
+    int n = 0, point = 0, whole, behind, t = 0, np = 0;
+    memcpy(&bits, &v, 8);
+    if (bits >> 63 && v == v) pre[np++] = '-'; else if (f->plus) pre[np++] = '+'; else if (f->space) pre[np++] = ' ';
+    bits &= ~(1ull << 63);
+    if (bits >> 52 == 0x7FF) { f->zero = false; field(o, f, pre, bits << 12 ? up ? "NAN" : "nan" : up ? "INF" : "inf", 3, 0); return; }
+    memcpy(&v, &bits, 8);
+    if (low == 'a') { /* the bits themselves */
+        int e = bits ? (int)(bits >> 52) - 1023 : 0;
+        u64 m = (bits & ((1ull << 52) - 1)) | (u64)(bits >> 52 != 0) << 52;
+        if (bits && !(bits >> 52)) e = -1022;
+        if (f->prec >= 0 && f->prec < 13) { int cut = 52 - 4 * f->prec; u64 rest = m & ((1ull << cut) - 1), half = 1ull << (cut - 1); m >>= cut; if (rest > half || (rest == half && (m & 1))) m++; m <<= cut; }
+        pre[np++] = '0'; pre[np] = up ? 'X' : 'x';
+        d[n++] = (char)('0' + (m >> 52));
+        int k = f->prec;
+        if (k < 0) for (k = 13; k && !(m >> (52 - 4 * k) & 15); k--) {}
+        if (k || f->alt) d[n++] = '.';
+        for (int i = 1; i <= MIN(k, 100); i++) d[n++] = i > 13 ? '0' : (up ? "0123456789ABCDEF" : "0123456789abcdef")[m >> (52 - 4 * i) & 15];
+        d[n++] = up ? 'P' : 'p';
+        n += snprintf(d + n, 8, "%+d", e);
+        field(o, f, pre, d, n, 0);
+        return;
+    }
+    int prec = f->prec < 0 ? 6 : f->prec;
+    if (v != 0) n = float_digits(v, d, &point); /* 0.DIGITS * 10^point */
+    if (low == 'g') { /* the shorter way, with prec digits altogether */
+        if (!prec) prec = 1;
+        n = round_digits(d, n, prec, &point);
+        if (n && (point < -3 || point > prec)) { low = 'e'; prec = trim ? n - 1 : prec - 1; }
+        else { low = 'f'; prec = trim ? MAX(n - point, 0) : prec - (n ? point : 1); }
+        if (!n && trim) prec = 0;
+    } else n = round_digits(d, n, low == 'e' ? prec + 1 : point + prec, &point);
+    if (low == 'e') {
+        int e = n ? point - 1 : 0;
+        whole = 1;
+        point = 1;
+        tail[t++] = up ? 'E' : 'e'; tail[t++] = e < 0 ? '-' : '+';
+        if (e < 0) e = -e;
+        if (e > 99) tail[t++] = (char)('0' + e / 100);
+        tail[t++] = (char)('0' + e / 10 % 10); tail[t++] = (char)('0' + e % 10);
+    } else whole = n && point > 0 ? point : 1;
+    if (!n) point = 1;
+    behind = prec;
+    bool dot = behind || f->alt;
+    int fill = f->width - np - whole - dot - behind - t;
+    if (!f->left && !f->zero) pad(o, ' ', fill);
+    for (int i = 0; i < np; i++) put(o, pre[i]);
+    if (!f->left && f->zero) pad(o, '0', fill);
+    int at = point - whole; /* place among the digits, before the first one: 0 */
+    for (int i = 0; i < whole; i++, at++) put(o, at >= 0 && at < n ? d[at] : '0');
+    if (dot) put(o, '.');
+    for (int i = 0; i < behind; i++, at++) put(o, at >= 0 && at < n ? d[at] : '0');
+    for (int i = 0; i < t; i++) put(o, tail[i]);
+    if (f->left) pad(o, ' ', fill);
+}
+#endif
 
 int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
     struct out o = {buf, cap, 0};
     for (; *fmt; fmt++) {
         if (*fmt != '%') { put(&o, *fmt); continue; }
-        bool left = false, zero = false, plus = false, alt = false;
+        struct form f = {.prec = -1};
         for (fmt++;; fmt++) {
-            if (*fmt == '-') left = true;
-            else if (*fmt == '0') zero = true;
-            else if (*fmt == '+') plus = true;
-            else if (*fmt == '#') alt = true;
+            if (*fmt == '-') f.left = true;
+            else if (*fmt == '0') f.zero = true;
+            else if (*fmt == '+') f.plus = true;
+            else if (*fmt == ' ') f.space = true;
+            else if (*fmt == '#') f.alt = true;
             else break;
         }
-        int width = 0, prec = -1, lng = 0;
-        if (*fmt == '*') { width = va_arg(ap, int); fmt++; if (width < 0) { left = true; width = -width; } }
-        else while (isdigit(*fmt)) width = width * 10 + *fmt++ - '0';
+        int size = 4;
+        if (*fmt == '*') { f.width = va_arg(ap, int); fmt++; if (f.width < 0) { f.left = true; f.width = -f.width; } }
+        else while (isdigit(*fmt)) f.width = f.width * 10 + *fmt++ - '0';
         if (*fmt == '.') {
-            prec = 0; fmt++;
-            if (*fmt == '*') { prec = va_arg(ap, int); fmt++; }
-            else while (isdigit(*fmt)) prec = prec * 10 + *fmt++ - '0';
+            f.prec = 0; fmt++;
+            if (*fmt == '*') { f.prec = va_arg(ap, int); fmt++; }
+            else while (isdigit(*fmt)) f.prec = f.prec * 10 + *fmt++ - '0';
         }
-        for (; *fmt == 'l' || *fmt == 'z' || *fmt == 'h'; fmt++) if (*fmt != 'h') lng++;
-        char tmp[72];
-        int n = 0;
-        const char *pre = "";
-        u64 v; u32 base = 10; bool up = false;
+        for (;; fmt++) {
+            if (*fmt == 'l' || *fmt == 'z' || *fmt == 'j' || *fmt == 't') size = 8;
+            else if (*fmt == 'h') size = size == 2 ? 1 : 2;
+            else if (*fmt != 'L') break;
+        }
+        char tmp[24], c;
+        int n = sizeof tmp;
+        const char *pre = "", *digits = "0123456789abcdef";
+        u64 v;
+        u32 base = 10;
         switch (*fmt) {
-        case 'c': tmp[n++] = (char)va_arg(ap, int); goto emit_rev;
+        case 'c': c = (char)va_arg(ap, int); f.zero = false; field(&o, &f, "", &c, 1, 0); continue;
         case 's': {
             const char *s = va_arg(ap, const char *);
             if (!s) s = "(null)";
-            int l = (int)strnlen(s, prec >= 0 ? (size_t)prec : (size_t)1 << 30);
-            if (!left) pad(&o, ' ', width - l);
-            for (int i = 0; i < l; i++) put(&o, s[i]);
-            if (left) pad(&o, ' ', width - l);
+            f.zero = false;
+            field(&o, &f, "", s, (int)strnlen(s, f.prec >= 0 ? (size_t)f.prec : (size_t)1 << 30), 0);
+            continue;
+        }
+        case 'n': {
+            void *to = va_arg(ap, void *);
+            if (size == 8) *(i64 *)to = (i64)o.len; else if (size == 2) *(i16 *)to = (i16)o.len; else if (size == 1) *(i8 *)to = (i8)o.len; else *(int *)to = (int)o.len;
             continue;
         }
         case 'd': case 'i': {
-            i64 s = lng ? va_arg(ap, i64) : va_arg(ap, int);
-            if (s < 0) { pre = "-"; v = -(u64)s; } else { v = (u64)s; if (plus) pre = "+"; }
+            i64 s = size == 8 ? va_arg(ap, i64) : va_arg(ap, int);
+            if (size == 2) s = (i16)s; else if (size == 1) s = (i8)s;
+            if (s < 0) { pre = "-"; v = -(u64)s; } else { v = (u64)s; pre = f.plus ? "+" : f.space ? " " : ""; }
             break;
         }
-        case 'p': v = va_arg(ap, u64); base = 16; pre = "0x"; break;
-        case 'X': up = true; /* fallthrough */
-        case 'x': base = 16; v = lng ? va_arg(ap, u64) : va_arg(ap, u32); if (alt) pre = "0x"; break;
-        case 'u': v = lng ? va_arg(ap, u64) : va_arg(ap, u32); break;
-#ifdef NOVA_USER
-        case 'f': case 'g': {
-            double d = va_arg(ap, double);
-            bool trim = *fmt == 'g';
-            if (prec < 0) prec = 6;
-            if (d != d) { tmp[0] = 'n'; tmp[1] = 'a'; tmp[2] = 'n'; n = 3; goto emit_rev; }
-            if (d < 0) { pre = "-"; d = -d; } else if (plus) pre = "+";
-            if (d > 9.2e18) { tmp[0] = 'f'; tmp[1] = 'n'; tmp[2] = 'i'; n = 3; goto emit_rev; }
-            u64 scale = 1;
-            if (prec > 15) prec = 15;
-            for (int i = 0; i < prec; i++) scale *= 10;
-            u64 ip = (u64)d;
-            u64 fp = (u64)((d - (double)ip) * (double)scale + 0.5);
-            if (fp >= scale) { ip++; fp -= scale; }
-            bool sig = !trim;
-            for (int i = 0; i < prec; i++, fp /= 10) {
-                if (fp % 10) sig = true;
-                if (sig) tmp[n++] = (char)('0' + fp % 10);
-            }
-            if (n) tmp[n++] = '.';
-            do { tmp[n++] = (char)('0' + ip % 10); ip /= 10; } while (ip);
-            goto emit_rev;
-        }
+        case 'p': size = 8; f.alt = true; /* fallthrough */
+        case 'X': case 'x': case 'o': case 'u':
+            v = size == 8 ? va_arg(ap, u64) : va_arg(ap, u32);
+            if (size == 2) v = (u16)v; else if (size == 1) v = (u8)v;
+            if (*fmt == 'u') break;
+            base = *fmt == 'o' ? 8 : 16;
+            if (*fmt == 'X') digits = "0123456789ABCDEF";
+            if (f.alt && (v || *fmt == 'p')) pre = *fmt == 'o' ? "0" : *fmt == 'X' ? "0X" : "0x";
+            break;
+#if defined(XEV_USER) && !defined(XEV_MODEL)
+        case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': put_float(&o, &f, va_arg(ap, double), *fmt); continue;
 #endif
         case '%': put(&o, '%'); continue;
         default: put(&o, '%'); if (*fmt) put(&o, *fmt); else fmt--; continue;
         }
-        do { u32 d = (u32)(v % base); v /= base; tmp[n++] = (char)(d < 10 ? '0' + d : (up ? 'A' : 'a') + d - 10); } while (v);
-        while (n < prec && n < 64) tmp[n++] = '0';
-    emit_rev:;
-        int pl = (int)strlen(pre), fill = width - n - pl;
-        if (!left && !zero) pad(&o, ' ', fill);
-        while (*pre) put(&o, *pre++);
-        if (!left && zero) pad(&o, '0', fill);
-        while (n) put(&o, tmp[--n]);
-        if (left) pad(&o, ' ', fill);
+        while (v) { tmp[--n] = digits[v % base]; v /= base; }
+        if (n == sizeof tmp && f.prec) tmp[--n] = '0';
+        if (f.prec >= 0) f.zero = false;
+        field(&o, &f, pre, tmp + n, (int)sizeof tmp - n, MAX(f.prec - ((int)sizeof tmp - n), 0));
     }
     if (cap) buf[MIN(o.len, cap - 1)] = 0;
     return (int)o.len;

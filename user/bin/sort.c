@@ -1,5 +1,5 @@
 /* sort: Sort lines. -r reverse, -n numeric, -u unique. */
-#include <nova.h>
+#include <xev.h>
 
 static bool rev, num;
 static int cmp(const void *a, const void *b) {

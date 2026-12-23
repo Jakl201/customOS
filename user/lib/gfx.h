@@ -1,6 +1,6 @@
 /* 2D drawing. Pixels in a canvas are premultiplied 0xAARRGGBB; colours passed to functions are straight 0xAARRGGBB. */
 #pragma once
-#include <nova.h>
+#include <xev.h>
 
 struct rect { int x, y, w, h; };
 static inline struct rect R(int x, int y, int w, int h) { return (struct rect){x, y, w, h}; }
@@ -75,7 +75,11 @@ void g_disc(struct canvas *c, float x, float y, float r, u32 col);
 void g_ring(struct canvas *c, float x, float y, float r, float width, u32 col);
 void g_poly(struct canvas *c, const float *xy, int n, u32 col);
 void g_rrectf(struct canvas *c, float x, float y, float w, float h, float r, u32 col);
+#ifdef __XCC__
+static inline float fsqrt(float v) { return (float)sqrt(v); }
+#else
 static inline float fsqrt(float v) { __asm__("sqrtss %0, %0" : "+x"(v)); return v; }
+#endif
 
 /* ---- blur and glass ---- */
 enum glass { GLASS_MENU, GLASS_PANEL, GLASS_DOCK, GLASS_SIDEBAR, GLASS_CONTROL, GLASS_WINDOW, GLASS_CLEAR, GLASS_DARK, GLASS_COUNT };
@@ -121,4 +125,4 @@ void g_note(const struct canvas *c, struct rect r, const char *s, int bytes);
 void icon_draw(struct canvas *c, const char *name, float x, float y, float size); /* full colour, cached */
 const struct canvas *icon_get(const char *name, int size);
 void sym_draw(struct canvas *c, const char *name, float cx, float cy, float size, u32 col); /* line symbols, centred */
-void nova_star(float cx, float cy, float r);                        /* adds the logo outline to the current path */
+void logo_star(float cx, float cy, float r);                        /* adds the logo outline to the current path */

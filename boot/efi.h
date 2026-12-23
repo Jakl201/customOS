@@ -1,7 +1,7 @@
 /* Minimal UEFI definitions written from the UEFI 2.x specification.
- * Only what the NovaOS loader needs; unused table slots are void pointers. */
+ * Only what the Xevyron OS loader needs; unused table slots are void pointers. */
 #pragma once
-#include <nova/types.h>
+#include <xevyron/types.h>
 
 typedef u64 efi_status;
 typedef void *efi_handle;

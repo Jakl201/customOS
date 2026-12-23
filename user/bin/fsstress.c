@@ -1,6 +1,6 @@
 /* fsstress: Test program. Random file operations in /home/stress until killed; every "synced N" line
  * is a promise that mark-N and everything before it is on disk. fsstress [SEED] */
-#include <nova.h>
+#include <xev.h>
 
 static u32 s;
 static u32 rnd(u32 n) { s = s * 1664525 + 1013904223; return (s >> 8) % n; }

@@ -266,7 +266,7 @@ static bool controller_init(struct pci_dev *p, phys_t ring) {
 void hda_init(void) { /* the first controller with something to listen to: graphics cards have one for the monitor */
     phys_t ring = 0, run = 0;
     bool any = false;
-    devfs_add("audio", &audio_ops, NULL);
+    devfs_add("audio", &audio_ops, NULL, 0666);
     for (struct pci_dev *p = pci_devs; p && !present; p = p->next) {
         if (p->cls != 4 || p->sub != 3) continue;
         if (!any) {

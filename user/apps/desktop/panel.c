@@ -1,7 +1,7 @@
 /* Shell surfaces drawn with the toolkit. Every panel is a layer with its own canvas and input state. */
 #include "desktop.h"
 
-static struct panel *P[32];
+static struct panel *P[64];
 static int np;
 
 static void run(struct panel *p) {
@@ -37,7 +37,7 @@ static void run(struct panel *p) {
     } else if (l->on) damage(l->r, l->z);
     if (p->moved) { p->moved = false; panel_place(p, p->next); }
 }
-static void on_mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, int clicks) {
+void panel_mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, int clicks) {
     struct panel *p = (struct panel *)l;
     struct ui *u = &p->u;
     u->mx = x; u->my = y;
@@ -59,7 +59,7 @@ void panel_init(struct panel *p, int lz, int shadow, void (*frame)(struct ui *))
     p->l.z = lz;
     p->l.shadow = shadow;
     p->l.px = &p->px;
-    p->l.mouse = on_mouse;
+    p->l.mouse = panel_mouse;
     p->frame = frame;
     p->u.mx = p->u.my = -1;
     layer_add(&p->l);
@@ -108,11 +108,11 @@ int panels_run(void) {
 }
 void panels_read(struct readout *o) { /* the visible ones, from the bottom to the top */
     g_readout = o;
-    for (int z0 = 0; z0 <= Z_DRAG; z0 += 1000) for (int i = 0; i < np; i++) {
+    for (int z0 = guard_active() ? Z_GUARD : 0; z0 <= Z_GUARD; z0 += 1000) for (int i = 0; i < np; i++) {
         struct panel *p = P[i];
         if (p->l.z / 1000 * 1000 != z0 || !panel_shown(p)) continue;
-        static const char *const names[] = {"=widget", "=window", "=snap", "=dock", "=bar", "=panel", "=menu", "=note", "=dialog"};
-        readout_line(o, p->l.r.x, p->l.r.y, p->l.r.w, p->l.r.h, names[MIN(z0 / 1000, 8)], -1);
+        static const char *const names[] = {"=widget", "=window", "=snap", "=dock", "=bar", "=panel", "=menu", "=note", "=dialog", "=dialog", "=guard"};
+        readout_line(o, p->l.r.x, p->l.r.y, p->l.r.w, p->l.r.h, names[MIN(z0 / 1000, 10)], -1);
         o->mark = o->n;
         o->px = p->px.px; o->dx = p->l.r.x; o->dy = p->l.r.y;
         run(p);

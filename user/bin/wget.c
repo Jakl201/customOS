@@ -1,5 +1,5 @@
 /* wget: Download over HTTP. wget URL [FILE] (- = standard output) */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     u8 *b;

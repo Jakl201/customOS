@@ -1,0 +1,10 @@
+# program|name|title|size|description - widgets of the programs that belong to the system; other applications name theirs in app.conf
+desktop|clock|Clock|small|The time, with hands
+desktop|calendar|Calendar|small|This month
+desktop|system|System|small|Processor, memory, drive, running time
+/apps/monitor|load|Processor Load|wide|The last minutes as a curve
+/apps/monitor|busy|Busy Programs|small|What needs the processor most
+/apps/settings|network|Network|small|Connection, address and traffic
+/apps/files|recent|Recent Files|wide|What was changed last; a click opens it
+/apps/editor|note|Note|small|Shows Note.txt from Documents; a click edits it
+/apps/paint|picture|Pictures|wide|One after another from your Pictures folder

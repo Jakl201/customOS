@@ -1,0 +1,125 @@
+# The library
+
+Every program contains the same library. The headers in `/sys/sdk/include` are the reference: each function has its description beside it. In Studio, put the cursor on a name and press `F1`. This page shows how the parts belong together.
+
+| Header | For |
+|---|---|
+| `<stdio.h>`, `<stdlib.h>`, `<unistd.h>`, … | Standard C and POSIX, see [PORTING.md](PORTING.md) |
+| `<xev.h>` | The system itself: files, processes, threads, memory, settings, messages, sound, network |
+| `<gfx.h>` | Drawing: shapes, paths, text, pictures, glass |
+| `<gui.h>` | Windows, controls, menus, widgets, applications; includes the two above |
+| `<code.h>` | A field for long texts and program code |
+| `<debug.h>` | A debugger as a library |
+| `<project.h>` | Projects of Studio and `xdev` |
+
+## Errors
+
+Functions of `<xev.h>` return a negative error number: `-ENOENT`, `-EACCES`. There is no `errno` for them. `strerror(e)` gives the short text, `error_text(e)` a sentence for people. The POSIX headers follow POSIX: `-1` and `errno`.
+
+## A window
+
+```c
+#include <gui.h>
+
+static int n;
+static void frame(struct ui *u) {
+    ui_titlebar(u, "Counter");
+    ui_menu(u, "Counter");
+    if (ui_command(u, "Count", "Ctrl+Plus", 0)) n++;
+    char s[32];
+    snprintf(s, sizeof s, "%d", n);
+    if (ui_button(u, R(20, TITLE_H + 20, 160, 32), s)) n++;
+}
+int main(void) {
+    static struct app a = {.title = "Counter", .icon = "app:org.example.counter", .w = 200, .h = 120, .frame = frame};
+    return app_run(&a);
+}
+```
+
+`frame()` describes the whole window every time something happens: input, a change of size, another theme. A control is drawn and asked in the same call; nothing has to be created, connected or freed. From this follow a few rules:
+
+- Keep the state in your own variables. The toolkit remembers only which control is pressed and which field has the cursor.
+- A control is known by its place. When something that was drawn earlier in the same frame has to change, set `u->again = true`; the frame is then run once more before it is shown.
+- `app_redraw()` asks for a new frame when something has happened elsewhere, for example in `tick` or `on_fd`. An application that shows nothing new uses no processor time.
+- `frame()` has to return quickly. Work that takes longer belongs in a thread, see below.
+- Colours come from `T` (`T.text`, `T.card`, `T.accent`, …). They follow the theme the user has chosen.
+
+Coordinates are pixels from the upper left corner of the window. The window has no frame of its own: the three round buttons lie on your content, `ui_titlebar`, `ui_header` or `ui_sidebar` leave room for them.
+
+| Want | Call |
+|---|---|
+| Structure | `ui_sidebar`, `ui_side_item`, `ui_header`, `ui_status`, `ui_card`, `ui_heading` |
+| Controls | `ui_button`, `ui_button2`, `ui_switch`, `ui_slider`, `ui_segmented`, `ui_tool` with `ui_capsule` |
+| Text | `ui_field`, `ui_search`, `ui_secret`, `ui_text` (wrapped), `ui_code` |
+| Lists | draw the lines yourself, `ui_click(u, r)` for each, `ui_scroll` at the end |
+| Questions | `ui_dialog`, `ui_prompt`, `ui_filedialog`, `ui_sheet`: call them in every frame while they are open |
+| Menus | `ui_menu`, `ui_command`, `ui_separator`, `ui_submenu`; `ui_popup_open` and `ui_popup` for a context menu |
+| Movement | `ui_anim` returns a value on its way to another one |
+| Files dropped on the window | `.on_drop` |
+
+A menu belongs to the menu bar at the top of the screen. Its commands work with their shortcut even when the menu is closed.
+
+## Drawing
+
+`u->c` is the canvas of the window. `g_fill`, `g_round`, `g_line`, `g_disc`, `g_text`, `g_text_fit` are enough for most things. Anything else is a path:
+
+```c
+struct paint p = linear(0xFF2F8BFF, 0xFF7A5CFF, 0, 0, 0, 100);
+path_new(20, 60, 1, 1);          /* origin and scale */
+path_move(0, 0); path_cubic(30, -40, 70, -40, 100, 0); path_line(50, 80);
+g_path(&u->c, &p);
+```
+
+Colours are `0xAARRGGBB`. To draw only inside a rectangle set `u->c.clip = r_and(u->c.clip, r)` and restore it afterwards. Symbols (`sym_draw`) and icons (`icon_draw`) have names; those in use are in `app.conf` files and in `user/lib/icons.c`.
+
+## Work in the background
+
+```c
+static struct thread t;
+static int done[2];
+static void work(void *arg) { /* slow */ write(done[1], "x", 1); }
+static void finished(int fd) { char c; read(fd, &c, 1); thread_join(&t); app_redraw(); }
+/* in main:  pipe(done); app.fds[app.nfds++] = done[0]; app.on_fd = finished; */
+```
+
+`app_run` watches the descriptors in `fds`. Pipes, sockets, ports and terminals can all be there. The example **Fetch** is complete.
+
+Only the main thread may call functions that begin with `ui_`, `g_`, `path_` or `app_`.
+
+## Files
+
+`read_file` and `write_file` handle whole files. `write_file` writes beside the old one and then takes its place, so nobody ever sees half a file. `dir_list` returns a sorted folder. `copy_tree`, `move_tree`, `remove_tree` and `trash_put` work on folders too.
+
+`/home` is always the folder of the user who runs the program. For data of the application use `getenv("APP_DATA")`, see [APPLICATIONS.md](APPLICATIONS.md#data).
+
+`conf_get` and `conf_set` read and change lines of the form `key=value`.
+
+## Programs
+
+```c
+char *argv[] = {"wc", "-l", "/home/list.txt", NULL};
+int out[2], status;
+pipe(out);
+int pid = spawn("/bin/wc", argv, (int[]){0, out[1], 2}, 0);
+close(out[1]);
+/* read from out[0], then */
+waitpid(pid, &status, 0);
+```
+
+A program inherits only the three descriptors it is given. There is no `fork`. An application needs the permission `programs` for this.
+
+Programs find each other through ports: `port_open` with a name, `port_find`, `port_send`, `port_recv`. A message has a fixed size. `notify(title, text)` shows a notification.
+
+## Rights
+
+A program runs as the user who started it. `cred_get` says who that is. Something that needs an administrator is done by a program of the system: `admin_start` shows the question for the password and runs a command only after it was answered. An application never sees the password.
+
+## Sound and network
+
+`wav_open`, `wav_read` and `/dev/audio` play sound: 48,000 frames per second, 16 bit, two channels. `sound_wav` plays a file.
+
+`http_get` loads an address. `tcp_connect` returns a descriptor for `read` and `write`. Servers use `<sys/socket.h>`.
+
+## What stays the same
+
+The version of the interface is `XEV_VERSION_NUMBER` in `<xev.h>`. Before version 1.0 it may change; the changelog names every change. Programs contain the library, so an old program is affected only when a system call changes.

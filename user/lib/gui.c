@@ -8,6 +8,12 @@ static int server, server_pid, win, shm_id;
 static struct canvas back, surf;
 static bool redraw, quitting, lost;
 
+void read_answer(const char *text, size_t n) {
+    int fd = open(READ_FILE, O_WRONLY | O_TRUNC);
+    if (fd < 0) return;
+    write_all(fd, text, n);
+    close(fd);
+}
 int desktop_port(void) {
     for (int i = 0; i < 100; i++) {
         int p = port_find("desktop");
@@ -171,7 +177,10 @@ static bool attach(void) {
         if (m.type != GUI_CREATED) continue;
         win = m.d[0];
         server_pid = m.pid;
-        post_text(GUI_ICON, A->icon);
+        const char *id = getenv("APP_ID");
+        char icon[48];
+        snprintf(icon, sizeof icon, "app:%s", id ? id : "");
+        post_text(GUI_ICON, id ? icon : A->icon);
         post_text(GUI_TITLE, A->title);
         set_size(m.d[1], m.d[2]);
         bar_sent.n = 0; sent_ng = -1; sent_lx = 0;
@@ -191,7 +200,7 @@ static void frame(void) {
     U.live = R(0, 0, U.w, U.h);
     U.ng = 0;
     U.lx = U.ly = TITLE_H / 2;
-    U.grip = TITLE_H;
+    U.grip = A->flags & WIN_WIDGET ? 0 : TITLE_H; /* the desktop itself moves widgets */
     g_clear(&U.c, U.live, premul(T.bg));
     bar.n = 0;
     M.in_popup = false;
@@ -291,7 +300,7 @@ static bool handle(struct msg *m, int *rw, int *rh) {
         for (int i = 0; i < 5; i++) { o.n = 0; frame(); if (!redraw) break; } /* until nothing changes any more */
         g_readout = NULL;
         redraw = true; /* what has been drawn is not on the screen yet */
-        write_file(READ_FILE, text, o.n);
+        read_answer(text, o.n);
         port_send(m->d[1], &r);
         return false;
     }
@@ -318,6 +327,7 @@ int app_run(struct app *a) {
     int cursor = CUR_ARROW, blink = 0;
     bool fresh = true;
     while (!quitting) {
+        if (lost && A->flags & WIN_WIDGET) return 1; /* the next desktop starts its own */
         if (lost) { win = 0; if (!attach()) return 1; fresh = true; }
         for (int i = 0; redraw && !quitting && i < 20; i++) { frame(); if (!U.again) break; }
         if (quitting) break;
@@ -346,4 +356,35 @@ int app_run(struct app *a) {
     }
     if (win) post_ints(GUI_DESTROY, 0, 0, 0, 0);
     return 0;
+}
+
+/* ---- widgets ---- */
+int widget_run(const struct widget *list, int n, int argc, char **argv) {
+    static struct app a;
+    if (argc < 4 || strcmp(argv[1], "--widget")) return -1;
+    struct rect r = widget_size(atoi(argv[3]));
+    for (int i = 0; i < n; i++) if (!strcmp(list[i].name, argv[2])) {
+        a = (struct app){.title = list[i].name, .icon = "program", .w = r.w, .h = r.h, .flags = WIN_FIXED | WIN_WIDGET, .frame = list[i].frame, .tick = list[i].tick, .tick_ms = list[i].tick ? list[i].tick_ms : 0};
+        return app_run(&a);
+    }
+    die("%s: there is no widget %s", argv[0], argv[2]);
+}
+void widget_ground(struct ui *u, u32 col) {
+    struct rect r = R(0, 0, u->w, u->h);
+    ui_glass(u, r, WIDGET_RADIUS, GLASS_CLEAR);
+    g_round(&u->c, r, WIDGET_RADIUS, col ? col : T.dark ? 0xD8191A1E : 0xF2FFFFFF);
+}
+void widget_open(const char *arg) { post_text(GUI_OPEN, arg ? arg : ""); }
+
+/* ---- what only an administrator may do ---- */
+int admin_start(const char *reason, char *const argv[], const char *input) {
+    char *a[48] = {"/apps/authorize"};
+    int n = 1, p[2] = {-1, -1};
+    if (input) { if (pipe(p)) return -EMFILE; a[n++] = "--input"; }
+    a[n++] = (char *)(u64)reason;
+    for (int i = 0; argv[i] && n < 47; i++) a[n++] = argv[i];
+    struct spawn_opts o = {.fds = {input ? p[0] : -1, 1, 2}};
+    int pid = spawn_with(a[0], a, &o);
+    if (input) { close(p[0]); if (pid > 0) write(p[1], input, strlen(input)); close(p[1]); }
+    return pid;
 }

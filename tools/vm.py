@@ -1,4 +1,4 @@
-"""Drive NovaOS inside QEMU: serial console, QMP input and screenshots. Used by run.py and test.py."""
+"""Drive Xevyron OS inside QEMU: serial console, QMP input and screenshots. Used by run.py and test.py."""
 import itertools, json, os, re, shutil, socket, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,17 +15,17 @@ def firmware():
 
 def fresh_vars():
     """A new UEFI variable store for one machine. The firmware appends about 4 KB per boot and after some 58 boots
-    spends more than ten seconds compacting the store, which looks like a hang. NovaOS keeps nothing in it."""
+    spends more than ten seconds compacting the store, which looks like a hang. Xevyron OS keeps nothing in it."""
     os.makedirs(OUT, exist_ok=True); p = os.path.join(OUT, 'uefi-vars-%d-%d.fd' % (os.getpid(), next(_serial)))
     shutil.copyfile(firmware()[2], p); return p
 
 _serial = itertools.count()
 _accel = None
 def default_accel():
-    """Hardware virtualisation when this machine offers it, emulation otherwise. NOVA_ACCEL overrides."""
+    """Hardware virtualisation when this machine offers it, emulation otherwise. XEV_ACCEL overrides."""
     global _accel
     if not _accel:
-        _accel = os.environ.get('NOVA_ACCEL')
+        _accel = os.environ.get('XEV_ACCEL')
     if not _accel:
         p = subprocess.Popen([build.tool('qemu-system-x86_64'), '-accel', 'whpx', '-machine', 'q35', '-display', 'none', '-S', '-nodefaults'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try: p.wait(1.0); _accel = 'tcg'
@@ -76,10 +76,11 @@ class VM:
         self.log = b''; self.pos = 0; self.logfile = log; self.told = 0; self.said = set(); self.news = []
         # The harness listens and QEMU connects, so no other process can take a port in between.
         ls = [socket.create_server(('127.0.0.1', 0)) for _ in range(2)]; sp, qp = (s.getsockname()[1] for s in ls)
-        a = list(args) if args else base_args(image or os.path.join(OUT, 'novaos.img'), snapshot=snapshot, volatile=True, **kw)
+        self.image = image or os.path.join(OUT, 'xevyron.img')
+        a = list(args) if args else base_args(image or os.path.join(OUT, 'xevyron.img'), snapshot=snapshot, volatile=True, **kw)
         a += ['-display', 'none', '-serial', 'tcp:127.0.0.1:%d' % sp, '-qmp', 'tcp:127.0.0.1:%d' % qp, *([] if reboot else ['-no-reboot'])] + list(extra)
         self.fwlog = os.path.join(OUT, 'firmware-%d-%d.log' % (os.getpid(), next(_serial))); a += ['-debugcon', 'file:' + self.fwlog, '-global', 'isa-debugcon.iobase=0x402']
-        if cmdline: a += ['-fw_cfg', 'name=opt/nova/cmdline,string=' + cmdline.replace(',', ',,')]
+        if cmdline: a += ['-fw_cfg', 'name=opt/xevyron/cmdline,string=' + cmdline.replace(',', ',,')]
         self.tmpvars = next(x.split('file=')[1].split(',')[0] for x in a if 'uefi-vars' in x)
         self.p = subprocess.Popen(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.dog = threading.Timer(limit, self.p.kill); self.dog.daemon = True; self.dog.start()  # hard limit: a hung guest never hangs the caller

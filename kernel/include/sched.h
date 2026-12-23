@@ -1,6 +1,6 @@
 #pragma once
-#include <nova/types.h>
-#include <nova/abi.h>
+#include <xevyron/types.h>
+#include <xevyron/abi.h>
 #include <cpu.h>
 #include <mm.h>
 
@@ -54,6 +54,8 @@ struct thread {
     u64 cpu_ns, last_in, slept_at;
     const char *name;
     u64 uentry, uarg, ustack;
+    struct regs *uregs;         /* while it is stopped */
+    bool step;
 };
 extern struct thread *current;
 extern bool need_resched;
@@ -67,7 +69,7 @@ struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg);
 NORETURN void thread_exit(void);
 void thread_ready(struct thread *t);
 void sleep_ns(u64 ns);
-void return_to_user_work(void);
+void return_to_user_work(struct regs *r);
 u64  sched_switches(void);
 u64  sched_idle_ns(void);
 u32  sched_thread_count(void);
@@ -88,10 +90,28 @@ struct proc {
     int exit_code;
     struct waitq child_wait;
     u64 cpu_ns, start_ns;
+    struct cred cred;
+    char confine[128], ground[128];    /* with DENY_FILES: the folder it may use, and the one it was started from, to read */
+    char granted[PATH_MAX];            /* and a file the user has opened with it */
+    u64 limit[LIMIT_COUNT];
+    bool stopped, stop_asked;   /* no thread goes back to its program; it should become so */
+    struct waitq resume;
+    struct proc *tracer;
+    struct dbgevent event;      /* kind 0: nothing new */
+    struct waitq event_wait;
 };
 extern struct proc *proc_list;
+static inline struct proc *self(void) { return current ? current->proc : NULL; }
+static inline bool is_system(void) { struct proc *p = self(); return !p || !p->cred.uid; }
+bool proc_may_control(const struct proc *p);    /* the current one may end, stop or debug p */
+int  proc_signal(int pid, int how);
+void proc_stop_here(struct regs *r, u32 kind, int vec, u64 addr);
+i64  debug_call(int op, int pid, u64 addr, u64 buf, u64 size);
+void crash_record(const struct regs *r, u64 addr);
+i64  crash_list(u64 after, u64 buf, u64 max);
 
-int  proc_spawn(const char *path, char *const argv[], int argc, const struct spawn_opts *o, struct proc *parent);
+/* argv: argc arguments and envc variables of the environment. The strings in o are already in the kernel. */
+int  proc_spawn(const char *path, char *const argv[], int argc, int envc, const struct spawn_opts *o, struct proc *parent);
 struct proc *proc_find(int pid);
 int  proc_kill(int pid, int code);
 void proc_kill_current(int code);

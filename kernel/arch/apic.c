@@ -189,21 +189,10 @@ void time_init(void) {
     klog("time: TSC %lu.%03lu MHz via %s, APIC timer %u kHz, epoch %ld\n", tsc_hz / 1000000, tsc_hz / 1000 % 1000, with, lapic_hz / 1000, epoch0);
 }
 
-static void timer_irq(void *arg) { (void)arg; input_tick(); acpi_tick(); sched_tick(); }
+static void timer_irq(void *arg) { (void)arg; random_stir(rdtsc()); input_tick(); acpi_tick(); sched_tick(); }
 void apic_timer_start(u32 hz) {
     int v = irq_alloc(timer_irq, NULL, "timer");
     lw(0x3E0, 3);
     lw(0x320, (u32)v | 1 << 17);  /* periodic */
     lw(0x380, MAX(lapic_hz / hz, 1u));
-}
-
-/* xorshift* mixed with timing jitter and RDRAND when present. Not a cryptographic generator. */
-u64 random_u64(void) {
-    static u64 s = 0x9E3779B97F4A7C15ull;
-    u64 hw = 0;
-    if (cpu.rdrand) __asm__ volatile("rdrand %0" : "=r"(hw) :: "cc");
-    s ^= rdtsc() ^ hw ^ (u64)epoch0 << 32;
-    if (!s) s = 1;
-    s ^= s >> 12; s ^= s << 25; s ^= s >> 27;
-    return s * 0x2545F4914F6CDD1Dull;
 }

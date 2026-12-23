@@ -1,5 +1,5 @@
 /* Name resolution, TCP convenience functions and a small HTTP client. */
-#include <nova.h>
+#include <xev.h>
 
 void ip_str(char *o, u32 ip) { snprintf(o, 16, "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255); }
 bool ip_parse(const char *s, u32 *ip) {

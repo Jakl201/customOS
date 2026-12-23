@@ -1,0 +1,3 @@
+# Commands of the system at fixed times. A user has their own list in .config/crontab in the home folder.
+# MINUTE HOUR DAY MONTH WEEKDAY COMMAND
+#   0 3 * * *   every night at three     */10 * * * *   every ten minutes     30 8 * * 1-5   Monday to Friday at half past eight

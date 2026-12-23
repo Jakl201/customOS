@@ -12,7 +12,7 @@ struct sheet {
 };
 struct paper { const char *id, *name; u32 sky[3]; int n; struct sheet s[7]; };
 static const struct paper papers[] = {
-    {"flow", "Nova Flow", {0xFF6FA6D6, 0xFFB9D3E8, 0xFF2D7FD0}, 7, {
+    {"flow", "Xevyron Flow", {0xFF6FA6D6, 0xFFB9D3E8, 0xFF2D7FD0}, 7, {
         {1.52f, 1.28f, 1.42f, 1.00f, false, .62f, .30f, .85f, .20f, {0xFF9ED8F7, 0xFF3FA4EC, 0xFF1567CF, 0xFF0A3E9E}},
         {1.62f, 1.38f, 1.32f, 1.00f, false, .34f, .45f, .55f, .26f, {0xFF7FD6F2, 0xFF1E93E6, 0xFF0B55C4, 0xFF083A9A}},
         {1.66f, 1.52f, 1.26f, 1.06f, false, .55f, .35f, .80f, .30f, {0xFFB7ECFA, 0xFF35B3EE, 0xFF0F6BDA, 0xFF0A3BA6}},

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Host-side NovaFS implementation: format, read, write and check volumes. Layout: include/nova/novafs.h
+"""Host-side NovaFS implementation: format, read, write and check volumes. Layout: include/xevyron/novafs.h
 
   python tools/novafs.py IMAGE ls [PATH] | cat PATH | check | tree
 """
 import struct, sys, time
 
 B = 4096; MAGIC = b'NOVAFS01'; JMAGIC = b'NOVAJRNL'; NDIR = 12; PTRS = 1024; FILE, DIR = 1, 2
-SB = struct.Struct('<8s2I2I2I3I3I2I2I'); INO = struct.Struct('<2IQ2q2I14I32x')
+SB = struct.Struct('<8s2I2I2I3I3I2I2I'); INO = struct.Struct('<2IQ2q2I14I3I20x'); MODE = 0x10000 # set as soon as an inode knows its owner
 SBF = 'magic version bsize blocks inodes jstart jblocks ibm bbm bbmn itab itabn data freeb freei state mounts'.split()
 
 class Inode:
-    def __init__(s, ino, raw): s.ino = ino; v = INO.unpack(raw); s.type, s.nlink, s.size, s.mtime, s.ctime, s.blocks, _ = v[:7]; s.ptr = list(v[7:])
-    def pack(s): return INO.pack(s.type, s.nlink, s.size, s.mtime, s.ctime, s.blocks, 0, *s.ptr)
+    def __init__(s, ino, raw): s.ino = ino; v = INO.unpack(raw); s.type, s.nlink, s.size, s.mtime, s.ctime, s.blocks, _ = v[:7]; s.ptr = list(v[7:21]); s.uid, s.gid, s.mode = v[21:]
+    def pack(s): return INO.pack(s.type, s.nlink, s.size, s.mtime, s.ctime, s.blocks, 0, *s.ptr, s.uid, s.gid, s.mode)
 
 class NovaFS:
     """Works on an open binary file at a byte offset. Writes are direct: only use on unmounted images."""
@@ -38,7 +38,7 @@ class NovaFS:
         for i in range(inodes, B*8): im[i >> 3] |= 1 << (i & 7)
         for i in range(bbmn): self.wb(bbm + i, bytes(bm[i*B:(i+1)*B]))
         self.wb(ibm, bytes(im)); self.wb(1, struct.pack('<8sQII', JMAGIC, 0, 0, 0))
-        root = Inode(1, bytes(128)); root.type = DIR; root.nlink = 1; root.mtime = root.ctime = int(time.time())
+        root = Inode(1, bytes(128)); root.type = DIR; root.nlink = 1; root.mode = MODE | 0o755; root.mtime = root.ctime = int(time.time())
         self.wb(itab, bytes(128) + root.pack())
         self.wb(0, SB.pack(MAGIC, 1, B, blocks, inodes, 1, jb, ibm, bbm, bbmn, itab, itabn, data, blocks - data, inodes - 2, 1, 0))
 
@@ -114,12 +114,16 @@ class NovaFS:
         if not d: d = self.mkdir(head)
         n = next(k for k in range(2, self.sb['inodes']) if not self.im[k >> 3] >> (k & 7) & 1)
         self.im[n >> 3] |= 1 << (n & 7); self.sb['freei'] -= 1
-        i = Inode(n, bytes(128)); i.type = typ; i.nlink = 1; i.mtime = i.ctime = int(time.time()); self.put(i)
+        i = Inode(n, bytes(128)); i.type = typ; i.nlink = 1; i.uid, i.gid, i.mode = d.uid, d.gid, MODE | (0o755 if typ == DIR else 0o644); i.mtime = i.ctime = int(time.time()); self.put(i)
         raw = bytearray(self.read(d)); nb = name.encode(); rec = (struct.pack('<IBBH', n, typ, len(nb), 0) + nb).ljust(256, b'\0')
         for o in range(0, len(raw), 256):
             if raw[o:o+4] == b'\0\0\0\0': raw[o:o+256] = rec; break
         else: raw += rec
         self.store(d, bytes(raw)); return i
+    def own(self, path, uid, gid, mode):
+        """Whose a file is and who may do what with it."""
+        i = self.find(path)
+        if (i.uid, i.gid, i.mode) != (uid, gid, MODE | mode): i.uid, i.gid, i.mode = uid, gid, MODE | mode; self.put(i)
     def mkdir(self, path): return self.find(path) or self.create(path, DIR)
     def write(self, path, data):
         i = self.find(path)

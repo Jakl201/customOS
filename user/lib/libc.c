@@ -1,10 +1,12 @@
 /* Process start-up, threads, buffered output, files, time, configuration. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv);
-NORETURN void nova_main(int argc, char **argv) { exit(main(argc, argv)); }
+char **environ;
+NORETURN void xev_main(int argc, char **argv) { environ = argv + argc + 1; exit(main(argc, argv)); }
 NORETURN void _exit(int code) { SC(exit, code); for (;;) {} }
-NORETURN void exit(int code) { flush(); _exit(code); }
+void (*at_exit)(void); /* the standard library has more to do, when it is used */
+NORETURN void exit(int code) { if (at_exit) at_exit(); flush(); _exit(code); }
 
 /* ---- threads ---- */
 void mutex_lock(struct mutex *m) {
@@ -36,11 +38,43 @@ void thread_join(struct thread *t) {
 }
 
 int spawn(const char *path, char *const argv[], const int fds[3], u32 flags) {
-    struct spawn_opts o = {{0, 1, 2}, flags};
-    flush();
+    struct spawn_opts o = {.fds = {0, 1, 2}, .flags = flags};
     if (fds) for (int i = 0; i < 3; i++) o.fds[i] = fds[i];
-    return (int)SC(spawn, path, argv, &o);
+    return spawn_with(path, argv, &o);
 }
+int spawn_with(const char *path, char *const argv[], struct spawn_opts *o) {
+    flush();
+    if (!o->envp) o->envp = environ;
+    return (int)SC(spawn, path, argv, o);
+}
+
+/* ---- environment ---- */
+static bool env_own; /* the list is in memory of our own */
+static char **env_at(const char *name) {
+    size_t l = strlen(name);
+    for (char **e = environ; e && *e; e++) if (!strncmp(*e, name, l) && (*e)[l] == '=') return e;
+    return NULL;
+}
+char *getenv(const char *name) { char **e = env_at(name); return e ? *e + strlen(name) + 1 : NULL; }
+int setenv(const char *name, const char *value, int replace) {
+    char **e = env_at(name);
+    if (e && !replace) return 0;
+    size_t l = strlen(name) + strlen(value) + 2, n = 0;
+    char *s = malloc(l);
+    if (!s) return -ENOMEM;
+    snprintf(s, l, "%s=%s", name, value);
+    if (e) { *e = s; return 0; }
+    while (environ && environ[n]) n++;
+    char **list = env_own ? realloc(environ, (n + 2) * sizeof *list) : malloc((n + 2) * sizeof *list);
+    if (!list) { free(s); return -ENOMEM; }
+    if (!env_own && n) memcpy(list, environ, n * sizeof *list);
+    list[n] = s;
+    list[n + 1] = NULL;
+    environ = list;
+    env_own = true;
+    return 0;
+}
+int unsetenv(const char *name) { for (char **e; (e = env_at(name));) do e[0] = e[1]; while (*++e); return 0; }
 int spawn_simple(const char *path, const char *arg) {
     char *argv[] = {(char *)path, (char *)arg, NULL};
     return spawn(path, argv, NULL, SPAWN_DETACH);
@@ -107,7 +141,7 @@ NORETURN void die(const char *fmt, ...) {
     fdprintf(2, "%s\n", b);
     exit(1);
 }
-const char *strerror(int e) {
+char *strerror(int e) {
     if (e < 0) e = -e;
     static const struct { int e; const char *s; } t[] = {
         {EPERM, "operation not permitted"}, {ENOENT, "no such file or directory"}, {EINTR, "interrupted"}, {EIO, "input/output error"},
@@ -119,15 +153,17 @@ const char *strerror(int e) {
         {ENOTEMPTY, "directory not empty"}, {EMSGSIZE, "message too long"}, {EADDRINUSE, "address in use"}, {ENETDOWN, "network is down"},
         {ENETUNREACH, "network unreachable"}, {ECONNRESET, "connection reset"}, {ENOTCONN, "not connected"}, {ETIMEDOUT, "timed out"},
         {ECONNREFUSED, "connection refused"}, {EHOSTUNREACH, "host unreachable"}, {EISCONN, "already connected"},
+        {EDOM, "argument out of domain"}, {ERANGE, "result out of range"}, {EILSEQ, "invalid text"}, {ESRCH, "no such process"}, {EDEADLK, "it would wait forever"}, {ENOTSOCK, "not a socket"},
+        {EOPNOTSUPP, "not supported"}, {EAFNOSUPPORT, "address family not supported"}, {EPROTONOSUPPORT, "protocol not supported"}, {ENOPROTOOPT, "option not supported"}, {EOVERFLOW, "value too large"},
     };
-    for (u32 i = 0; i < ARRAY_LEN(t); i++) if (t[i].e == e) return t[i].s;
-    return "unknown error";
+    for (u32 i = 0; i < ARRAY_LEN(t); i++) if (t[i].e == e) return (char *)t[i].s;
+    return (char *)"unknown error";
 }
 const char *error_text(int e) {
     static const struct { int e; const char *s; } t[] = {
         {EPERM, "This is not permitted."}, {EACCES, "This is not permitted."}, {ENOENT, "There is no item with this name."}, {EEXIST, "There is already an item with this name."},
         {EIO, "The disk reported an error."}, {ENOSPC, "The disk is full."}, {EROFS, "This place can only be read."}, {ENOMEM, "There is not enough free memory."},
-        {ENOEXEC, "This is not a program for NovaOS."}, {EBUSY, "It is in use."}, {ENODEV, "The device is not available."}, {ENOTDIR, "It is not a folder."}, {EISDIR, "It is a folder."},
+        {ENOEXEC, "This is not a program for Xevyron OS."}, {EBUSY, "It is in use."}, {ENODEV, "The device is not available."}, {ENOTDIR, "It is not a folder."}, {EISDIR, "It is a folder."},
         {ENOTEMPTY, "The folder is not empty."}, {EFBIG, "The file is too big."}, {ENAMETOOLONG, "The name is too long."}, {EINVAL, "This is not possible."},
         {ENETDOWN, "There is no connection to the network."}, {ENETUNREACH, "There is no connection to the network."}, {EHOSTUNREACH, "The server cannot be reached."},
         {ETIMEDOUT, "The server does not answer."}, {ECONNREFUSED, "The server refused the connection."}, {ECONNRESET, "The connection was interrupted."}, {EPIPE, "The connection was interrupted."},
@@ -163,9 +199,22 @@ u8 *read_file(const char *path, size_t *size) {
 int write_file(const char *path, const void *data, size_t n) {
     char tmp[PATH_MAX];
     snprintf(tmp, sizeof tmp, "%s.new", path);
+    struct stat old, st;
+    bool had = !stat(path, &old);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC);
+    if (fd == -EACCES && had) { /* not in this folder, but the file itself: it was opened with this program */
+        if ((fd = open(path, O_WRONLY | O_TRUNC)) < 0) return fd;
+        int w = write_all(fd, data, n);
+        close(fd);
+        return w;
+    }
     if (fd < 0) return fd;
-    int e = write_all(fd, data, n);
+    int e = 0;
+    if (had && !fstat(fd, &st)) { /* the new file is for the same people as the old one, before anything is in it */
+        if (old.uid != st.uid) chown(tmp, old.uid, old.gid);
+        if (old.mode != st.mode) e = chmod(tmp, old.mode);
+    }
+    if (!e) e = write_all(fd, data, n);
     close(fd);
     if (!e) e = rename(tmp, path);
     if (e) unlink(tmp);
@@ -234,7 +283,7 @@ void sort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *
 }
 
 /* ---- time ---- */
-void time_split(i64 t, struct tm *o) {
+void time_split(i64 t, struct date *o) {
     i64 d = t / 86400, s = t % 86400;
     if (s < 0) { s += 86400; d--; }
     o->hour = (int)(s / 3600); o->min = (int)(s / 60 % 60); o->sec = (int)(s % 60);
@@ -248,7 +297,7 @@ void time_split(i64 t, struct tm *o) {
 }
 /* Central European summer time runs from the last Sunday of March to the last Sunday of October, 01:00 UTC. */
 static bool eu_dst(i64 now) {
-    struct tm t, l;
+    struct date t, l;
     time_split(now, &t);
     if (t.mon < 3 || t.mon > 10) return false;
     if (t.mon > 3 && t.mon < 10) return true;
@@ -260,18 +309,20 @@ static bool eu_dst(i64 now) {
 }
 /* United States: from the second Sunday of March to the first Sunday of November, 02:00 local time. */
 static bool us_dst(i64 local) {
-    struct tm t;
+    struct date t;
     time_split(local, &t);
     int first = 1 + (7 - (t.wday - (t.day - 1) % 7 + 7) % 7) % 7, day = t.mon == 3 ? first + 7 : first; /* first Sunday of the month */
     if (t.mon == 3) return t.day > day || (t.day == day && t.hour >= 2);
     if (t.mon == 11) return t.day < day || (t.day == day && t.hour < 1);
     return t.mon > 3 && t.mon < 11;
 }
-int timezone_offset(void) { /* a number of minutes, or the name of a zone with summer time */
+int timezone_offset(void) { bool summer; return timezone_offset_at(time_now(), &summer); }
+int timezone_offset_at(i64 t, bool *summer) { /* a number of minutes, or the name of a zone with summer time */
     static const struct { const char *name; int min; bool us; } z[] = {{"GMT", 0, false}, {"CET", 60, false}, {"EET", 120, false}, {"EST", -300, true}, {"CST", -360, true}, {"MST", -420, true}, {"PST", -480, true}};
     char v[16];
+    *summer = false;
     if (!config_get("timezone", v, sizeof v)) return 0;
-    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (!strcmp(v, z[i].name)) return (z[i].min + ((z[i].us ? us_dst(time_now() + z[i].min * 60) : eu_dst(time_now())) ? 60 : 0)) * 60;
+    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (!strcmp(v, z[i].name)) { *summer = z[i].us ? us_dst(t + z[i].min * 60) : eu_dst(t); return (z[i].min + (*summer ? 60 : 0)) * 60; }
     return atoi(v) * 60;
 }
 
@@ -284,9 +335,8 @@ void clock_apply(void) { /* the clock of the computer counts in UTC, or in local
 }
 
 /* ---- configuration ---- */
-#define CONF "/etc/nova.conf"
-bool config_get(const char *key, char *out, size_t cap) {
-    char *f = (char *)read_file(CONF, NULL);
+bool conf_get(const char *file, const char *key, char *out, size_t cap) {
+    char *f = (char *)read_file(file, NULL);
     size_t kl = strlen(key);
     bool ok = false;
     for (char *p = f; p && *p && !ok;) {
@@ -299,8 +349,8 @@ bool config_get(const char *key, char *out, size_t cap) {
     free(f);
     return ok;
 }
-int config_set(const char *key, const char *value) {
-    char *f = (char *)read_file(CONF, NULL), *o = malloc((f ? strlen(f) : 0) + strlen(key) + strlen(value) + 8);
+int conf_set(const char *file, const char *key, const char *value) {
+    char *f = (char *)read_file(file, NULL), *o = malloc((f ? strlen(f) : 0) + strlen(key) + (value ? strlen(value) : 0) + 8);
     size_t kl = strlen(key), n = 0;
     if (!o) { free(f); return -ENOMEM; }
     for (char *p = f; p && *p;) {
@@ -310,10 +360,24 @@ int config_set(const char *key, const char *value) {
         if (!e) break;
         p = e + 1;
     }
-    n += (size_t)snprintf(o + n, kl + strlen(value) + 4, "%s=%s\n", key, value);
-    int e = write_file(CONF, o, n);
+    if (value) n += (size_t)snprintf(o + n, kl + strlen(value) + 4, "%s=%s\n", key, value);
+    int e = write_file(file, o, n);
     free(f);
     free(o);
+    return e;
+}
+bool config_of_system(const char *key) {
+    static const char *const keys[] = {"timezone", "clock", "hostname", "autologin", "sudo", "timesync", "timeserver"};
+    for (int i = 0; i < (int)ARRAY_LEN(keys); i++) if (!strcmp(keys[i], key)) return true;
+    return false;
+}
+bool config_get(const char *key, char *out, size_t cap) {
+    return (!config_of_system(key) && conf_get(CONFIG_USER, key, out, cap)) || conf_get(CONFIG_SYSTEM, key, out, cap);
+}
+int config_set(const char *key, const char *value) {
+    if (config_of_system(key)) return conf_set(CONFIG_SYSTEM, key, value);
+    int e = conf_set(CONFIG_USER, key, value);
+    if (e == -ENOENT) { mkdir("/home/.config"); e = conf_set(CONFIG_USER, key, value); }
     return e;
 }
 

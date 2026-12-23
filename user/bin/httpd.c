@@ -1,5 +1,5 @@
 /* httpd: Small web server for a directory. httpd [PORT] [DIR] */
-#include <nova.h>
+#include <xev.h>
 
 static void serve(int fd, const char *root) {
     char q[2048], path[PATH_MAX], h[256];
@@ -18,7 +18,7 @@ static void serve(int fd, const char *root) {
     if (!er && st.type == FT_DIR) {
         const char *ok = "HTTP/1.0 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\r\n";
         write_all(fd, ok, strlen(ok));
-        fdprintf(fd, "<!doctype html><title>NovaOS</title><h1>NovaOS: %s</h1><ul>", u);
+        fdprintf(fd, "<!doctype html><title>Xevyron OS</title><h1>Xevyron OS: %s</h1><ul>", u);
         int d = open(path, O_RDONLY);
         struct dirent de;
         while (readdir(d, &de) == 1) fdprintf(fd, "<li><a href=\"%s%s%s\">%s</a> (%lu bytes)", u, u[strlen(u) - 1] == '/' ? "" : "/", de.name, de.name, de.size);

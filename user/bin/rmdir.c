@@ -1,5 +1,5 @@
 /* rmdir: Remove empty directories. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     int r = 0;

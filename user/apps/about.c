@@ -1,4 +1,4 @@
-/* About This NovaOS: version and hardware, everything read from the running system. */
+/* About This Xevyron OS: version and hardware, everything read from the running system. */
 #include <gui.h>
 
 static struct sysinfo si;
@@ -33,9 +33,9 @@ static void frame(struct ui *u) {
     if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
     ui_glass(u, R(0, 0, u->w, u->h), WIN_RADIUS, GLASS_WINDOW);
     u->grip = u->h;
-    icon_draw(&u->c, "nova", (float)(u->w - 112) / 2, 44, 112);
-    g_text_fit(&u->c, FT(BOLD, 260), R(0, 160, u->w, 34), "NovaOS", T.text, 0);
-    snprintf(t, sizeof t, "Version %s", strncmp(si.version, "NovaOS ", 7) ? si.version : si.version + 7);
+    icon_draw(&u->c, "xevyron", (float)(u->w - 112) / 2, 44, 112);
+    g_text_fit(&u->c, FT(BOLD, 260), R(0, 160, u->w, 34), "Xevyron OS", T.text, 0);
+    snprintf(t, sizeof t, "Version %s", strncmp(si.version, "Xevyron OS ", 11) ? si.version : si.version + 11);
     g_text_fit(&u->c, F_UI, R(0, 194, u->w, 20), t, T.muted, 0);
     line(u, &y, "Computer", hw.product);
     line(u, &y, "Processor", si.cpu);
@@ -51,7 +51,7 @@ static void frame(struct ui *u) {
     if (ui_button(u, R((u->w - 130) / 2, u->h - 50, 130, 30), "More Info…")) { spawn_simple("/apps/settings", "about"); }
 }
 int main(void) {
-    static struct app a = {.title = "About NovaOS", .icon = "about", .w = 380, .h = 450, .flags = WIN_FIXED, .frame = frame, .tick = tick, .tick_ms = 5000};
+    static struct app a = {.title = "About Xevyron OS", .icon = "about", .w = 380, .h = 450, .flags = WIN_FIXED, .frame = frame, .tick = tick, .tick_ms = 5000};
     load();
     return app_run(&a);
 }

@@ -1,5 +1,5 @@
 /* wc: Count lines, words and bytes. wc [-l] [-w] [-c] [FILE...] */
-#include <nova.h>
+#include <xev.h>
 
 static u32 show;
 static void count(int fd, const char *name) {

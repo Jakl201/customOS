@@ -1,4 +1,4 @@
-"""Builds the outline fonts of NovaOS (.nvf) from the JSON files in assets/fonts.
+"""Builds the outline fonts of Xevyron OS (.nvf) from the JSON files in assets/fonts.
 
   sans: Aileron (CC0), with heavier weights, accented letters and symbols added here
   mono: JetBrains Mono (OFL 1.1), whose thin cut is brought to regular and bold weight
@@ -116,7 +116,7 @@ def pack(f):
     kern = b''.join(struct.pack('<HHhH', a, b, v, 0) for (a, b), v in sorted(f['kern'].items()))
     return struct.pack('<4sHHhhhhhHI', b'NVF1', len(f['glyphs']), len(f['kern']), 1000, f['asc'], f['desc'], f['xh'], f['cap'], f['mono'], len(data)) + recs + kern + struct.pack('<%dh' % len(data), *data)
 
-# ---- rasteriser: exact pixel coverage; user/lib/raster.c does the same inside NovaOS ----
+# ---- rasteriser: exact pixel coverage; user/lib/raster.c does the same inside Xevyron OS ----
 def flatten(k):
     n = len(k); pts = []; 
     for i in range(n):                                                  # insert the implied on-curve points

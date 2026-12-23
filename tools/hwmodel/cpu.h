@@ -1,6 +1,6 @@
 /* Takes the place of kernel/include/cpu.h when a driver runs in tools/hwmodel instead of the kernel. */
 #pragma once
-#include <nova/types.h>
+#include <xevyron/types.h>
 struct regs { u64 rsp; };
 extern struct cpu_info { bool hypervisor; } cpu;
 u32  mmio_read(const volatile void *p);

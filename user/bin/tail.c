@@ -1,5 +1,5 @@
 /* tail: Last lines of a file (-n N). */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     int n = 10, a = 1;

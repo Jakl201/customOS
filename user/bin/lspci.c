@@ -1,5 +1,5 @@
 /* lspci: PCI devices and their drivers. */
-#include <nova.h>
+#include <xev.h>
 
 int main(void) {
     static struct pciinfo p[64];

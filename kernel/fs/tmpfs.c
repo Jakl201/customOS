@@ -6,6 +6,7 @@
 struct tnode {
     u64 ino, size;
     u32 type;
+    struct owner own;
     i64 mtime;
     bool linked;
     char name[NAME_MAX + 1];
@@ -23,6 +24,7 @@ static struct inode *tinode(struct fs *fs, struct tnode *n) {
     struct inode *i = inode_get(fs, n->ino, &fresh);
     if (i && fresh) {
         i->size = n->size; i->type = n->type; i->nlink = 1; i->mtime = i->ctime = n->mtime;
+        i->own = n->own;
         i->dev = n->dev;
         i->priv = n->dev ? n->dev_priv : n;
     }
@@ -37,11 +39,12 @@ static int t_lookup(struct inode *dir, const char *name, struct inode **out) {
     if (!n) return -ENOENT;
     return (*out = tinode(dir->fs, n)) ? 0 : -ENOMEM;
 }
-static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 type) {
+static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 type, const struct owner *o) {
     struct tnode *n = kzalloc(sizeof *n);
     if (!n) return NULL;
     n->ino = ((struct tfs *)fs->priv)->next_ino++;
     n->type = type;
+    n->own = *o;
     n->mtime = realtime();
     n->parent = d;
     n->linked = true;
@@ -49,8 +52,13 @@ static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 t
     if (d) { n->next = d->children; d->children = n; }
     return n;
 }
-static int t_create(struct inode *dir, const char *name, u32 type, struct inode **out) {
-    struct tnode *n = add(dir->fs, dir->priv, name, type);
+static int t_chown(struct inode *i, const struct owner *o) {
+    if (i->type != FT_CHAR) { ((struct tnode *)i->priv)->own = *o; return 0; }
+    for (struct tnode *n = ((struct tnode *)i->fs->root->priv)->children; n; n = n->next) if (n->ino == i->ino) n->own = *o;
+    return 0;
+}
+static int t_create(struct inode *dir, const char *name, u32 type, const struct owner *o, struct inode **out) {
+    struct tnode *n = add(dir->fs, dir->priv, name, type, o);
     if (!n) return -ENOMEM;
     return (*out = tinode(dir->fs, n)) ? 0 : -ENOMEM;
 }
@@ -165,11 +173,11 @@ static int t_statfs(struct fs *fs, struct statfs *o) { /* files may take all mem
     return 0;
 }
 static const struct fs_ops tmpfs_ops = {
-    .lookup = t_lookup, .create = t_create, .unlink = t_unlink, .rename = t_rename, .read = t_read,
+    .lookup = t_lookup, .create = t_create, .chown = t_chown, .unlink = t_unlink, .rename = t_rename, .read = t_read,
     .write = t_write, .truncate = t_truncate, .readdir = t_readdir, .statfs = t_statfs, .evict = t_evict,
 };
 
-struct fs *tmpfs_create(const char *name) {
+struct fs *tmpfs_create(const char *name, u32 mode) {
     struct fs *fs = kzalloc(sizeof *fs);
     struct tfs *t = kzalloc(sizeof *t);
     ASSERT(fs && t);
@@ -177,13 +185,13 @@ struct fs *tmpfs_create(const char *name) {
     fs->name = name;
     fs->ops = &tmpfs_ops;
     fs->priv = t;
-    fs->root = tinode(fs, add(fs, NULL, "", FT_DIR));
+    fs->root = tinode(fs, add(fs, NULL, "", FT_DIR, &(struct owner){0, 0, mode}));
     return fs;
 }
 
 /* ---- /dev ---- */
-int devfs_add(const char *name, const struct file_ops *ops, void *priv) {
-    struct tnode *n = add(devfs, devfs->root->priv, name, FT_CHAR);
+int devfs_add(const char *name, const struct file_ops *ops, void *priv, u32 mode) {
+    struct tnode *n = add(devfs, devfs->root->priv, name, FT_CHAR, &(struct owner){0, 0, mode});
     if (!n) return -ENOMEM;
     n->dev = ops;
     n->dev_priv = priv;
@@ -194,7 +202,7 @@ static ssize_t null_write(struct file *f, const void *b, size_t n) { (void)f; (v
 static ssize_t zero_read(struct file *f, void *b, size_t n) { (void)f; memset(b, 0, n); return (ssize_t)n; }
 static ssize_t random_read(struct file *f, void *b, size_t n) {
     (void)f;
-    for (size_t i = 0; i < n; i += 8) { u64 r = random_u64(); memcpy((u8 *)b + i, &r, MIN(n - i, 8)); }
+    random_bytes(b, n);
     return (ssize_t)n;
 }
 static const struct file_ops null_ops = {.read = null_read, .write = null_write};
@@ -202,9 +210,9 @@ static const struct file_ops zero_ops = {.read = zero_read, .write = null_write}
 static const struct file_ops random_ops = {.read = random_read, .write = null_write};
 
 void devfs_init(void) {
-    devfs = tmpfs_create("devfs");
+    devfs = tmpfs_create("devfs", 0755);
     vfs_mount("/dev", devfs);
-    devfs_add("null", &null_ops, NULL);
-    devfs_add("zero", &zero_ops, NULL);
-    devfs_add("random", &random_ops, NULL);
+    devfs_add("null", &null_ops, NULL, 0666);
+    devfs_add("zero", &zero_ops, NULL, 0666);
+    devfs_add("random", &random_ops, NULL, 0666);
 }

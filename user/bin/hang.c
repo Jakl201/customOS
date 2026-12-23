@@ -1,7 +1,8 @@
-/* hang: Test program. Opens a window and then stops answering ("hang window"), gives the desktop work for some milliseconds, twice if wanted ("hang desktop MS [MS]"), or just spins. */
+/* hang: Test program. Opens a window and then stops answering ("hang window"), gives the desktop work for some milliseconds, twice if wanted ("hang desktop MS [MS]"), crashes at the first key ("hang crash", or as an application of its own), or just spins. */
 #include <gui.h>
 
 static void frame(struct ui *u) { static u64 t; if (!t) t = clock_ms(); if (clock_ms() - t > 300) for (;;) sleep_ms(1000); app_redraw(); (void)u; }
+static void fall(struct ui *u) { ui_titlebar(u, "Fragile"); if (u->key) *(volatile int *)8 = 1; }
 static int desktop(int argc, char **argv) {
     struct port p;
     struct msg m = {.type = GUI_READ}, r; /* writing down its texts takes the desktop longest */
@@ -23,6 +24,8 @@ static int desktop(int argc, char **argv) {
 }
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "window")) { struct app a = {.title = "Hanging", .icon = "program", .w = 300, .h = 200, .frame = frame}; return app_run(&a); }
+    if (argc > 1 && !strcmp(argv[1], "--widget")) return 1; /* one that does not work */
+    if (getenv("APP_ID") || (argc > 1 && !strcmp(argv[1], "crash"))) { struct app a = {.title = "Fragile", .icon = "program", .w = 300, .h = 200, .frame = fall}; return app_run(&a); }
     if (argc > 2 && !strcmp(argv[1], "desktop")) return desktop(argc, argv);
     for (;;) { }
 }

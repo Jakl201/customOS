@@ -3,7 +3,7 @@
 #include <dev.h>
 #include <sched.h>
 #include <klog.h>
-#include <nova/errno.h>
+#include <xevyron/errno.h>
 
 #ifdef _WIN32
 #define API __declspec(dllexport)

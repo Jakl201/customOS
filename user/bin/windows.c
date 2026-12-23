@@ -7,7 +7,7 @@ int main(int argc, char **argv) {
     int d = port_find("desktop"), n = 0, id = argc > 2 ? atoi(argv[2]) : -1, x = 0, y = 0;
     bool look = argc > 1 && !strcmp(argv[1], "-l");
     bool frames = argc > 1 && !strcmp(argv[1], "-f");
-    if (argc > 1 && !look && !frames) die("usage: windows [-l [ID] | -f]   ID 0 is the menu bar, the Dock and the desktop");
+    if (argc > 1 && !look && !frames) die("usage: windows [-l [ID] | -f]   ID 0 is the menu bar, the Dock and the desktop, which also names the widgets");
     if (d < 0) die("windows: the desktop is not running");
     port_open(&p, NULL, 0);
     m.d[0] = p.id;
@@ -28,8 +28,12 @@ int main(int argc, char **argv) {
     }
     int k = -1;
     for (int i = 0; i < n; i++) if (id < 0 ? w[i].d[6] & WS_FOCUS : w[i].d[0] == id) k = i;
-    if (id && k < 0) die("windows: there is no %s", id < 0 ? "active window" : "such window");
+    if (id < 0 && k < 0) die("windows: there is no active window"); /* any other number may be that of a widget, which is not in the list */
     if (k >= 0) { id = w[k].d[0]; x = w[k].d[2]; y = w[k].d[3]; }
+    unlink(READ_FILE); /* the program that answers may belong to another user */
+    int fd = open(READ_FILE, O_WRONLY | O_CREAT);
+    if (fd >= 0) close(fd);
+    chmod(READ_FILE, 0666);
     m = (struct msg){.type = GUI_READ};
     m.d[0] = id; m.d[1] = p.id;
     port_send(d, &m);

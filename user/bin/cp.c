@@ -1,5 +1,5 @@
 /* cp: Copy files. -r: directories. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     bool rec = argc > 1 && !strcmp(argv[1], "-r");

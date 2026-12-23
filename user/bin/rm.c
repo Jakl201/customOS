@@ -1,5 +1,5 @@
 /* rm: Remove files. -r: directories. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     bool rec = argc > 1 && argv[1][0] == '-' && strchr(argv[1], 'r');

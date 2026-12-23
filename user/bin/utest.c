@@ -1,5 +1,5 @@
 /* utest: user-mode test suite for system calls, isolation, IPC and the C library. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv);
 static int fails, checks;
@@ -13,6 +13,7 @@ static int run(char *arg) {
     return st;
 }
 
+static bool root(void) { struct cred c; return !cred_get(&c) && !c.uid; }
 static void t_isolation(void) {
     CHECK(run("null") == 139);      /* null pointer write */
     CHECK(run("kernel") == 139);    /* kernel memory read */
@@ -36,7 +37,8 @@ static void t_syscalls(void) {
     CHECK(kill(99999) == -ENOENT);
     CHECK(SC(mmap, ~0ull) == -ENOMEM && SC(mmap, 0) == -ENOMEM);
     CHECK(munmap((void *)0xFFFF800000000000ull, 4096) == -EINVAL);
-    CHECK(spawn("/etc/nova.conf", (char *[]){"x", NULL}, NULL, 0) == -ENOEXEC);
+    CHECK(spawn("/etc/xevyron.conf", (char *[]){"x", NULL}, NULL, 0) == -EACCES); /* it is no program */
+    CHECK(!write_file("/tmp/utest.x", "text", 4) && !chmod("/tmp/utest.x", 0755) && spawn("/tmp/utest.x", (char *[]){"x", NULL}, NULL, 0) == -ENOEXEC && !unlink("/tmp/utest.x"));
     struct msg m = {.type = MSG_PROC_EXIT};
     CHECK(port_send(1, &m) == -EPERM);
 }
@@ -90,7 +92,7 @@ static void t_files(void) {
     CHECK(seek(fd, 0, SEEK_SET) == 0 && read(fd, b, 1) == 1);                       /* still readable while open */
     close(fd);
     CHECK(open("/nope/x", O_CREAT | O_WRONLY) == -ENOENT && open("/bin", O_WRONLY) == -EISDIR);
-    CHECK(rmdir("/bin") == -ENOTEMPTY && unlink("/tmp") == -EBUSY);
+    CHECK(rmdir("/bin") == (root() ? -ENOTEMPTY : -EACCES) && unlink("/tmp") == -EBUSY);
     CHECK(rename("/home", "/home/x") == -EINVAL);
 }
 static void t_disks(void) { /* nothing is claimed here: this test may run on a real computer */
@@ -105,9 +107,10 @@ static void t_disks(void) { /* nothing is claimed here: this test may run on a r
     CHECK(crc32(0, "123456789", 9) == 0xCBF43926 && crc32(crc32(0, "1234", 4), "56789", 5) == 0xCBF43926 && crc32(0, "", 0) == 0);
     int n = (int)SC(disk, DISK_FIND, d, 32);
     CHECK(n >= 0 && SC(disk, DISK_FIND, d, 0) == 0 && (!n || SC(disk, DISK_FIND, (void *)main, 32) == -EFAULT));
-    CHECK(SC(disk, 99, 0, 0) == -EINVAL && SC(disk, DISK_OPEN, "sata99") == -ENODEV && SC(disk, DISK_OPEN, 0x10) == -EFAULT && SC(disk, DISK_FLUSH, 63) == -EBADF && SC(disk, DISK_FLUSH, 1) == -EINVAL);
-    CHECK(SC(disk, DISK_CLAIM, &none) == -ENODEV && SC(disk, DISK_CLAIM, 8) == -EFAULT && SC(disk, DISK_STARTUP, &start) == -ENODEV && SC(disk, DISK_STARTUP, 8) == -EFAULT);
-    for (int i = 0; i < n; i++) {
+    CHECK(SC(disk, 99, 0, 0) == (root() ? -EINVAL : -EPERM) && SC(disk, DISK_OPEN, "sata99") == (root() ? -ENODEV : -EPERM) && SC(disk, DISK_OPEN, 0x10) == (root() ? -EFAULT : -EPERM) && SC(disk, DISK_FLUSH, 63) == -EBADF && SC(disk, DISK_FLUSH, 1) == -EINVAL);
+    CHECK(!root() || (SC(disk, DISK_CLAIM, &none) == -ENODEV && SC(disk, DISK_CLAIM, 8) == -EFAULT && SC(disk, DISK_STARTUP, &start) == -ENODEV && SC(disk, DISK_STARTUP, 8) == -EFAULT));
+    for (int i = 0; i < n && !root(); i++) CHECK(SC(disk, DISK_OPEN, d[i].name) == -EPERM); /* not even reading */
+    for (int i = 0; i < n && root(); i++) {
         i64 size = (i64)d[i].sectors * 512, unit = d[i].block;
         int fd = (int)SC(disk, DISK_OPEN, d[i].name);
         CHECK(fd >= 0 && size > 0 && (unit == 512 || unit == 4096));
@@ -203,7 +206,9 @@ static void t_math(void) {
     snprintf(b, sizeof b, "%.3f|%g|%8.2f|%.0f", 3.14159, 0.5, -2.345, 2.6);
     CHECK(!strcmp(b, "3.142|0.5|   -2.35|3") || !strcmp(b, "3.142|0.5|   -2.34|3"));
     CHECK(strtod("-12.5e2x", NULL) == -1250);
-    struct tm t;
+    static const struct { const char *s; u64 bits; } decimals[] = {{"0.1", 0x3fb999999999999a}, {"1e23", 0x44b52d02c7e14af6}, {"9007199254740993", 0x4340000000000000}, {"9007199254740992.99999999999999999999999999999999999", 0x4340000000000000}, {"5e-324", 0x1}, {"2.4703282292062327e-324", 0x0}, {"2.4703282292062328e-324", 0x1}, {"2.2250738585072011e-308", 0xfffffffffffff}, {"2.2250738585072014e-308", 0x10000000000000}, {"1.7976931348623157e308", 0x7fefffffffffffff}, {"1.7976931348623159e308", 0x7ff0000000000000}, {"8.98846567431158e307", 0x7fe0000000000000}, {"18446744073709549568", 0x43efffffffffffff}, {"3.14159265358979323846264338327950288", 0x400921fb54442d18}, {"123456789012345678901234567890e-10", 0x43e56a95319d63e1}, {"1448997445238699", 0x4314976c0803feac}, {"6929495644600919.5", 0x43389e56ee5e7a58}, {"1090544144181609348835077142190", 0x462b8779f2474dfb}, {"0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049", 0x3e0}, {"7.2057594037927933e16", 0x4370000000000000}, {"9.796487718e67", 0x4e0d11db65e86f09}, {"8.7e-45", 0x36c8d588392c4410}, {"0.118705e80", 0x5059a1003a05566c}, {"7.51104462e256", 0x75440267e8ae0d60}, {"1.241914107032511321e-79", 0x2f8d73765271208d}, {"6.195502252e98", 0x547220da9431ff8a}, {"2.142e155", 0x602ff39794bc3b00}, {"2.232e-295", 0x2c23f1b9b09e772}, {"3.2782609e-130", 0x250d1625938d1260}, {"4.29899320306e252", 0x7462c38737e7d9c7}, {"3.986684e-99", 0x2b817093c7908143}, {"6.4387610652e124", 0x59d859ac6b323db2}, {"2.34578e-234", 0xf6dd58bdcaefd10}, {"5.2517457551e46", 0x49a265edb15a8f4a}, {"1.5609503270e23", 0x44c086f6deeedc6a}, {"2.1026837242590388e-38", 0x381c9ec88f07bebb}, {"0.446010367290e-282", 0x55094a3c5389f15}, {"8.52967109444617e292", 0x7cc1184b2a45912d}, {"0.796862662987511e-115", 0x28091e4ecfbd3b80}, {"9.1996833e-49", 0x35f583375d0be68d}};
+    for (int i = 0; i < (int)ARRAY_LEN(decimals); i++) { double got = strtod(decimals[i].s, NULL); u64 bits; memcpy(&bits, &got, 8); if (bits != decimals[i].bits) printf("        %s: %lx, not %lx\n", decimals[i].s, bits, decimals[i].bits); CHECK(bits == decimals[i].bits); }
+    struct date t;
     time_split(951782400, &t);
     CHECK(t.year == 2000 && t.mon == 2 && t.day == 29 && t.wday == 2);
 }
@@ -235,8 +240,12 @@ int main(int argc, char **argv) {
         if (!strcmp(a, "kernel")) return *(volatile int *)0xFFFFFFFF80000000ull;
         if (!strcmp(a, "text")) *(volatile u8 *)(u64)main = 0;
         if (!strcmp(a, "nx")) { static u8 code[] = {0xC3}; ((void (*)(void))(u64)code)(); }
+#ifdef __XCC__ /* has no assembly in C */
+        if (!strcmp(a, "div")) { volatile int z = 0; return 1 / z; }
+#else
         if (!strcmp(a, "priv")) __asm__ volatile("cli");
         if (!strcmp(a, "div")) { volatile int z = 0; __asm__ volatile("idivl %0" :: "m"(z), "a"(1), "d"(0)); }
+#endif
         if (!strcmp(a, "stack")) return recurse(0);
         if (!strcmp(a, "exit7")) return 7;
         if (!strcmp(a, "oom")) { /* the kernel, not this program, touches the pages first */

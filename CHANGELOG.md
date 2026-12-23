@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6 (2026-12-23)
+
+NovaOS is called Xevyron OS now. The star stays its logo. The system has users with rights, applications of others with permissions, widgets of any program, and everything needed to write programs on it.
+
+### Added
+
+- **Users.** Accounts with a password, files and settings of their own; administrators and standard users; login screen, locked screen, first start. A window of the system asks for the password of an administrator before anything that concerns the whole computer. Commands: `user`, `passwd`, `sudo`, `id`, `chmod`, `chown`, `sysconf`, `ulimit`.
+- **Rights in the kernel.** Files have an owner and rights; limits for memory and processes; good random numbers.
+- **Applications of others.** An application is a folder with `app.conf`, or a `.xapp` package. It gets only the permissions it has asked for, and they can be taken away in System Settings › Applications. Command: `xpkg`.
+- **Widgets.** Nine come with the system. They can be added, moved anywhere and removed, places are kept, and applications can bring their own.
+- **Studio**, an application for writing programs: templates and examples, editor with several files, list of mistakes, output and input, breakpoints, single steps, variables, search, packages
+- **Tools for developers:** the C compiler `xcc`, which can compile every program of the system and itself, the debugger `xdb`, the project tool `xdev`
+- **Standard C and POSIX** for programs from other systems: files, processes, threads, sockets, the terminal; `printf` and `strtod` are exact, the usual mathematical functions differ from the exact result by three units of the last digit at most
+- `tools/xevcc.py`, clang for programs of Xevyron OS on another computer
+- Services that are started, watched and logged: `service`, `logd`, `crond` with `/etc/crontab`, `timesyncd`
+- A window and a report in `/var/crash` when a program has crashed
+- Documentation for developers in `docs/` and in the help of the system
+
+### Changed
+
+- The name everywhere: folders, build variable `XEV_BUILD`, `XevyronOS.bat`, `XevyronOS.iso`. At the first build the old disk image is copied to its new place; the original stays where it was.
+- `/home` is the folder of the user who is logged in. What was there belongs to the account `user` now.
+- Settings of the person and of the computer are stored apart from each other.
+
+### Not included
+
+- VLC, GIMP and Firefox. They cannot run yet; `docs/PORTING.md` shows what is missing and in which order it can be done.
+
 ## 0.5 (2026-12-23)
 
 The system on the USB stick never changes, everything done in a session is kept in memory, and "Install to Disk" puts NovaOS on a drive for good.

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html><head><title>Guide for Developers</title></head><body>
+<h1>Guide for Developers</h1>
+<p>Everything needed to write programs is part of Xevyron OS: the application Studio, a C compiler, a debugger, headers, templates and examples. <a href="index.html">Back to the overview</a></p>
+<ul>
+<li><a href="#first">The first program</a></li><li><a href="#project">What a project consists of</a></li><li><a href="#window">A window</a></li><li><a href="#conf">app.conf</a></li><li><a href="#rights">Permissions</a></li><li><a href="#widgets">Widgets</a></li><li><a href="#debugger">Finding mistakes</a></li><li><a href="#package">Passing it on</a></li><li><a href="#posix">Programs from other systems</a></li>
+</ul>
+
+<h2 id="first">The first program</h2>
+<p>Open <b>Studio</b>, choose <b>Window</b> and give it a name. <kbd>Ctrl</kbd> <kbd>R</kbd> compiles the program and starts it. Mistakes are listed below the text; a click goes to the place. <em>Examples…</em> on the first page opens finished programs to change: Notes, Life and Fetch.</p>
+<table>
+<tr><th>Keys in Studio</th><th>Action</th></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>B</kbd></td><td>Build</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>R</kbd></td><td>Run</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>D</kbd></td><td>Run in the debugger</td></tr>
+<tr><td><kbd>F9</kbd></td><td>Stop at this line; a click beside the line does the same</td></tr>
+<tr><td><kbd>F5</kbd> <kbd>F6</kbd> <kbd>F7</kbd> <kbd>F8</kbd></td><td>Go on, next line, into a function, out of it</td></tr>
+<tr><td><kbd>F1</kbd></td><td>Look up the name under the cursor in the headers</td></tr>
+<tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd></td><td>Search in all files</td></tr>
+</table>
+<p>The same in the Terminal:</p>
+<pre>xdev new                      list of templates and examples
+xdev new window "My Program"  a new project in this folder
+cd "My Program"
+xdev run                      build and start it
+xdev test                     run its tests
+xdev debug                    run it in the debugger
+xdev package                  make a package beside the folder</pre>
+
+<h2 id="project">What a project consists of</h2>
+<pre>app.conf    name, version, icon, permissions
+src/        the sources, *.c and *.h
+test/       programs that end with 0 when all is well</pre>
+<p>Compiled is C as of 2011, without inline assembly and variable-length arrays. C++ and other languages cannot be compiled.</p>
+
+<h2 id="window">A window</h2>
+<pre>#include &lt;gui.h&gt;
+
+static int n;
+static void frame(struct ui *u) {
+    char s[32];
+    ui_titlebar(u, "Counter");
+    snprintf(s, sizeof s, "%d", n);
+    if (ui_button(u, R(20, 60, 160, 32), s)) n++;
+}
+int main(void) {
+    static struct app a = {.title = "Counter", .w = 200, .h = 120, .frame = frame};
+    return app_run(&amp;a);
+}</pre>
+<p><code>frame()</code> describes the whole window each time something happens. A control is drawn and asked in the same line. Keep the state in variables of your own. Work that takes long belongs in a thread, as the example Fetch shows.</p>
+<p>The headers are in <code>/sys/sdk/include</code>, with a description beside each function: <code>xev.h</code> for the system, <code>gfx.h</code> for drawing, <code>gui.h</code> for windows and <code>code.h</code> for long texts.</p>
+
+<h2 id="conf">app.conf</h2>
+<pre>id=org.example.notes
+name=Notes
+version=1.2
+exec=notes
+author=Ada Lovelace
+category=Productivity
+description=Short texts that are there again the next time.
+icon=tile:doc.text:E8A317
+types=.note
+permissions=sound</pre>
+<p><code>id</code>, <code>name</code> and <code>exec</code> are needed. The icon is a symbol on a coloured tile, or a BMP file in the folder. <code>types</code> are the endings of files the application opens.</p>
+
+<h2 id="rights">Permissions</h2>
+<p>An application may show windows, use its own folder (<code>getenv("APP_DATA")</code>) and the one file that was opened with it. Everything else has to be asked for in <code>permissions</code>:</p>
+<table>
+<tr><th>Word</th><th>Allows</th></tr>
+<tr><td><code>network</code></td><td>connections</td></tr>
+<tr><td><code>files</code></td><td>all files of the user</td></tr>
+<tr><td><code>sound</code></td><td>playing sounds</td></tr>
+<tr><td><code>programs</code></td><td>starting other programs</td></tr>
+<tr><td><code>system</code></td><td>volume, resolution, restart, switching off</td></tr>
+</table>
+<p>The user sees them before the installation and can take them away later.</p>
+
+<h2 id="widgets">Widgets</h2>
+<p>A line in <code>app.conf</code> offers a widget for the desktop: name, title, size (<code>small</code>, <code>wide</code> or <code>large</code>) and description.</p>
+<pre>widget=goal|Daily Goal|small|How far you are today</pre>
+<p>In the program <code>widget_run()</code> comes first in <code>main()</code>. The template <b>Widget</b> is a complete example.</p>
+
+<h2 id="debugger">Finding mistakes</h2>
+<p>Studio and the command <code>xdb</code> stop a program at a line, go on step by step, and show and change variables. A program that crashes in the debugger stops at the line where it happened. For crashes outside of it there is a report in <code>/var/crash</code>.</p>
+
+<h2 id="package">Passing it on</h2>
+<p><em>Make a Package</em> in Studio, or <code>xdev package</code>, writes a file that ends with <code>.xapp</code>. A double click on it installs the application on another computer. Sources and tests are not in it.</p>
+
+<h2 id="posix">Programs from other systems</h2>
+<p>The library has standard C and a part of POSIX: files, processes, threads, sockets, the terminal. There is no <code>fork()</code>; use <code>posix_spawn()</code>. A source file includes either <code>xev.h</code> or <code>gui.h</code>, or headers such as <code>unistd.h</code>. Libraries that are loaded while a program runs do not exist.</p>
+<p>The complete documentation is in the folder <code>docs</code> of the project.</p>
+</body></html>

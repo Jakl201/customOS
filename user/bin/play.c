@@ -1,5 +1,5 @@
 /* play: Play WAV files, or a short chord to test the sound. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     struct audioinfo a;

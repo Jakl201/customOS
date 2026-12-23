@@ -10,6 +10,6 @@ class ImageLock:
             self.f.seek(0)
             if os.name == 'nt': import msvcrt; msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
             else: import fcntl; fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError: self.f.close(); sys.exit('error: cannot %s: NovaOS is running from this disk image (or a build is). Shut it down first.' % self.what)
+        except OSError: self.f.close(); sys.exit('error: cannot %s: Xevyron OS is running from this disk image (or a build is). Shut it down first.' % self.what)
         return self
     def __exit__(self, *a): self.f.close() # releases the lock

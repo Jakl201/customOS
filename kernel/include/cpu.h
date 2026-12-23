@@ -1,7 +1,7 @@
 /* x86_64 primitives. Everything architecture specific that other subsystems need
  * goes through this header, irq.h and mm.h (the hardware abstraction layer). */
 #pragma once
-#include <nova/types.h>
+#include <xevyron/types.h>
 
 static inline void outb(u16 p, u8 v)  { __asm__ volatile("outb %0,%1" :: "a"(v), "Nd"(p)); }
 static inline void outw(u16 p, u16 v) { __asm__ volatile("outw %0,%1" :: "a"(v), "Nd"(p)); }

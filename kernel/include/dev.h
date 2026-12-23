@@ -1,8 +1,8 @@
 /* Device drivers and the PCI bus interface. */
 #pragma once
 #include <irq.h>
-#include <nova/abi.h>
-#include <nova/boot.h>
+#include <xevyron/abi.h>
+#include <xevyron/boot.h>
 
 /* serial */
 void serial_init(void);

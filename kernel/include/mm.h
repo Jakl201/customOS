@@ -1,6 +1,6 @@
 #pragma once
-#include <nova/types.h>
-#include <nova/boot.h>
+#include <xevyron/types.h>
+#include <xevyron/boot.h>
 
 typedef u64 phys_t;
 static inline void *phys_to_virt(phys_t p) { return (void *)(p + HHDM_BASE); }
@@ -71,6 +71,7 @@ struct vmspace {
     phys_t pml4;
     struct vma *vmas;   /* sorted by address */
     u64 anon_pages;     /* resident private pages */
+    u64 mmap_base;      /* where the search for a free range begins, different every time */
 };
 
 struct vmspace *vmspace_create(void);
@@ -82,6 +83,7 @@ u64  vm_map_device(struct vmspace *vs, phys_t pa, size_t size, u64 cache_flags);
 int  vm_unmap(struct vmspace *vs, u64 addr, size_t size);
 bool vm_protect(struct vmspace *vs, u64 addr, size_t size, u32 prot);
 bool vm_fault(struct vmspace *vs, u64 addr, u64 err); /* true when resolved */
+bool vm_is_private(struct vmspace *vs, u64 addr);
 bool vm_range_ok(struct vmspace *vs, u64 addr, size_t len, u32 prot);
 
 int  copy_from_user(void *dst, const void *usrc, size_t n);

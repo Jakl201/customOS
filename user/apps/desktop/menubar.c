@@ -22,8 +22,8 @@ static struct title { char label[48]; const char *body; struct win *w; void (*pi
 static int nt;
 static char app_menu[512], win_menu[2048];
 static const char logo_menu[] =
-    "1I0About This NovaOS\t\n1-0\t\n1I0System Settings…\tSuper+I\n1I0Applications…\tCtrl+Space\n1-0\t\n1I0Force Quit…\tCtrl+Alt+Del\n1-0\t\n1I0Restart…\t\n1I0Shut Down…\t\n";
-static const char help_menu[] = "1I0NovaOS Help\t\n1I0Keyboard Shortcuts\t\n1I0Terminal Commands\t\n";
+    "1I0About This Xevyron OS\t\n1-0\t\n1I0System Settings…\tSuper+I\n1I0Applications…\tCtrl+Space\n1-0\t\n1I0Force Quit…\tCtrl+Alt+Del\n1-0\t\n1I0Restart…\t\n1I0Shut Down…\t\n1-0\t\n1I0Lock Screen\tSuper+L\n1I0Log Out…\t\n";
+static const char help_menu[] = "1I0Xevyron OS Help\t\n1I0Keyboard Shortcuts\t\n1I0Terminal Commands\t\n";
 static const char *app_name(void) { const struct appinfo *a = focus ? app_by_icon(focus->icon) : app_by_icon("files"); return a ? a->name : focus ? focus->title : "Finder"; }
 
 static struct hwinfo hw;
@@ -32,12 +32,13 @@ static void shutdown_now(void) { session_end(POWER_OFF); }
 static void ask_power(bool again) {
     struct stat st;
     const char *text = "Open applications are asked to close first, so you can save your work.";
-    if (hw.live) text = !stat("/tmp/.installed", &st) ? "NovaOS is on a drive now. What you have changed since it was installed there is lost." : "NovaOS is running from memory. Every file and program you have added is lost, unless you install NovaOS on a drive first.";
+    if (hw.live) text = !stat("/tmp/.installed", &st) ? "Xevyron OS is on a drive now. What you have changed since it was installed there is lost." : "Xevyron OS is running from memory. Every file and program you have added is lost, unless you install Xevyron OS on a drive first.";
     if (installing()) return;
-    if (again) confirm("computer", "Restart NovaOS?", text, "Restart", restart_now);
-    else confirm("computer", "Shut down NovaOS?", text, "Shut Down", shutdown_now);
+    if (again) confirm("computer", "Restart Xevyron OS?", text, "Restart", restart_now);
+    else confirm("computer", "Shut down Xevyron OS?", text, "Shut Down", shutdown_now);
 }
 void power_button(void) { /* a second press means yes, and nobody can answer without a keyboard and a mouse */
+    if (guard_active()) { guard_power(); return; }
     SC(hwinfo, &hw);
     if (confirming(shutdown_now) || !hw.input) shutdown_now(); else { menu_close(); ask_power(false); }
 }
@@ -46,11 +47,13 @@ static void pick_logo(const char *l) {
     else if (!strncmp(l, "System", 6)) launch("/apps/settings", NULL);
     else if (!strncmp(l, "Appl", 4)) apps_toggle();
     else if (!strncmp(l, "Force", 5)) launch("/apps/monitor", NULL);
+    else if (!strncmp(l, "Lock", 4)) guard_lock();
+    else if (!strncmp(l, "Log Out", 7)) { if (!installing()) confirm("computer", "Log out now?", "Open applications are asked to close first, so you can save your work. Another user can log in then.", "Log Out", log_out); }
     else ask_power(!strncmp(l, "Restart", 7));
 }
 static void empty_trash_now(void) { if (!trash_empty()) sound_play(SND_TRASH); dock_badge(); }
 static void pick_app(const char *l) {
-    char icon[24];
+    char icon[48];
     strlcpy(icon, focus ? focus->icon : "files", sizeof icon);
     if (!strncmp(l, "About", 5)) about_app(icon);
     else if (!strcmp(l, "Hide Others")) app_hide(icon, true);
@@ -59,7 +62,7 @@ static void pick_app(const char *l) {
     else if (!strncmp(l, "Quit", 4)) app_quit_all(icon);
     else if (!strncmp(l, "Empty", 5)) confirm("trash.full", "Empty the Trash?", "Everything in it is deleted for good. This cannot be undone.", "Empty Trash", empty_trash_now);
 }
-bool server_command(const char *menu, const char *l) { if (strcmp(menu, "NovaOS")) return false; pick_logo(l); return true; }
+bool server_command(const char *menu, const char *l) { if (strcmp(menu, "Xevyron OS")) return false; pick_logo(l); return true; }
 static void pick_window(const char *l) {
     if (focus) {
         if (!strcmp(l, "Minimise")) { win_minimize(focus); return; }
@@ -91,7 +94,7 @@ static int put(char *b, size_t cap, int n, const char *fmt, ...) {
 static void build(void) {
     const char *name = app_name();
     nt = 0;
-    add_title("NovaOS", 6, logo_menu, NULL, pick_logo);
+    add_title("Xevyron OS", 10, logo_menu, NULL, pick_logo);
     int n = put(app_menu, sizeof app_menu, 0, "1I0About %s\t\n1-0\t\n", name);
     if (!focus || !strcmp(focus->icon, "files")) n = put(app_menu, sizeof app_menu, n, "1I%dEmpty Trash…\t\n1-0\t\n", trash_count() ? 0 : CMD_OFF);
     if (focus) n = put(app_menu, sizeof app_menu, n, "1I0Hide %s\tSuper+H\n", name);
@@ -355,7 +358,7 @@ void bar_tick(void) {
     static const char *const mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}, *const day[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     static bool was;
     static struct audioinfo old;
-    struct tm m;
+    struct date m;
     char t[32];
     time_split(time_now() + timezone_offset(), &m);
     snprintf(t, sizeof t, "%s %d %s  %02d:%02d", day[m.wday], m.day, mon[m.mon - 1], m.hour, m.min);

@@ -1,6 +1,6 @@
 #pragma once
 #include <cpu.h>
-#include <nova/boot.h>
+#include <xevyron/boot.h>
 
 typedef void (*irq_fn)(void *arg);
 
@@ -23,6 +23,8 @@ i64  realtime(void);           /* unix seconds, UTC */
 int  realtime_set(i64 t);      /* until the next start; 0: ask the hardware clock again */
 void udelay(u64 us);           /* busy wait */
 u64  random_u64(void);
+void random_bytes(void *out, size_t n);
+void random_stir(u64 v);                        /* something that nobody outside can know exactly */
 
 /* ACPI */
 struct acpi_sdt { char sig[4]; u32 len; u8 rev, sum; char oem[6], oemtbl[8]; u32 oemrev, creator, crev; } PACKED;

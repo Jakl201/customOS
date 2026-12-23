@@ -13,7 +13,7 @@ def library(name, drivers, around=None, flags=(), folders=(('kernel', 'include')
     sys.path.insert(0, ROOT); import build
     out_dir = os.environ.get('HWMODEL_DIR') or os.path.join(build.OUT, 'hwmodel'); os.makedirs(out_dir, exist_ok=True); out = os.path.join(out_dir, name + ('.dll' if os.name == 'nt' else '.so'))
     src = [os.path.join(ROOT, *p.split('/')) for p in (*drivers, 'lib/string.c', *(around or ('tools/hwmodel/kernel.c', 'tools/hwmodel/kernel_%s.c' % name)))]
-    dep = src + [__file__] + [os.path.join(d, f) for d in (HERE, os.path.join(ROOT, 'include', 'nova'), *(os.path.join(ROOT, *p) for p in folders)) for f in os.listdir(d) if f.endswith('.h')]
+    dep = src + [__file__] + [os.path.join(d, f) for d in (HERE, os.path.join(ROOT, 'include', 'xevyron'), *(os.path.join(ROOT, *p) for p in folders)) for f in os.listdir(d) if f.endswith('.h')]
     if os.path.exists(out) and all(os.path.getmtime(d) < os.path.getmtime(out) for d in dep): return out
     cc = [build.tool('clang'), '-std=gnu17', '-O1', '-g', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fno-strict-aliasing', '-fsanitize=undefined', '-fno-sanitize=alignment', '-fsanitize-trap=undefined', '-Wall', '-Wno-unused-parameter', '-Wno-format', *flags, *('-I' + os.path.join(ROOT, *p) for p in (('tools', 'hwmodel'), *folders, ('include',), ('lib',)))]
     if os.name == 'nt':

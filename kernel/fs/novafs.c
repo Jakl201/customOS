@@ -8,7 +8,7 @@
 #include <vfs.h>
 #include <irq.h>
 #include <klog.h>
-#include <nova/novafs.h>
+#include <xevyron/novafs.h>
 
 #define SPB 8                    /* sectors per block */
 #define HASH 1024
@@ -271,6 +271,9 @@ static int iupdate(struct inode *i) {
     di(i)->size = i->size;
     di(i)->mtime = i->mtime;
     di(i)->nlink = i->nlink;
+    di(i)->uid = i->own.uid;
+    di(i)->gid = i->own.gid;
+    di(i)->mode = NFS_MODE | i->own.mode;
     *d = *di(i);
     mark(n, b, true);
     return 0;
@@ -291,6 +294,7 @@ static int iget(struct fs *fs, u32 ino, struct inode **out) {
         }
         *di(i) = *d;
         i->type = d->type; i->nlink = d->nlink; i->size = d->size; i->mtime = d->mtime; i->ctime = d->ctime;
+        i->own = d->mode & NFS_MODE ? (struct owner){d->uid, d->gid, d->mode & 07777} : (struct owner){0, 0, NFS_OLDMODE};
     }
     *out = i;
     return 0;
@@ -480,7 +484,13 @@ static int n_lookup(struct inode *dir, const char *name, struct inode **out) {
     int e = dir_find(dir, name, &d, &pos);
     return e ? e : iget(dir->fs, d.ino, out);
 }
-static int n_create(struct inode *dir, const char *name, u32 type, struct inode **out) {
+static int n_chown(struct inode *i, const struct owner *o) {
+    int e = begin(i->fs->priv);
+    if (e) return e;
+    i->own = *o;
+    return iupdate(i);
+}
+static int n_create(struct inode *dir, const char *name, u32 type, const struct owner *o, struct inode **out) {
     struct nfs *n = dir->fs->priv;
     int e = begin(n);
     if (e) return e;
@@ -491,7 +501,7 @@ static int n_create(struct inode *dir, const char *name, u32 type, struct inode 
     struct buf *b = ibuf(n, ino, &d);
     if (!b) return -EIO;
     i64 t = realtime();
-    *d = (struct nfs_inode){.type = type, .nlink = 1, .mtime = t, .ctime = t};
+    *d = (struct nfs_inode){.type = type, .nlink = 1, .mtime = t, .ctime = t, .uid = o->uid, .gid = o->gid, .mode = NFS_MODE | o->mode};
     mark(n, b, true);
     if ((e = dir_add(dir, name, ino, type))) { /* undo */
         struct buf *bm = bread(n, n->sb.ibitmap_start);
@@ -586,7 +596,7 @@ static int n_statfs(struct fs *fs, struct statfs *o) {
     return 0;
 }
 static const struct fs_ops ops = {
-    .lookup = n_lookup, .create = n_create, .unlink = n_unlink, .rename = n_rename, .read = rd, .write = n_write,
+    .lookup = n_lookup, .create = n_create, .chown = n_chown, .unlink = n_unlink, .rename = n_rename, .read = rd, .write = n_write,
     .truncate = n_truncate, .readdir = n_readdir, .sync = n_sync, .statfs = n_statfs, .evict = n_evict,
 };
 

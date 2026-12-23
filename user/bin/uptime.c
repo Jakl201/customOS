@@ -1,5 +1,5 @@
 /* uptime: Time since boot and load. */
-#include <nova.h>
+#include <xev.h>
 
 int main(void) {
     struct sysinfo s;

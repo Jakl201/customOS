@@ -273,8 +273,9 @@ void sched_tick(void) {
 }
 
 /* Runs with interrupts off right before resuming user code. */
-void return_to_user_work(void) {
+void return_to_user_work(struct regs *r) {
     if (current->proc->killed) { sti(); thread_exit(); }
+    if (current->proc->stop_asked || current->proc->stopped) proc_stop_here(r, 0, 0, 0);
     if (need_resched) {
         schedule();
         if (current->proc->killed) { sti(); thread_exit(); }

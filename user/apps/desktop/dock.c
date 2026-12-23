@@ -15,7 +15,7 @@ enum { D_APP, D_APPS, D_SEP, D_WIN, D_TRASH };
 
 struct item {
     int kind, wid;                      /* wid: window id of a minimised window */
-    char icon[24], name[64], exec[48];
+    char icon[48], name[64], exec[128];
     bool pinned, running, leaving, fresh;
     u64 bounce;                         /* start of the launch animation */
     float x, w, s;                      /* place and size as drawn last */

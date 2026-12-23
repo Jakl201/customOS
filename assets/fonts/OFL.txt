@@ -1,4 +1,4 @@
-The monospaced typeface of NovaOS (mono.json and the font files made from it) is JetBrains Mono 2.304,
+The monospaced typeface of Xevyron OS (mono.json and the font files made from it) is JetBrains Mono 2.304,
 converted to another format. This notice and the licence below belong to it.
 
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)

@@ -466,7 +466,46 @@ static void frame(struct ui *u) {
     if (dlg != was) u->again = true;
 }
 static void on_drop(const char *l) { char p[PATH_MAX]; while (next_path(&l, p, sizeof p)) open_file(p); }
+/* ---- widget: the pictures, one after another ---- */
+#define PICTURES "/home/Pictures"
+static struct canvas shown_pic;
+static char shown_name[PATH_MAX];
+static void next_picture(void) {
+    struct dirent *l;
+    char p[PATH_MAX], before[NAME_MAX + 1];
+    strlcpy(before, *shown_name ? path_base(shown_name) : "", sizeof before);
+    int n = dir_list(PICTURES, &l, false), at = 0, tried = 0;
+    for (int i = 0; i < n; i++) if (!strcmp(l[i].name, before)) at = i + 1;
+    canvas_free(&shown_pic);
+    shown_name[0] = 0;
+    for (; tried < n && !shown_pic.px; tried++, at++) {
+        struct canvas c;
+        path_join(p, sizeof p, PICTURES, l[at % n].name);
+        if (l[at % n].type != FT_FILE || !bmp_load(p, &c)) continue;
+        struct rect r = widget_size(WIDGET_WIDE);
+        float k = MAX((float)r.w / (float)c.w, (float)r.h / (float)c.h); /* fills the tile, the rest is cut off */
+        int w = MAX(r.w, (int)((float)c.w * k + .5f)), h = MAX(r.h, (int)((float)c.h * k + .5f));
+        shown_pic = canvas_scaled(&c, w, h);
+        canvas_free(&c);
+        strlcpy(shown_name, p, sizeof shown_name);
+    }
+    if (n >= 0) free(l);
+    app_redraw();
+}
+static void picture_widget(struct ui *u) {
+    static bool looked;
+    if (!looked) { looked = true; next_picture(); }
+    widget_ground(u, 0);
+    struct rect all = R(0, 0, u->w, u->h);
+    if (shown_pic.px) g_over_round(&u->c, all, WIDGET_RADIUS, (u->w - shown_pic.w) / 2, (u->h - shown_pic.h) / 2, &shown_pic, R(0, 0, shown_pic.w, shown_pic.h), 255);
+    else g_text_fit(&u->c, F_UI, all, "No bitmaps in Pictures", T.muted, 0);
+    if (ui_click(u, all)) widget_open(*shown_name ? shown_name : NULL);
+}
+
 int main(int argc, char **argv) {
+    static const struct widget widgets[] = {{"picture", picture_widget, next_picture, 20000}};
+    int shown = widget_run(widgets, 1, argc, argv);
+    if (shown >= 0) return shown;
     static struct app a = {.title = "Untitled", .icon = "paint", .w = 1000, .h = 660, .min_w = 640, .min_h = 480, .frame = frame, .on_close = on_close, .on_drop = on_drop};
     app_prepare(&a);
     blank(840, 500);

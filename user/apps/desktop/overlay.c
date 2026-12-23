@@ -84,7 +84,7 @@ static void app_cell(struct ui *u, struct rect r, int i, bool on) {
     if (ui_click(u, r)) open_app(i);
 }
 static void apps_frame(struct ui *u) {
-    int ix[32], rc[8], k = list_apps(ix), nr = *query || cat || as_list ? 0 : recent(rc), total = k + nfound, cols = as_list || *query ? 1 : 5;
+    int ix[MAX_APPS], rc[8], k = list_apps(ix), nr = *query || cat || as_list ? 0 : recent(rc), total = k + nfound, cols = as_list || *query ? 1 : 5;
     ui_glass(u, R(0, 0, u->w, u->h), 28, GLASS_PANEL);
     if (*query) cols = 5;
     if (!*query) nfound = 0, total = k;
@@ -240,8 +240,8 @@ static void power_frame(struct ui *u) {
     g_text(&u->c, F_SMALL, 62, 58, hw.battery ? "Charge level not available" : "This computer has no battery", T.muted);
     rule(u, 86);
     if (row(u, 93, NULL, "System Monitor…")) { overlays_close(); launch("/apps/monitor", NULL); }
-    if (row(u, 123, NULL, "Restart…")) { overlays_close(); server_command("NovaOS", "Restart…"); }
-    if (row(u, 153, NULL, "Shut Down…")) { overlays_close(); server_command("NovaOS", "Shut Down…"); }
+    if (row(u, 123, NULL, "Restart…")) { overlays_close(); server_command("Xevyron OS", "Restart…"); }
+    if (row(u, 153, NULL, "Shut Down…")) { overlays_close(); server_command("Xevyron OS", "Shut Down…"); }
 }
 
 /* Control centre: separate sheets of glass, each with one function. */
@@ -285,16 +285,16 @@ static void control_frame(struct ui *u) {
         g_text_fit(&u->c, F_SMALL, R(r.x, r.y + 37, bw, 14), tips[i], T.muted, 0);
         if (!ui_click(u, r)) continue;
         overlays_close();
-        if (i == 0) screenshot(); else if (i == 3) server_command("NovaOS", "Shut Down…"); else launch(i == 1 ? "/apps/terminal" : "/apps/settings", NULL);
+        if (i == 0) screenshot(); else if (i == 3) server_command("Xevyron OS", "Shut Down…"); else launch(i == 1 ? "/apps/terminal" : "/apps/settings", NULL);
     }
 }
 
 /* Calendar and notifications. */
-static struct note { char icon[24], title[64], body[200], when[8]; u64 born; } hist[5];
+static struct note { char icon[48], title[64], body[200], when[8]; u64 born; } hist[5];
 static int nhist, cal_off;
 static void clock_frame(struct ui *u) {
     static const char *const mon[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}, *const wd[] = {"M", "T", "W", "T", "F", "S", "S"};
-    struct tm m;
+    struct date m;
     time_split(time_now() + timezone_offset(), &m);
     int y = m.year, mo = m.mon - 1 + cal_off;
     y += mo >= 0 ? mo / 12 : -((11 - mo) / 12);
@@ -392,9 +392,9 @@ static bool beside(void) { return panel_shown(&pop_p) && pop_p.l.r.x + pop_p.l.r
 static struct rect note_at(int slot, int h) { return R((beside() ? pop_p.l.r.x - 10 : scr.w - 12) - NW, BAR_H + 8 + slot * 92, NW, h); }
 void toast_from(const char *icon, const char *title, const char *body) {
     struct note n = {.born = clock_ms()};
-    struct tm m;
+    struct date m;
     time_split(time_now() + timezone_offset(), &m);
-    strlcpy(n.icon, icon && *icon ? icon : "nova", sizeof n.icon);
+    strlcpy(n.icon, icon && *icon ? icon : "xevyron", sizeof n.icon);
     strlcpy(n.title, title, sizeof n.title);
     strlcpy(n.body, body, sizeof n.body);
     snprintf(n.when, sizeof n.when, "%02d:%02d", m.hour, m.min);
@@ -485,7 +485,8 @@ void switcher_commit(void) {
 }
 
 /* ---- questions, and the small "about" window of an application ---- */
-static struct { char icon[24], title[80], text[256], button[32]; void (*yes)(void); } ask;
+static struct { char icon[48], title[80], text[256], button[32]; const char *no; void (*yes)(void); } ask;
+static char a_by[80];
 static void ask_frame(struct ui *u) {
     int w = u->w, half = (w - 42) / 2, y = 104;
     void (*yes)(void) = ask.yes;
@@ -498,13 +499,13 @@ static void ask_frame(struct ui *u) {
         ui_text(u, F_UI, R(20, y, w - 40, 0), ask.text, T.muted, true);
     } else {
         g_text_fit(&u->c, F_TITLE, R(10, 120, w - 20, 26), ask.title, T.text, 0);
-        g_text_fit(&u->c, F_SMALL, R(10, 144, w - 20, 18), "Part of NovaOS", T.muted, 0);
+        g_text_fit(&u->c, F_SMALL, R(10, 144, w - 20, 18), a_by, T.muted, 0);
         ui_text(u, F_UI, R(24, 170, w - 48, 0), ask.text, T.text, true);
     }
     bool ok = u->key == KEY_ENTER || u->key == KEY_KPENTER, no = u->key == KEY_ESC;
     struct rect b = R(16, u->h - 50, half, 34);
     if (yes) {
-        if (ui_button(u, b, "Cancel")) no = true;
+        if (ui_button(u, b, ask.no)) no = true;
         if (ui_button2(u, R(b.x + half + 10, b.y, half, 34), ask.button, BTN_PRIMARY, true)) ok = true;
     } else if (ui_button2(u, R(16, b.y, w - 32, 34), "OK", BTN_PRIMARY, true)) ok = true;
     if (ok || no) { panel_close(&ask_p); if (ok && yes) yes(); }
@@ -513,7 +514,26 @@ static void ask_open(int w, int h) { overlays_close(); panel_open(&ask_p, R((scr
 void confirm(const char *icon, const char *title, const char *text, const char *button, void (*yes)(void)) {
     strlcpy(ask.icon, icon, sizeof ask.icon); strlcpy(ask.title, title, sizeof ask.title); strlcpy(ask.text, text, sizeof ask.text); strlcpy(ask.button, button, sizeof ask.button);
     ask.yes = yes;
+    ask.no = "Cancel";
     ask_open(300, 94 + ui_text(&ask_p.u, F_BOLD, R(0, 0, 260, 0), title, 0, false) + 5 + ui_text(&ask_p.u, F_UI, R(0, 0, 260, 0), text, 0, false) + 70);
+}
+static char again[128];
+static void open_again(void) { launch(again, NULL); }
+void crashed(int pid, const char *icon) {
+    static u64 seen;
+    struct crashinfo c[8];
+    i64 k;
+    while ((k = SC(crashes, seen, c, 8)) > 0) for (i64 i = 0; i < k; i++) {
+        seen = c[i].seq;
+        if (c[i].pid != pid) continue;
+        const struct appinfo *a = app_by_icon(icon);
+        char t[96];
+        snprintf(t, sizeof t, "“%s” has crashed", a ? a->name : c[i].name);
+        if (!a || panel_shown(&ask_p) || guard_active()) { toast_from(icon, t, "Your other programs are not affected. There is a report in /var/crash."); continue; }
+        strlcpy(again, a->exec, sizeof again);
+        confirm(icon, t, "A fault in the program has ended it. What was not saved is lost; your other programs are not affected. There is a report in /var/crash.", "Open Again", open_again);
+        ask.no = "Close";
+    }
 }
 bool confirming(void (*yes)(void)) { return panel_shown(&ask_p) && ask.yes == yes; }
 void about_app(const char *icon) {
@@ -521,6 +541,7 @@ void about_app(const char *icon) {
     strlcpy(ask.icon, icon, sizeof ask.icon);
     strlcpy(ask.title, a ? a->name : icon, sizeof ask.title);
     strlcpy(ask.text, a ? a->desc : "", sizeof ask.text);
+    if (a && *a->id) snprintf(a_by, sizeof a_by, "Version %s%s%s", a->version, *a->author ? " by " : "", a->author); else strlcpy(a_by, a ? "Part of Xevyron OS" : "", sizeof a_by);
     ask.yes = NULL;
     ask_open(280, 170 + ui_text(&ask_p.u, F_UI, R(0, 0, 232, 0), ask.text, 0, false) + 70);
 }
@@ -549,10 +570,15 @@ int overlay_tick(void) {
     return wait;
 }
 void overlay_refit(void) { overlays_close(); if (panel_shown(&ask_p)) panel_close(&ask_p); for (int i = 0; i < 4; i++) if (live[i].born) panel_place(&note_p[i], note_at(i, note_p[i].l.r.h)); }
-void overlay_reload(void) { dnd = setting("dnd", 0); }
-void overlay_init(void) {
+static void categories(void) {
+    ncats = 0;
     cats[ncats++] = "All";
     for (int i = 0; i < napps; i++) { bool dup = false; for (int j = 0; j < ncats; j++) dup |= !strcmp(cats[j], apps[i].group); if (!dup && ncats < (int)ARRAY_LEN(cats)) cats[ncats++] = apps[i].group; }
+    if (cat >= ncats) cat = 0;
+}
+void overlay_reload(void) { dnd = setting("dnd", 0); categories(); if (panel_shown(&apps_p)) apps_p.dirty = true; }
+void overlay_init(void) {
+    categories();
     as_list = setting("applist", 0);
     dnd = setting("dnd", 0);
     panel_init(&apps_p, Z_PANEL, SH_PANEL, apps_frame);

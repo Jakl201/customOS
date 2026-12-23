@@ -387,7 +387,7 @@ void farewell(const char *text) { /* fade to black, then the logo */
     for (int i = 0, f0 = fade; i <= 12; i++) { fade = f0 * (12 - i) / 12; present(R(0, 0, scr.w, scr.h)); sleep_ms(14); }
     g_fill(&scr, R(0, 0, scr.w, scr.h), 0xFF000000);
     struct paint p = solid(0xFFF5F7FA);
-    path_new(0, 0, 1, 1); nova_star((float)scr.w / 2, (float)scr.h * .4f, 50); g_path(&scr, &p);
+    path_new(0, 0, 1, 1); logo_star((float)scr.w / 2, (float)scr.h * .4f, 50); g_path(&scr, &p);
     g_text_fit(&scr, FT(REGULAR, 150), R(0, scr.h * 2 / 3 - 14, scr.w, 28), text, 0xFF9A9CA3, 0);
     fade = 256; bright = 256; warm = 0;
     mx = my = -100;

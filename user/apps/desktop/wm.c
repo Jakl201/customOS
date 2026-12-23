@@ -16,7 +16,7 @@ enum { E_L = 1, E_R = 2, E_T = 4, E_B = 8 };
 
 /* ---- helpers ---- */
 static void drop(struct canvas *c) { if (c->px) munmap(c->px, (size_t)c->w * (size_t)c->h * 4); c->px = NULL; }
-static struct win *by_id(int id) { for (int i = 0; i < nz; i++) if (z[i]->id == id) return z[i]; return NULL; }
+static struct win *by_id(int id) { for (int i = 0; i < nz; i++) if (z[i]->id == id) return z[i]; return widget_by_id(id); }
 bool win_visible(const struct win *w) { return w->shown && !w->minimized && !w->hidden; }
 static struct win *top_visible(void) { for (int i = nz - 1; i >= 0; i--) if (win_visible(z[i])) return z[i]; return NULL; }
 void to_client(struct win *w, int type, int a, int b, int c, int d, int e, int f) {
@@ -114,7 +114,7 @@ static void reveal(struct win *w) {
     }
 }
 void win_focus(struct win *w) {
-    if (w) { reveal(w); raise(w); desk_unselect(); }
+    if (w) { reveal(w); raise(w); desk_unselect(); widgets_edit(false); }
     if (focus == w) return;
     struct win *old = focus;
     focus = w;
@@ -206,14 +206,17 @@ void win_close(struct win *w) {
     to_client(w, GUI_CLOSE, 0, 0, 0, 0, 0, 0);
 }
 static void win_free(struct layer *l) { layer_remove(l); free(l); }
+static void let_go(struct win *w) { /* nothing points to it any more */
+    if (hot == &w->l) hot = NULL;
+    if (grab == &w->l) grab = NULL;
+    if (click.l == &w->l) click.l = NULL;
+}
 static void win_destroy(struct win *w) {
     int i = 0;
     while (z[i] != w) i++;
     memmove(z + i, z + i + 1, (size_t)(--nz - i) * sizeof *z);
     if (drag.w == w) { drag.w = NULL; layer_show(&snap, false); }
-    if (hot == &w->l) hot = NULL;
-    if (grab == &w->l) grab = NULL;
-    if (click.l == &w->l) click.l = NULL;
+    let_go(w);
     if (lights.w == w) lights.w = NULL;
     if (menu_active()) menu_close();
     w->l.mouse = NULL;
@@ -227,7 +230,12 @@ static void win_destroy(struct win *w) {
     dock_layout();
     hit_dirty = true;
 }
-void process_gone(int pid) { for (int i = nz - 1; i >= 0; i--) if (z[i]->pid == pid) win_destroy(z[i]); }
+void process_gone(int pid) {
+    if (widget_gone(pid)) return;
+    char icon[48] = "";
+    for (int i = nz - 1; i >= 0; i--) if (z[i]->pid == pid) { strlcpy(icon, z[i]->icon, sizeof icon); win_destroy(z[i]); }
+    if (*icon) crashed(pid, icon);
+}
 void show_desktop(void) {
     static int ids[MAX_WINS], n;
     if (top_visible()) {
@@ -280,6 +288,29 @@ static void create(const struct msg *m) {
     layer_add(&w->l);
     to_client(w, GUI_CREATED, W, H, 0, 0, 0, 0);
 }
+struct win *widget_window(const struct msg *m, struct rect r, struct tile *t) {
+    struct win *w = calloc(1, sizeof *w);
+    if (!w) return NULL;
+    w->id = next_id++;
+    w->pid = m->pid;
+    w->port = m->d[0];
+    w->flags = WIN_FIXED | WIN_WIDGET;
+    w->tile = t;
+    w->want = w->restore = r;
+    w->l = (struct layer){.r = r, .radius = WIDGET_RADIUS, .shadow = SH_TILE, .window = true, .solid = true, .px = &w->buf, .under = win_under};
+    layer_add(&w->l);
+    to_client(w, GUI_CREATED, r.w, r.h, 0, 0, 0, 0);
+    return w;
+}
+void widget_window_free(struct win *w) {
+    let_go(w);
+    layer_show(&w->l, false);
+    drop(&w->buf);
+    drop(&w->next);
+    win_free(&w->l);
+    hit_dirty = true;
+}
+void widget_mouse(struct win *w, int kind, int x, int y, int btn, int wheel, int clicks) { to_client(w, GUI_MOUSE, kind, x, y, btn | mods << 8, wheel, clicks); }
 static void present(struct win *w, struct rect r) {
     if (!w->buf.px && !w->next.px) return;
     if (w->next.px) {
@@ -289,7 +320,7 @@ static void present(struct win *w, struct rect r) {
         struct rect now_r = w->waiting && w->asked.w == w->buf.w && w->asked.h == w->buf.h ? w->asked : R(w->want.x, w->want.y, w->buf.w, w->buf.h);
         w->waiting = false;
         if (w->want.w == w->buf.w && w->want.h == w->buf.h) now_r = w->want;
-        set_rect(w, now_r);
+        if (!w->tile) set_rect(w, now_r);
         r = R(0, 0, w->buf.w, w->buf.h);
     }
     if (w->restage) {
@@ -307,7 +338,8 @@ static void present(struct win *w, struct rect r) {
         }
         r = body;
     }
-    if (!w->shown) {
+    if (!w->shown && w->tile) { w->shown = true; widget_ready(w); }
+    else if (!w->shown) {
         w->shown = true;
         layer_fx(&w->l, FX_SCALE, 200, grown(w->l.r, .93f), FR(w->l.r), 0, 1, NULL);
         win_focus(w);
@@ -349,13 +381,14 @@ static void read_shell(int port) { /* everything outside the windows, and the bu
     static char text[1 << 16];
     struct readout o = {.s = text, .cap = sizeof text};
     struct msg r = {.type = GUI_READ};
-    desk_read(&o);
+    if (!guard_active()) desk_read(&o);
+    if (!guard_active()) widgets_read(&o);
     panels_read(&o);
-    if (focus && win_visible(focus)) {
+    if (focus && win_visible(focus) && !guard_active()) {
         readout_line(&o, focus->l.r.x, focus->l.r.y, focus->l.r.w, focus->l.r.h, "=buttons", -1);
         for (int i = 0; i < 3; i++) readout_line(&o, focus->l.r.x + focus->lx + i * 21 - 7, focus->l.r.y + focus->ly - 7, 14, 14, (const char *[]){":close", ":minimise", ":zoom"}[i], -1);
     }
-    write_file(READ_FILE, text, o.n);
+    read_answer(text, o.n);
     port_send(port, &r);
 }
 static bool append(char *to, size_t cap, size_t *n, const struct msg *m) { /* the next 48 bytes of a longer text; true: complete */
@@ -364,9 +397,17 @@ static bool append(char *to, size_t cap, size_t *n, const struct msg *m) { /* th
     to[*n] = 0;
     return m->d[1] >> 8 & 1;
 }
+static bool forbidden(int type, u32 denied) { /* what an application with a window could otherwise get around its permissions with */
+    if (type == GUI_END || type == GUI_MODE) return denied & DENY_SYSTEM;
+    return (type == GUI_READ || type == GUI_LIST) && denied & DENY_FILES; /* what is on the windows of others */
+}
 void client(struct msg *m) {
+    u32 denied = m->type >> 24;
+    m->type &= 0xFFFFFF;
+    if (forbidden((int)m->type, denied)) return;
+    if (login_only && m->type != GUI_READ && m->type != GUI_FRAMES && m->type != GUI_LIST) return; /* nobody is logged in: no windows */
     switch (m->type) { /* these need no window */
-    case GUI_CREATE: create(m); return;
+    case GUI_CREATE: if (!widget_create(m)) create(m); return;
     case GUI_NOTIFY: notification(m); return;
     case GUI_RELOAD: reload(); return;
     case GUI_LIST: list(m->d[0]); return;
@@ -376,7 +417,8 @@ void client(struct msg *m) {
     case GUI_READ: {
         struct win *v = NULL;
         for (int i = 0; i < nz; i++) if (z[i]->id == m->d[0]) v = z[i];
-        if (v) to_client(v, GUI_READ, m->d[1], 0, 0, 0, 0, 0); else read_shell(m->d[1]);
+        if (!v && m->d[0]) v = widget_by_id(m->d[0]);
+        if (v) to_client(v, GUI_READ, m->d[1], 0, 0, 0, 0, 0); else if (!m->d[0]) read_shell(m->d[1]);
         return;
     }
     case GUI_MODE: {
@@ -391,13 +433,16 @@ void client(struct msg *m) {
         desk_layout();
         overlay_refit();
         windows_refit();
+        guard_refit();
         damage_all();
         return;
     }
     }
     struct win *w = by_id(m->d[0]);
     if (!w || w->pid != m->pid) return;
+    if (w->tile && m->type != GUI_TITLE && m->type != GUI_BUFFER && m->type != GUI_GLASS && m->type != GUI_PRESENT && m->type != GUI_DESTROY && m->type != GUI_CURSOR && m->type != GUI_OPEN) return;
     switch (m->type) {
+    case GUI_OPEN: m->s[55] = 0; if (w->tile) widget_launch(w, m->s[4] ? m->s + 4 : NULL); break;
     case GUI_TITLE: case GUI_ICON:
         m->s[55] = 0;
         if (m->type == GUI_TITLE) strlcpy(w->title, m->s + 4, sizeof w->title); else strlcpy(w->icon, m->s + 4, sizeof w->icon);
@@ -421,7 +466,7 @@ void client(struct msg *m) {
         break;
     }
     case GUI_PRESENT: present(w, R(m->d[1], m->d[2], m->d[3], m->d[4])); break;
-    case GUI_DESTROY: win_destroy(w); break;
+    case GUI_DESTROY: if (!w->tile) win_destroy(w); break; /* a widget goes with its process */
     case GUI_CLOSE: w->kill_at = 0; break;
     case GUI_CURSOR: w->cursor = CLAMP(m->d[1], 0, CUR_CROSS); if (hot == &w->l && !drag.w) cursor_set(w->cursor); break;
     case GUI_LIGHTS: w->lx = CLAMP(m->d[1], 10, 200); w->ly = CLAMP(m->d[2], 10, 100); damage(w->l.r, w->l.z); break;
@@ -595,7 +640,7 @@ static void file_moves(int up) {
     file.l.r.x = mx - file.l.r.w / 2; file.l.r.y = my - 34;
     layer_damage(&file.l);
     struct layer *l = layer_at(mx, my);
-    struct win *w = l && l->window ? (struct win *)l : NULL;
+    struct win *w = l && l->window && !((struct win *)l)->tile ? (struct win *)l : NULL;
     if (hot && hot != l && hot->mouse) hot->mouse(hot, MOUSE_LEAVE, -1, -1, 0, 0, 0);
     hot = l;
     if (w) send_mouse(w, MOUSE_MOVE, 64, 0, 0); else if (l) l->mouse(l, MOUSE_MOVE, mx - l->r.x, my - l->r.y, 64, 0, 0);
@@ -619,6 +664,7 @@ static void file_moves(int up) {
 int mouse_speed = 100;
 void pointer(const struct mouse_event *e) {
     int ox = mx, oy = my;
+    last_input = now;
     if (e->abs) { mx = (int)((i64)e->ax * scr.w / 32768); my = (int)((i64)e->ay * scr.h / 32768); }
     else {
         static int rx, ry; /* hundredths of a pixel that are left over */
@@ -713,6 +759,7 @@ static bool shortcut(const struct key_event *k) {
     case 'd': show_desktop(); return true;
     case 'e': launch("/apps/files", NULL); return true;
     case 't': launch("/apps/terminal", NULL); return true;
+    case 'l': guard_lock(); return true;
     case 'i': launch("/apps/settings", NULL); return true;
     case 's': screenshot(); return true;
     case 'w': if (focus) win_close(focus); return true;
@@ -724,6 +771,8 @@ static bool shortcut(const struct key_event *k) {
 }
 void keyboard(const struct key_event *k) {
     mods = k->mods;
+    last_input = now;
+    if (guard_active()) { guard_key(k); return; }
     if (file.l.on && k->down && k->code == KEY_ESC) { layer_show(&file.l, false); return; }
     if (shortcut(k)) return;
     if (menu_active()) { if (k->down) menu_key(k); return; }

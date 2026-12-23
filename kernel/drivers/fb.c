@@ -2,7 +2,7 @@
 #include <dev.h>
 #include <mm.h>
 #include <klog.h>
-#include <nova/splash.h>
+#include <xevyron/splash.h>
 
 static u64 phys, vram = 0;
 static u32 width, height, pitch, format;

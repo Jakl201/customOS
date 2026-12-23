@@ -1,11 +1,11 @@
 /* stat: File details. */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     static const char *const ty[] = {"none", "file", "directory", "device", "pipe", "socket", "port"};
     for (int i = 1; i < argc; i++) {
         struct stat s;
-        struct tm t;
+        struct date t;
         int e = stat(argv[i], &s);
         if (e) die("stat: %s: %s", argv[i], strerror(e));
         time_split(s.mtime + timezone_offset(), &t);

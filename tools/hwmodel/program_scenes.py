@@ -10,21 +10,21 @@ OLD, NEW = 900_000_000, 1_700_000_000               # times of files: on the med
 @functools.cache
 def medium(seed, sizes=(0, 1, B - 1, B, B + 1, 12 * B, 12 * B + 1, 1036 * B, 1036 * B + 1)):
     """The volume on the medium, cut off behind its last block, and its files"""
-    rng = random.Random(seed); files = {'sys/boot/BOOTX64.EFI': rng.randbytes(98_765), 'sys/boot/KERNEL.ELF': rng.randbytes(543_210), 'apps/desktop': rng.randbytes(70_000), 'apps/installer': b'not needed any more', 'bin/sh': rng.randbytes(5000), 'home/Welcome.txt': b'as delivered', 'etc/nova.conf': b'theme=dark\n', 'sys/help/index.html': b'<p>', **{'sys/sizes/%d' % n: rng.randbytes(n) for n in sizes}}
+    rng = random.Random(seed); files = {'sys/boot/BOOTX64.EFI': rng.randbytes(98_765), 'sys/boot/KERNEL.ELF': rng.randbytes(543_210), 'apps/desktop': rng.randbytes(70_000), 'apps/installer': b'not needed any more', 'bin/sh': rng.randbytes(5000), 'users/ada/Welcome.txt': b'as delivered', 'etc/xevyron.conf': b'theme=dark\n', 'sys/help/index.html': b'<p>', **{'sys/sizes/%d' % n: rng.randbytes(n) for n in sizes}}
     f = io.BytesIO(bytes(B)); fs = novafs.NovaFS(f, 0, 64 * MB, fmt=True)
-    for d in ('tmp', 'dev', 'home/Documents'): fs.mkdir(d)
+    for d in ('tmp', 'dev', 'home', 'users/ada/Documents'): fs.mkdir(d)
     for p, d in files.items(): fs.write(p, d)
     fs.close(); return f.getvalue(), files, [p for p, k in fs.walk() if k == novafs.DIR]
 def session(m, seed):
     """The running system: a copy of the medium in which somebody has worked."""
     rng = random.Random(seed + 1); m.original, files, dirs = medium(seed); m.files = {'/' + d: None for d in dirs}; m.files.update({'/' + p: (d, OLD) for p, d in files.items()}); m.cmdline = b'live resolution=auto sum=1234\n'
     def put(p, d): [m.files.setdefault(p[:i], None) for i, c in enumerate(p) if c == '/' and i]; m.files[p] = d, NEW
-    put('/home/mine.txt', b'mine'); put('/home/Documents/a/b/c', rng.randbytes(9000)); put('/home/Welcome.txt', b'changed'); put('/etc/nova.conf', b'theme=light\n'); put('/bin/extra', rng.randbytes(30000)); put('/bin/sh', b'broken by the user'); put('/tmp/gone', b'x'); put('/apps/tool/data', b'y'); m.files['/home/empty'] = None
+    put('/users/ada/mine.txt', b'mine'); put('/users/ada/Documents/a/b/c', rng.randbytes(9000)); put('/users/ada/Welcome.txt', b'changed'); put('/etc/xevyron.conf', b'theme=light\n'); put('/bin/extra', rng.randbytes(30000)); put('/bin/sh', b'broken by the user'); put('/tmp/gone', b'x'); put('/apps/tool/data', b'y'); m.files['/users/ada/empty'] = None
     return files, dirs
 def expected(m, files, dirs, keep):
     out = {p: d for p, d in files.items() if not p.startswith('sys/boot/') and p != 'apps/installer'}; out.update({d: None for d in dirs if d != 'sys/boot'})
     if keep:
-        out = {p: d for p, d in out.items() if p.split('/')[0] not in ('home', 'etc')}
+        out = {p: d for p, d in out.items() if p.split('/')[0] not in ('home', 'users', 'etc')}
         for p, f in m.files.items():
             p = p[1:]
             if p.split('/')[0] in ('tmp', 'dev') or p == 'apps/installer' or p.startswith('sys/boot'): continue
@@ -41,9 +41,9 @@ def tables(D, chunks):
 def inner(D, c): return {o: d for o, d in c.items() if MB <= o < D.size - 2 * MB and d} # the volumes, without the partition tables
 def everything(m, D, want, cfg=None, first=True):
     """The drive after an installation, down to the last byte."""
-    v = View(D, D.safe); ok('nothing is left in the cache', not D.cache); parts = disks.table(v, D.size, D.block); eq('partitions', [(p[0], p[4]) for p in parts], [(mkimage.ESP_GUID, 'EFI'), (mkimage.NOVA_GUID, 'NovaOS')])
-    v.seek(parts[0][2]); boot = disks.fat32_files(v.read(parts[0][3])); label = boot.pop('label'); have = boot.pop('/NOVA/BOOT.CFG').decode(); eq('the partition for the firmware', (label, {k: len(d) for k, d in boot.items()}), (['NOVAOS'], {'/EFI/BOOT/BOOTX64.EFI': 98_765, '/EFI/NOVAOS/NOVAX64.EFI': 98_765, '/NOVA/KERNEL.ELF': 543_210}))
-    ok('boot loader and kernel are the ones from the medium', boot['/EFI/BOOT/BOOTX64.EFI'] == boot['/EFI/NOVAOS/NOVAX64.EFI'] == m.boot[0] and boot['/NOVA/KERNEL.ELF'] == m.boot[1]); eq('settings of the kernel', have, 'root=%s%s\n' % (parts[1][1], cfg if cfg is not None else ' resolution=auto'))
+    v = View(D, D.safe); ok('nothing is left in the cache', not D.cache); parts = disks.table(v, D.size, D.block); eq('partitions', [(p[0], p[4]) for p in parts], [(mkimage.ESP_GUID, 'EFI'), (mkimage.XEV_GUID, 'Xevyron OS')])
+    v.seek(parts[0][2]); boot = disks.fat32_files(v.read(parts[0][3])); label = boot.pop('label'); have = boot.pop('/XEVYRON/BOOT.CFG').decode(); eq('the partition for the firmware', (label, {k: len(d) for k, d in boot.items()}), (['XEVYRON OS'], {'/EFI/BOOT/BOOTX64.EFI': 98_765, '/EFI/XEVYRON/XEVX64.EFI': 98_765, '/XEVYRON/KERNEL.ELF': 543_210}))
+    ok('boot loader and kernel are the ones from the medium', boot['/EFI/BOOT/BOOTX64.EFI'] == boot['/EFI/XEVYRON/XEVX64.EFI'] == m.boot[0] and boot['/XEVYRON/KERNEL.ELF'] == m.boot[1]); eq('settings of the kernel', have, 'root=%s%s\n' % (parts[1][1], cfg if cfg is not None else ' resolution=auto'))
     fs = novafs.NovaFS(v, parts[1][2]); eq('the volume fills the rest', fs.sb['blocks'] * B, parts[1][3])
     if D.size < 20 * GB: eq('the volume is in order', fs.check(), [])
     else: used = fs.sb['blocks'] - fs.sb['freeb']; bits = int.from_bytes(fs.bm, 'little'); ok('what is in use', bits == (1 << used) - 1 | ((1 << len(fs.bm) * 8) - (1 << fs.sb['blocks'])))
@@ -62,7 +62,7 @@ def install_short_steps(m): m.short = True; install(m) # the kernel may do less 
 def install_settings(m):
     """What had to be set on the medium so that this computer works is needed on the drive as well, and nothing else."""
     for line, want in {b'': ' resolution=auto', b'live timer=hpet x2apic swap-colours sum=1 resolution=1024x768 verbose\n': ' timer=hpet x2apic swap-colours resolution=1024x768', b'  live  safe nogui selftest x2apicx root=1 timer=pit': ' timer=pit resolution=auto', b'live resolution=' + b'9' * 200: ' resolution=auto', b'live ' + b'timer=acpi ' * 60: None}.items():
-        files, dirs = begin(m); m.cmdline = line; D = Disk(GB); m.disks = [D]; j = m.install(D); v = View(D, D.safe); v.seek(ESP); have = disks.fat32_files(v.read(260 * MB))['/NOVA/BOOT.CFG'].decode(); ok('%r' % line[:40], j.why == 0 and (have[41:] == want + '\n' if want else len(have) < 160 and have.endswith(' resolution=auto\n')), have); D.safe.clear()
+        files, dirs = begin(m); m.cmdline = line; D = Disk(GB); m.disks = [D]; j = m.install(D); v = View(D, D.safe); v.seek(ESP); have = disks.fat32_files(v.read(260 * MB))['/XEVYRON/BOOT.CFG'].decode(); ok('%r' % line[:40], j.why == 0 and (have[41:] == want + '\n' if want else len(have) < 160 and have.endswith(' resolution=auto\n')), have); D.safe.clear()
 @program()
 def install_refused(m):
     """Everything that has to stop it before the drive is touched."""
@@ -71,10 +71,10 @@ def install_refused(m):
         eq(what, (WHY[j.why], j.drive, D.writes, m.startup), (why, UNTOUCHED, before, None))
     case('a drive that is too small', 'SMALL', lambda D: None, size=GB - 512); case('no medium', 'MEDIUM', lambda D: setattr(m, 'original', b'')); case('a damaged medium', 'MEDIUM', lambda D: setattr(m, 'live', 2)); case('a system that is not live', 'MEDIUM', lambda D: setattr(m, 'live', 0)); case('garbage as medium', 'MEDIUM', lambda D: setattr(m, 'original', bytes(100_000)))
     case('the drive has gone', 'GONE', lambda D: m.disks.clear()); case('another drive with the same name', 'GONE', lambda D: None, info=Disk(GB, serial='M-2')); case('the same kind, but another size', 'GONE', lambda D: None, info=Disk(GB + 512)); case('a drive that is in use', 'BUSY', lambda D: setattr(D, 'flags', 1)); case('the drive with the original', 'BUSY', lambda D: setattr(D, 'flags', 2))
-    big = {'/home/%d' % i: b'' for i in range(33_000)}; case('too many files', 'MANY', lambda D: m.files.update({p: (d, NEW) for p, d in big.items()}))
+    big = {'/users/ada/%d' % i: b'' for i in range(33_000)}; case('too many files', 'MANY', lambda D: m.files.update({p: (d, NEW) for p, d in big.items()}))
     class Long(bytes):
         def __len__(s): return 900 * MB
-    case('too much for the drive', 'SMALL', lambda D: m.files.update({'/home/long': (Long(b''), NEW)}))
+    case('too much for the drive', 'SMALL', lambda D: m.files.update({'/users/ada/long': (Long(b''), NEW)}))
 @program()
 def install_changing(m):
     """Files that change while they are copied."""
@@ -86,8 +86,8 @@ def install_changing(m):
         def hook(name, a, b, c):
             if name == 'read' and m.fds[a].get('path') == path and D_claimed() and m.seen < times: m.seen += 1; act()
         return hook
-    D_claimed = lambda: m.disks[0].claimed; mine = '/home/mine.txt'
-    play('written once', when(mine, lambda: m.files.update({mine: (b'something longer', NEW + 1)})), 'NONE'); play('shorter now', when(mine, lambda: m.files.update({mine: (b'', NEW + 1)})), 'NONE'); play('deleted', when(mine, lambda: m.files.pop(mine, 0)), 'NONE'); play('a new folder', when(mine, lambda: m.files.update({'/home/n': None, '/home/n/f': (b'1' * 9999, NEW), mine: (b'mine', NEW + 5)})), 'NONE')
+    D_claimed = lambda: m.disks[0].claimed; mine = '/users/ada/mine.txt'
+    play('written once', when(mine, lambda: m.files.update({mine: (b'something longer', NEW + 1)})), 'NONE'); play('shorter now', when(mine, lambda: m.files.update({mine: (b'', NEW + 1)})), 'NONE'); play('deleted', when(mine, lambda: m.files.pop(mine, 0)), 'NONE'); play('a new folder', when(mine, lambda: m.files.update({'/users/ada/n': None, '/users/ada/n/f': (b'1' * 9999, NEW), mine: (b'mine', NEW + 5)})), 'NONE')
     play('four times', when(mine, lambda: m.files.update({mine: (b'x' * m.seen * 5000, NEW + m.seen)}), 4), 'NONE'); play('all the time', when(mine, lambda: m.files.update({mine: (b'x' * m.seen, NEW + m.seen)}), 99), 'CHANGING')
 @program()
 def install_forgetful(m):
@@ -169,10 +169,10 @@ def fat16(label, files=1):
     b = bytearray(80 << 10); struct.pack_into('<3s8sHBHBHHBHHHII', b, 0, b'\xEB\x3C\x90', b'MSDOS5.0', 512, 4, 4, 2, 64, 40000, 0xF8, 40, 63, 255, 0, 0); b[38] = 0x29; b[43:62] = label.encode().ljust(11) + b'FAT16   '; b[510:512] = b'\x55\xAA'; at = 84 * 512
     b[2048:2056] = struct.pack('<4H', 0xFFF8, 0xFFFF, 0xFFFF, 0xFFFF); b[at:at + 12] = label.encode().ljust(11) + b'\x08'; b[at + 32:at + 64] = struct.pack('<11sB14xHI', b'EFI        ', 0x10, 2, 0); b[at + 2048:at + 2080] = struct.pack('<11sB14xHI', b'MICROS~1   ', 0x10, 3, 0); return bytes(b)
 def seeds():
-    """Drives as other systems leave them, and what NovaOS says about each."""
+    """Drives as other systems leave them, and what Xevyron OS says about each."""
     out = []; U = uuid.UUID; add = lambda D, text, *vol: out.append((D, text, list(vol))); size = 400 * MB
     add(gpt(Disk(size), [(mkimage.ESP_GUID, 1, 34, FAT), (disks.MSR, 40, 16, b''), (disks.BASIC, 60, 100, small(disks.ntfs('Daten für Übung', 204800))), (disks.RECOVERY, 170, 50, small(disks.ntfs('', 102400)))]), 'Windows, 4 partitions', '“BILDER”, 34.0 MB, EFI System', 'Microsoft Reserved, 16.0 MB', '“Daten für Übung”, 100 MB, NTFS', 'Windows Recovery, 50.0 MB')
-    add(gpt(Disk(size), [(disks.LINUX, 1, 40, disks.ext4('root')), (disks.LINUX, 50, 40, small(disks.btrfs('home of all'))), (disks.LINUX, 100, 40, disks.XFS), (disks.LINUX, 150, 40, disks.LUKS), (disks.BASIC, 200, 20, disks.BITLOCKER), (U(int=7), 230, 10, disks.APFS), (disks.BASIC, 250, 50, small(disks.exfat('Umzug äöü'))), (mkimage.NOVA_GUID, 310, 20, b'NOVAFS01')]), 'Linux, NovaOS, 8 partitions', '“root”, 40.0 MB, ext4', '“home of all”, 40.0 MB, Btrfs')
+    add(gpt(Disk(size), [(disks.LINUX, 1, 40, disks.ext4('root')), (disks.LINUX, 50, 40, small(disks.btrfs('home of all'))), (disks.LINUX, 100, 40, disks.XFS), (disks.LINUX, 150, 40, disks.LUKS), (disks.BASIC, 200, 20, disks.BITLOCKER), (U(int=7), 230, 10, disks.APFS), (disks.BASIC, 250, 50, small(disks.exfat('Umzug äöü'))), (mkimage.XEV_GUID, 310, 20, b'NOVAFS01')]), 'Linux, Xevyron OS, 8 partitions', '“root”, 40.0 MB, ext4', '“home of all”, 40.0 MB, Btrfs')
     add(gpt(Disk(size), [(disks.BASIC, 1 + 3 * i, 2, disks.ext4('n%d' % i)) for i in range(40)]), 'Linux, 40 partitions', '“n0”, 2.0 MB, ext4')
     def whole(d, text, *vol): D = Disk(size); D.apply(D.safe, 0, small(d)); add(D, text, *vol)
     whole(disks.exfat('stick'), '1 partition', '“stick”, 400 MB, exFAT'); whole(disks.ntfs('x', 800000), '1 partition', '“x”, 400 MB, NTFS'); whole(FAT, 'Windows, 1 partition', '“BILDER”, 400 MB, FAT32'); whole(fat16('CAMERA'), 'Windows, 1 partition', '“CAMERA”, 400 MB, FAT'); whole(b'\x33\xC0' * 200, 'Unknown data'); add(Disk(size), 'Empty')

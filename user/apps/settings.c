@@ -1,12 +1,12 @@
-/* System Settings. Everything is stored in /etc/nova.conf and applied at once. */
+/* System Settings. What belongs to the user is stored in /home/.config/xevyron.conf and applied at once; what concerns everybody needs an administrator. */
 #include <gui.h>
 
 #define SIDE 200
 #define LEFT (SIDE + 2 * SIDE_INSET)
-enum { USER, NETWORK, SOUND, DISPLAY, LOOK, WALLPAPER, DOCK, KEYS, TIME, STORAGE, ABOUT, PAGES };
+enum { USER, NETWORK, SOUND, DISPLAY, LOOK, WALLPAPER, DOCK, APPS, KEYS, TIME, STORAGE, ABOUT, PAGES };
 static const struct { const char *arg, *name, *sym; bool gap; } page_list[PAGES] = {
-    {"user", "User", "person"}, {"network", "Network", "network"}, {"sound", "Sound", "speaker.2"}, {"display", "Display", "desktop"},
-    {"appearance", "Appearance", "sun", true}, {"wallpaper", "Wallpaper", "photo"}, {"desktop", "Desktop & Dock", "window"},
+    {"user", "Users", "person"}, {"network", "Network", "network"}, {"sound", "Sound", "speaker.2"}, {"display", "Display", "desktop"},
+    {"appearance", "Appearance", "sun", true}, {"wallpaper", "Wallpaper", "photo"}, {"desktop", "Desktop & Dock", "window"}, {"applications", "Applications", "apps"},
     {"keyboard", "Keyboard & Mouse", "keyboard", true}, {"time", "Date & Time", "clock"}, {"storage", "Storage", "drive"}, {"about", "About", "info"},
 };
 static int page = LOOK, off, height, X, W;      /* scroll position, height of the page, left edge and width of the content */
@@ -71,22 +71,162 @@ static void avatar(struct canvas *c, float x, float y, float r, const char *name
     g_disc(c, x, y, r, T.accent);
     g_text_fit(c, FT(SEMIBOLD, (int)(r * 10)), R((int)(x - r), (int)(y - r), (int)(2 * r), (int)(2 * r)), l, T.on_accent, 0);
 }
-static char user_name[32];
+static struct account me, people[64];
+static int npeople;
+static void users_load(void) {
+    struct cred c;
+    npeople = accounts(people, (int)ARRAY_LEN(people));
+    if (cred_get(&c) || !account_find(NULL, c.uid, &me)) { strlcpy(me.full, "System", sizeof me.full); strlcpy(me.name, "root", sizeof me.name); me.admin = true; }
+}
+/* Something for the whole computer: an administrator is asked, and what happened is known when the question has ended. */
+static struct { int pid; char failed[64]; } adm;
+static void ask_admin(const char *why, char *const argv[], const char *input, const char *failed) {
+    if (adm.pid > 0) return;
+    adm.pid = admin_start(why, argv, input);
+    strlcpy(adm.failed, failed, sizeof adm.failed);
+}
+static void system_set(const char *key, const char *v) {
+    char *a[] = {"/bin/sysconf", (char *)(u64)key, (char *)(u64)v, NULL};
+    ask_admin("“System Settings” wants to change a setting for all users.", a, NULL, "The setting was not changed");
+}
+static void admin_poll(void) {
+    int st;
+    if (adm.pid <= 0 || waitpid(adm.pid, &st, WAIT_NOHANG) != adm.pid) return;
+    adm.pid = 0;
+    if (st && st != 2) notify(adm.failed, "See “dmesg” or /var/log/system.log for the reason.");
+    users_load();
+    clock_apply();
+    desktop_send(GUI_RELOAD, 0, 0, 0);
+    app_redraw();
+}
+/* The own password: the program for it checks the old one. */
+static int set_password(const char *old, const char *new_) {
+    char *a[] = {"/bin/passwd", "-S", NULL};
+    int p[2], st = 1;
+    if (pipe(p)) return 1;
+    struct spawn_opts o = {.fds = {p[0], -1, -1}};
+    int pid = spawn_with(a[0], a, &o);
+    close(p[0]);
+    if (pid > 0) { write(p[1], old, strlen(old)); write(p[1], "\n", 1); write(p[1], new_, strlen(new_)); write(p[1], "\n", 1); }
+    close(p[1]);
+    if (pid > 0) waitpid(pid, &st, 0);
+    return st;
+}
+static enum { S_NONE, S_PASS, S_NAME, S_NEW, S_REMOVE } sheet;
+static char f_old[128], f_new[128], f_again[128], f_full[64], f_name[32], f_say[120];
+static bool f_admin, f_named, f_first;
+static struct account f_who;
+static void sheet_start(int k) {
+    sheet = k;
+    f_first = true;
+    f_named = f_admin = false;
+    memset(f_old, 0, sizeof f_old); memset(f_new, 0, sizeof f_new); memset(f_again, 0, sizeof f_again);
+    f_full[0] = f_name[0] = f_say[0] = 0;
+    if (k == S_NAME) strlcpy(f_full, me.full, sizeof f_full);
+}
+static void user_sheet(struct ui *u) {
+    static const char *const heads[] = {"", "Change Password", "Change Name", "New User", ""};
+    if (sheet == S_REMOVE) {
+        static const char *const b[] = {"Remove Account", "Cancel", "Remove with All Files"};
+        char t[200], *a[] = {"/bin/user", "remove", f_who.name, NULL, NULL};
+        snprintf(t, sizeof t, "%s will not be able to log in any more. The files in %s can stay on this computer.", f_who.full, f_who.home);
+        int k = ui_dialog(u, "tile:person:7C818C", "Remove this user?", t, b, 3);
+        if (k == 2) a[3] = "-f";
+        if (k == 0 || k == 2) ask_admin("“System Settings” wants to remove a user from this computer.", a, NULL, "The user was not removed");
+        if (k >= 0) sheet = S_NONE;
+        return;
+    }
+    int rows = sheet == S_NAME ? 1 : sheet == S_PASS ? 3 : 5, y;
+    struct rect r = ui_sheet(u, 420, 118 + rows * 42 + (*f_say ? 22 : 0));
+    bool ok = false, done = false;
+    g_text_fit(&u->c, F_BOLD, R(r.x + 22, r.y + 16, r.w - 44, 24), heads[sheet], T.text, -1);
+    y = r.y + 54;
+    int x = r.x + 146, w = r.w - 146 - 22;
+    #define ROW(l) g_text_fit(&u->c, F_UI, R(r.x + 12, y, 122, 32), l, T.text, 1)
+    if (sheet == S_PASS) {
+        ROW("Old password"); ok |= ui_secret(u, R(x, y, w, 32), f_old, sizeof f_old, "") == 2; y += 42;
+        if (f_first) u->focus = (u64)f_old;
+    } else {
+        ROW("Full name");
+        int e = ui_field(u, R(x, y, w, 32), f_full, sizeof f_full, "Ada Lovelace");
+        if (e == 1 && sheet == S_NEW && !f_named) account_name_from(f_full, f_name, sizeof f_name);
+        ok |= e == 2; y += 42;
+        if (f_first) ui_focus(u, f_full);
+    }
+    f_first = false;
+    if (sheet == S_NEW) { ROW("Account name"); int e = ui_field(u, R(x, y, w, 32), f_name, sizeof f_name, "ada"); if (e == 1) f_named = *f_name != 0; ok |= e == 2; y += 42; }
+    if (sheet != S_NAME) {
+        ROW(sheet == S_PASS ? "New password" : "Password"); ok |= ui_secret(u, R(x, y, w, 32), f_new, sizeof f_new, "Empty: no password") == 2; y += 42;
+        ROW("Once more"); ok |= ui_secret(u, R(x, y, w, 32), f_again, sizeof f_again, "") == 2; y += 42;
+    }
+    if (sheet == S_NEW) { ROW("Administrator"); ui_switch(u, R(x, y, 44, 32), &f_admin); y += 42; }
+    #undef ROW
+    if (*f_say) g_text_fit(&u->c, F_SMALL, R(r.x + 22, y, r.w - 44, 18), f_say, T.danger, -1);
+    int by = r.y + r.h - 48;
+    ok |= ui_button2(u, R(r.x + r.w - 122, by, 100, 32), sheet == S_NEW ? "Create" : "Change", BTN_PRIMARY, sheet == S_PASS || *f_full);
+    if (ui_button(u, R(r.x + r.w - 232, by, 100, 32), "Cancel") || u->key == KEY_ESC) done = true;
+    if (ok) {
+        const char *bad = sheet == S_NEW ? account_problem(f_name) : NULL;
+        struct account a;
+        if (sheet != S_NAME && strcmp(f_new, f_again)) bad = "The two passwords are different";
+        if (sheet != S_PASS && (!*f_full || strpbrk(f_full, ":\n"))) bad = "Please enter a name without a colon";
+        if (sheet == S_NEW && account_find(f_name, 0, &a)) bad = "This account exists already";
+        if (bad) strlcpy(f_say, bad, sizeof f_say);
+        else if (sheet == S_PASS) { int st = set_password(f_old, f_new); if (st) strlcpy(f_say, st == 2 ? "The old password is not correct" : "The password could not be changed", sizeof f_say); else { done = true; notify("Password changed", "Use the new one from now on."); } }
+        else if (sheet == S_NAME) { char *v[] = {"/bin/user", "change", me.name, "-n", f_full, NULL}; ask_admin("“System Settings” wants to change the name of an account.", v, NULL, "The name was not changed"); done = true; }
+        else {
+            char line[130], *v[] = {"/bin/user", "add", f_name, f_admin ? "-a" : "-s", "-n", f_full, "-p", NULL};
+            snprintf(line, sizeof line, "%s\n", f_new);
+            ask_admin("“System Settings” wants to add a user to this computer.", v, line, "The user was not added");
+            memset(line, 0, sizeof line);
+            done = true;
+        }
+    }
+    ui_sheet_end(u, done);
+    if (done) sheet_start(S_NONE);
+}
 static int user_page(struct ui *u, int y) {
-    static char edit[32];
-    static bool loaded;
-    if (!loaded) { loaded = true; strlcpy(edit, user_name, sizeof edit); }
-    avatar(&u->c, (float)X + (float)W / 2, (float)y + 48, 44, user_name);
-    g_text_fit(&u->c, F_LARGE, R(X, y + 102, W, 32), user_name, T.text, 0);
-    y += 156;
-    card(u, &y, 54);
-    struct rect r = row(u, "Name", "Shown in the Terminal");
-    int w = MIN(200, r.w - 90), e;
-    struct rect f = R(r.x + r.w - w - 82, r.y + 12, w, 30);
-    e = ui_field(u, f, edit, sizeof edit, "nova");
-    bool ok = *edit && strcmp(edit, user_name);
-    for (const char *p = edit; *p; p++) if (*p == ' ' || *p == '/' || *p == '=' || *p == '@') ok = false; /* it is part of the prompt */
-    if (ui_button2(u, R(r.x + r.w - 74, r.y + 12, 74, 30), "Change", BTN_PRIMARY, ok) || (e == 2 && ok)) { strlcpy(user_name, edit, sizeof user_name); apply("username", user_name); u->focus = 0; }
+    static const int after[] = {0, 1, 5, 15, 30};
+    static const char *const names[] = {"Never", "1 min", "5 min", "15 min", "30 min"};
+    static int lock = -1;
+    char v[32] = "", *none = "";
+    if (lock < 0) { int m = get_int("lockafter", 0); for (lock = 4; lock && after[lock] != m; lock--) {} }
+    avatar(&u->c, (float)X + (float)W / 2, (float)y + 48, 44, me.full);
+    g_text_fit(&u->c, F_LARGE, R(X, y + 102, W, 32), me.full, T.text, 0);
+    g_text_fit(&u->c, F_UI, R(X, y + 132, W, 20), me.admin ? "Administrator" : "Standard user", T.muted, 0);
+    y += 174;
+    card(u, &y, 54 + 54 + 54 + 54);
+    struct rect r = row(u, "Name", me.name);
+    if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Change…")) sheet_start(S_NAME);
+    r = row(u, "Password", "Needed to log in, to unlock the screen and to change the system");
+    if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Change…")) sheet_start(S_PASS);
+    r = row(u, "Lock the screen", "When nobody uses the computer for a while. Super+L locks at once");
+    r = R(r.x + r.w - 270, r.y + 12, 270, 30);
+    if (ui_segmented(u, r, names, 5, &lock)) apply_int("lockafter", after[lock]);
+    conf_get(CONFIG_SYSTEM, "autologin", v, sizeof v);
+    bool own = !strcmp(v, me.name);
+    if (toggle(u, "Log in automatically", "The computer starts this session without asking for a password", &own)) system_set("autologin", own ? me.name : none);
+    heading(u, &y, "Other Users");
+    int others = 0;
+    for (int i = 0; i < npeople; i++) others += people[i].uid != me.uid;
+    card(u, &y, (others + 1) * 54);
+    for (int i = 0; i < npeople; i++) {
+        if (people[i].uid == me.uid) continue;
+        bool adm_ = people[i].admin;
+        r = row(u, "", NULL);
+        K.y += 10; /* as high as a row with a note */
+        avatar(&u->c, (float)X + 34, (float)r.y + 27, 16, people[i].full);
+        g_text_fit(&u->c, F_UI, R(X + 62, r.y + 8, 200, 20), people[i].full, T.text, -1);
+        g_text_fit(&u->c, F_SMALL, R(X + 62, r.y + 28, 200, 17), adm_ ? "Administrator" : "Standard user", T.muted, -1);
+        int e = X + W - 16;
+        if (ui_button(u, R(e - 84, r.y + 12, 84, 30), "Remove…")) { f_who = people[i]; sheet_start(S_REMOVE); }
+        if (ui_button(u, R(e - 84 - 158, r.y + 12, 150, 30), adm_ ? "Make Standard" : "Make Administrator")) {
+            char *a[] = {"/bin/user", "change", people[i].name, adm_ ? "-s" : "-a", NULL};
+            ask_admin("“System Settings” wants to change what a user may do.", a, NULL, "The user was not changed");
+        }
+    }
+    r = row(u, "Add a user", "Everybody has their own files, settings and programs");
+    if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Add…")) sheet_start(S_NEW);
     return y;
 }
 static int network_page(struct ui *u, int y) {
@@ -216,7 +356,7 @@ static bool choosing;
 static int wallpaper_page(struct ui *u, int y) {
     const char *id, *name;
     int cols = W >= 560 ? 3 : 2, w = (W - (cols - 1) * 16) / cols, h = w * 10 / 16, i = 0;
-    heading(u, &y, "Made for NovaOS");
+    heading(u, &y, "Made for Xevyron OS");
     for (; wallpaper_list(i, &id, &name); i++) {
         struct rect r = R(X + i % cols * (w + 16), y + i / cols * (h + 38), w, h);
         bool on = !strcmp(wall, id) || (!*wall && !i);
@@ -284,7 +424,7 @@ static int time_page(struct ui *u, int y) {
         {"Berlin", "Central Europe", "CET"}, {"Athens", "Eastern Europe", "EET"}, {"Dubai", "Gulf Time", "240"}, {"Mumbai", "India", "330"}, {"Singapore", "Singapore Time", "480"}, {"Tokyo", "Japan", "540"},
     };
     static const char *const day[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}, *const mon[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
-    struct tm m;
+    struct date m;
     char t[64], v[16] = "0";
     int o = timezone_offset() / 60;
     time_split(time_now() + timezone_offset(), &m);
@@ -296,14 +436,14 @@ static int time_page(struct ui *u, int y) {
     config_get("timezone", v, sizeof v);
     heading(u, &y, "Time Zone");
     card(u, &y, (int)ARRAY_LEN(z) * 44);
-    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (choice(u, z[i].city, z[i].area, !strcmp(v, z[i].value))) { apply("timezone", z[i].value); clock_apply(); }
+    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (choice(u, z[i].city, z[i].area, !strcmp(v, z[i].value))) system_set("timezone", z[i].value);
     snprintf(t, sizeof t, "%s%d:%02d from UTC now. Summer time is applied automatically.", o < 0 ? "−" : "+", ABS(o) / 60, ABS(o) % 60);
     g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 18), t, T.muted, -1);
     y += 18;
     heading(u, &y, "Clock");
     card(u, &y, 54);
     bool local = config_get("clock", t, sizeof t) && !strcmp(t, "local");
-    if (toggle(u, "The computer keeps local time", "As Windows does. Turn this on if the time is wrong by your time zone", &local)) { apply("clock", local ? "local" : "utc"); clock_apply(); }
+    if (toggle(u, "The computer keeps local time", "As Windows does. Turn this on if the time is wrong by your time zone", &local)) system_set("clock", local ? "local" : "utc");
     return y;
 }
 
@@ -333,7 +473,7 @@ static int storage_page(struct ui *u, int y) {
     card(u, &y, 90);
     struct rect r = R(X + 16, y - 112 + 14, W - 32, 0), bar = R(r.x, r.y + 38, r.w, 24);
     icon_draw(&u->c, "drive", (float)r.x, (float)r.y - 4, 32);
-    g_text_fit(&u->c, F_BOLD, R(r.x + 42, r.y - 2, 200, 28), "NovaOS", T.text, -1);
+    g_text_fit(&u->c, F_BOLD, R(r.x + 42, r.y - 2, 200, 28), "Xevyron OS", T.text, -1);
     format_size(a, sizeof a, used); format_size(b, sizeof b, total);
     snprintf(t, sizeof t, "%s of %s used", a, b);
     g_text_fit(&u->c, F_UI, R(r.x + 200, r.y - 2, r.w - 200, 28), t, T.muted, 1);
@@ -350,8 +490,8 @@ static int storage_page(struct ui *u, int y) {
     if (bar.x + bar.w - x > text_w(F_SMALL, t) + 20) g_text_fit(&u->c, F_SMALL, R(x, bar.y, bar.x + bar.w - x - 10, bar.h), t, T.muted, 1);
     if (hw.live) {
         card(u, &y, 54);
-        struct rect q = row(u, "Install NovaOS on a drive", "Files and settings then stay when the computer is switched off");
-        if (ui_button(u, R(q.x + q.w - 92, q.y + 12, 92, 30), "Install…")) spawn_simple("/apps/installer", NULL);
+        struct rect q = row(u, "Install Xevyron OS on a drive", "Files and settings then stay when the computer is switched off");
+        if (ui_button(u, R(q.x + q.w - 92, q.y + 12, 92, 30), "Install…")) { char *run[] = {"/apps/installer", NULL}; admin_start("“Install to Disk” wants to write to the drives of this computer.", run, NULL); }
     }
     card(u, &y, S_COUNT * 44);
     for (int i = 0; i < S_COUNT; i++) {
@@ -367,9 +507,9 @@ static int storage_page(struct ui *u, int y) {
 }
 static int about_page(struct ui *u, int y) {
     char a[96], b[24];
-    icon_draw(&u->c, "nova", (float)X + (float)(W - 104) / 2, (float)y - 6, 104);
-    g_text_fit(&u->c, FT(BOLD, 280), R(X, y + 102, W, 36), "NovaOS", T.text, 0);
-    snprintf(a, sizeof a, "Version %s", strncmp(si.version, "NovaOS ", 7) ? si.version : si.version + 7);
+    icon_draw(&u->c, "xevyron", (float)X + (float)(W - 104) / 2, (float)y - 6, 104);
+    g_text_fit(&u->c, FT(BOLD, 280), R(X, y + 102, W, 36), "Xevyron OS", T.text, 0);
+    snprintf(a, sizeof a, "Version %s", strncmp(si.version, "Xevyron OS ", 11) ? si.version : si.version + 11);
     g_text_fit(&u->c, F_UI, R(X, y + 138, W, 20), a, T.muted, 0);
     y += 180;
     heading(u, &y, "Computer");
@@ -384,10 +524,79 @@ static int about_page(struct ui *u, int y) {
     if (*hw.firmware) fact(u, "Firmware", hw.firmware);
     heading(u, &y, "Software");
     card(u, &y, 3 * 44);
-    fact(u, "Kernel", "nova, x86_64, written for NovaOS");
+    fact(u, "Kernel", "xevyron, x86_64, written for Xevyron OS");
     fact(u, "Interface fonts", "Aileron (CC0), JetBrains Mono (OFL 1.1)");
     u64 t = si.uptime_ns / 1000000000;
     snprintf(a, sizeof a, "%lu:%02lu:%02lu", (unsigned long)(t / 3600), (unsigned long)(t / 60 % 60), (unsigned long)(t % 60)); fact(u, "Running for", a);
+    return y;
+}
+
+static struct appinfo added[MAX_APPS];
+static int nadded;
+static u32 apps_seen = ~0u;
+static int removing = -1;
+static void apps_look(void) {
+    u32 g = apps_generation();
+    if (g == apps_seen) return;
+    apps_seen = g;
+    nadded = apps_load(added, MAX_APPS);
+    if (removing >= nadded) removing = -1;
+}
+static void remove_sheet(struct ui *u) {
+    static const char *const b[] = {"Remove", "Cancel"};
+    char t[200];
+    const struct appinfo *a = &added[removing];
+    bool everybody = !strncmp(a->dir, "/apps", 5);
+    snprintf(t, sizeof t, everybody ? "It will be gone for all users of this computer. What it has stored for them stays." : "What it has stored in its own folder will be deleted too.");
+    char q[80];
+    snprintf(q, sizeof q, "Remove “%s”?", a->name);
+    int k = ui_dialog(u, a->icon, q, t, b, 2);
+    if (k < 0) return;
+    if (!k && everybody) { char *v[] = {"/bin/xpkg", "remove", (char *)(u64)a->id, NULL}; ask_admin("“System Settings” wants to remove an application for all users.", v, NULL, "The application was not removed"); }
+    else if (!k) { int e = app_remove(a, true); if (e) notify("The application was not removed", error_text(e)); }
+    removing = -1;
+    apps_seen = ~0u;
+}
+static int apps_page(struct ui *u, int y) {
+    int own = 0;
+    apps_look();
+    heading(u, &y, "Added Applications");
+    for (int i = 0; i < nadded; i++) {
+        const struct appinfo *a = &added[i];
+        const char *text;
+        char t[120];
+        u32 d, no;
+        int k = 0;
+        if (!*a->id) continue;
+        own++;
+        for (int p = 0; app_permission_text(p, &d); p++) k += !(a->deny & d);
+        no = k ? app_refused(a->id) : 0;
+        card(u, &y, 62 + k * 44);
+        icon_draw(&u->c, a->icon, (float)X + 14, (float)K.y + 11, 40);
+        snprintf(t, sizeof t, "Version %s%s%s, for %s", a->version, *a->author ? " by " : "", a->author, strncmp(a->dir, "/apps", 5) ? "you" : "all users");
+        g_text_fit(&u->c, F_BOLD, R(X + 66, K.y + 12, W - 190, 20), a->name, T.text, -1);
+        g_text_fit(&u->c, F_SMALL, R(X + 66, K.y + 32, W - 190, 17), t, T.muted, -1);
+        if (ui_button(u, R(X + W - 108, K.y + 16, 92, 30), "Remove…")) removing = i;
+        K.y += 62; K.first = false;
+        for (int p = 0; (text = app_permission_text(p, &d)); p++) {
+            if (a->deny & d) continue;
+            bool may = !(no & d);
+            if (toggle(u, text, NULL, &may)) { int e = app_refuse(a->id, may ? no & ~d : no | d); if (e) notify("The setting was not saved", error_text(e)); }
+        }
+    }
+    if (!own) { card(u, &y, 62); row(u, "None yet", "Open a package (.xapp) in the Finder to add an application"); }
+    else { g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 17), "What is switched off here counts from the next start of the application.", T.muted, -1); y += 14; }
+    heading(u, &y, "Part of Xevyron OS");
+    card(u, &y, (nadded - own) * 44);
+    for (int i = 0; i < nadded; i++) {
+        if (*added[i].id) continue;
+        if (!K.first) g_fill(&u->c, R(X + 16, K.y, W - 32, 1), T.line);
+        K.first = false;
+        icon_draw(&u->c, added[i].icon, (float)X + 14, (float)K.y + 8, 28);
+        g_text_fit(&u->c, F_UI, R(X + 54, K.y, 170, 44), added[i].name, T.text, -1);
+        g_text_fit(&u->c, F_SMALL, R(X + 230, K.y, W - 246, 44), added[i].desc, T.muted, 1);
+        K.y += 44;
+    }
     return y;
 }
 
@@ -401,7 +610,7 @@ static void refresh(void) {
 }
 static void go(int p) { if (p != page) { page = p; off = 0; height = 0; refresh(); } }
 static void frame(struct ui *u) {
-    static int (*const draw[PAGES])(struct ui *, int) = {user_page, network_page, sound_page, display_page, look_page, wallpaper_page, dock_page, keyboard_page, time_page, storage_page, about_page};
+    static int (*const draw[PAGES])(struct ui *, int) = {user_page, network_page, sound_page, display_page, look_page, wallpaper_page, dock_page, apps_page, keyboard_page, time_page, storage_page, about_page};
     char k[16];
     ui_menu(u, "File");
     if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
@@ -427,9 +636,9 @@ static void frame(struct ui *u) {
     int y = sb.y;
     struct rect who = R(sb.x, y, sb.w, 46);
     if (page == USER) g_round(&u->c, who, 10, T.fill);
-    avatar(&u->c, (float)who.x + 24, (float)who.y + 23, 16, user_name);
-    g_text_fit(&u->c, F_MED, R(who.x + 48, who.y + 5, who.w - 54, 20), user_name, T.text, -1);
-    g_text_fit(&u->c, F_SMALL, R(who.x + 48, who.y + 23, who.w - 54, 17), "User of this computer", T.muted, -1);
+    avatar(&u->c, (float)who.x + 24, (float)who.y + 23, 16, me.full);
+    g_text_fit(&u->c, F_MED, R(who.x + 48, who.y + 5, who.w - 54, 20), me.full, T.text, -1);
+    g_text_fit(&u->c, F_SMALL, R(who.x + 48, who.y + 23, who.w - 54, 17), me.admin ? "Administrator" : "Standard user", T.muted, -1);
     if (ui_click(u, who)) { go(USER); u->again = true; }
     y += 58;
     for (int i = 1; i < PAGES; i++) {
@@ -437,6 +646,8 @@ static void frame(struct ui *u) {
         if (ui_side_item(u, R(sb.x, y, sb.w, 29), page_list[i].sym, page_list[i].name, page == i)) { go(i); u->again = true; }
         y += 30;
     }
+    if (sheet) user_sheet(u);
+    if (page == APPS && removing >= 0) remove_sheet(u);
     if (choosing) {
         static char p[PATH_MAX] = "/home/Pictures/";
         int r = ui_filedialog(u, "Choose a Picture", p, sizeof p, false);
@@ -450,16 +661,58 @@ static void frame(struct ui *u) {
     if (wait_.on && (!u->down || u->now - wait_.at > 120)) { wait_.on = false; wait_.at = u->now; apply_int(wait_.key, wait_.v); }
     if (wait_.on) u->moving = true;
 }
-static void tick(void) { refresh(); if (page == NETWORK || page == SOUND || page == TIME || page == STORAGE || page == ABOUT || page == DISPLAY) app_redraw(); }
+static void tick(void) {
+    static int k;
+    admin_poll();
+    if (++k % 5) return;
+    refresh();
+    if (page == APPS && apps_generation() != apps_seen) app_redraw();
+    if (page == NETWORK || page == SOUND || page == TIME || page == STORAGE || page == ABOUT || page == DISPLAY) app_redraw();
+}
+
+/* ---- widget: the connection ---- */
+static u64 net_was[2];
+static float net_now[2];
+static void net_tick(void) {
+    static u64 at;
+    u64 t = clock_ms();
+    no_net = SC(netinfo, &net) != 0;
+    u64 v[2] = {net.rx_bytes, net.tx_bytes};
+    for (int i = 0; i < 2; i++) { net_now[i] = at && t > at && v[i] >= net_was[i] ? (float)(v[i] - net_was[i]) * 1000 / (float)(t - at) : 0; net_was[i] = v[i]; }
+    at = t;
+    app_redraw();
+}
+static void net_widget(struct ui *u) {
+    bool on = !no_net && net.configured;
+    char a[40] = "";
+    if (!net_was[0]) net_tick();
+    widget_ground(u, 0);
+    g_disc(&u->c, 38, 38, 19, on ? T.accent : T.fill);
+    sym_draw(&u->c, on ? "network" : "network.off", 38, 38, 21, on ? T.on_accent : T.muted);
+    if (on) ip_str(a, net.ip);
+    g_text_fit(&u->c, F_BOLD, R(18, 64, u->w - 30, 20), on ? "Connected" : no_net ? "No adapter" : !net.up ? "Unplugged" : "Connecting…", T.text, -1);
+    g_text_fit(&u->c, F_SMALL, R(18, 83, u->w - 30, 17), on ? a : "No address", T.muted, -1);
+    for (int i = 0; i < 2 && on; i++) {
+        char s[24], t[32];
+        format_size(s, sizeof s, (u64)net_now[i]);
+        snprintf(t, sizeof t, "%s/s", s);
+        sym_draw(&u->c, i ? "arrow.up" : "download", 25, 114 + (float)i * 19, 13, T.muted);
+        g_text_fit(&u->c, F_SMALL, R(38, 105 + i * 19, u->w - 50, 18), t, T.text, -1);
+    }
+    if (ui_click(u, R(0, 0, u->w, u->h))) widget_open("network");
+}
 
 int main(int argc, char **argv) {
-    static struct app a = {.title = "System Settings", .icon = "settings", .w = 800, .h = 620, .min_w = 640, .min_h = 420, .frame = frame, .tick = tick, .tick_ms = 1000};
+    static const struct widget widgets[] = {{"network", net_widget, net_tick, 2000}};
+    int shown = widget_run(widgets, 1, argc, argv);
+    if (shown >= 0) return shown;
+    static struct app a = {.title = "System Settings", .icon = "settings", .w = 800, .h = 620, .min_w = 640, .min_h = 420, .frame = frame, .tick = tick, .tick_ms = 200};
     static struct pciinfo pci[64];
     int n = (int)SC(pcilist, pci, 64);
     strlcpy(gpu, "Set up by the firmware", sizeof gpu);
     for (int i = 0; i < n; i++) if (pci[i].cls == 3) { snprintf(gpu, sizeof gpu, "%s (%04x:%04x)", pci[i].vendor == 0x1234 ? "QEMU Standard VGA" : pci[i].vendor == 0x8086 ? "Intel Graphics" : pci[i].vendor == 0x10DE ? "NVIDIA Graphics" : pci[i].vendor == 0x1002 ? "AMD Graphics" : pci[i].vendor == 0x15AD ? "VMware SVGA" : "Graphics adapter", pci[i].vendor, pci[i].device); break; }
     if (!config_get("wallpaper", wall, sizeof wall)) wall[0] = 0;
-    if (!config_get("username", user_name, sizeof user_name) || !*user_name) strlcpy(user_name, "nova", sizeof user_name);
+    users_load();
     for (int i = 0; i < PAGES && argc > 1; i++) if (!strcmp(argv[1], page_list[i].arg)) page = i;
     for (int i = 0; i < n; i++) if (pci[i].cls == 2) { if (*pci[i].driver) dead_net = true; else other_net = true; }
     char *words = (char *)read_file("/dev/cmdline", NULL);

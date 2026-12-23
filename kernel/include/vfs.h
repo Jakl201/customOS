@@ -4,6 +4,7 @@
 struct inode;
 struct fs;
 struct file;
+struct owner { u32 uid, gid, mode; };
 
 struct file_ops {
     ssize_t (*read)(struct file *f, void *buf, size_t n);
@@ -24,7 +25,8 @@ struct file {
 /* Filesystem driver interface. All calls run under fs->lock. */
 struct fs_ops {
     int (*lookup)(struct inode *dir, const char *name, struct inode **out);
-    int (*create)(struct inode *dir, const char *name, u32 type, struct inode **out);
+    int (*create)(struct inode *dir, const char *name, u32 type, const struct owner *o, struct inode **out);
+    int (*chown)(struct inode *i, const struct owner *o);
     int (*unlink)(struct inode *dir, const char *name, bool want_dir);
     int (*rename)(struct inode *od, const char *on, struct inode *nd, const char *nn);
     ssize_t (*read)(struct inode *i, void *buf, size_t n, u64 off);
@@ -41,6 +43,7 @@ struct inode {
     u64 ino, size;
     u32 type, nlink, refs;
     i64 mtime, ctime;
+    struct owner own;
     void *priv;
     const struct file_ops *dev;                        /* FT_CHAR */
     struct inode *next;                                /* per-fs cache */
@@ -57,7 +60,9 @@ struct fs {
 
 int  vfs_mount(const char *path, struct fs *fs);
 int  vfs_canon(char *out, const char *cwd, const char *path); /* absolute, no . or .. */
+#define O_EXEC_ 0x40000000                         /* only inside the kernel: the file is a program that is going to be started */
 int  vfs_open(const char *abspath, u32 flags, struct file **out);
+int  vfs_chown(const char *abspath, u32 uid, u32 gid, u32 mode); /* ~0 = as it is */
 int  vfs_stat(const char *abspath, struct stat *st);
 int  vfs_mkdir(const char *abspath);
 int  vfs_unlink(const char *abspath, bool dir);
@@ -65,13 +70,14 @@ int  vfs_rename(const char *from, const char *to);
 int  vfs_truncate(const char *abspath, u64 size);
 int  vfs_statfs(const char *abspath, struct statfs *out);
 int  vfs_sync(void);
-int  vfs_read_all(const char *abspath, u8 **data, size_t *size);
+int  vfs_program(const char *abspath, u8 **data, size_t *size, struct owner *own);
 
 struct file *file_new(u32 type, u32 flags, const struct file_ops *ops, void *priv);
 struct file *file_get(struct file *f);
 void file_put(struct file *f);
 ssize_t file_read(struct file *f, void *buf, size_t n);
 ssize_t file_write(struct file *f, const void *buf, size_t n);
+int  file_truncate(struct file *f, u64 size);
 i64  file_seek(struct file *f, i64 off, int whence);
 int  file_stat(struct file *f, struct stat *st);
 int  file_readdir(struct file *f, struct dirent *d);
@@ -82,9 +88,9 @@ struct inode *inode_get(struct fs *fs, u64 ino, bool *fresh);
 void inode_ref(struct inode *i);
 void inode_put(struct inode *i);
 
-struct fs *tmpfs_create(const char *name);
+struct fs *tmpfs_create(const char *name, u32 mode);
 void devfs_init(void);
-int  devfs_add(const char *name, const struct file_ops *ops, void *priv);
+int  devfs_add(const char *name, const struct file_ops *ops, void *priv, u32 mode);
 
 /* pipes and terminals */
 int  pipe_create(struct file **r, struct file **w);

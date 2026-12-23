@@ -11,13 +11,13 @@ enum { F_NONE, F_MEDIUM, F_MEMORY, F_FILE, F_SMALL, F_MANY, F_GONE, F_BUSY, F_WR
 struct job {
     struct drive target;
     bool keep;                  /* take over the files, settings and additional programs of this session */
-    bool first;                 /* the computer starts NovaOS from now on when it is switched on */
+    bool first;                 /* the computer starts Xevyron OS from now on when it is switched on */
     volatile int step, percent;
     volatile bool done;
     /* afterwards: */
     int why;                    /* F_*, 0: it is installed */
     char detail[PATH_MAX];      /* the file or place it is about */
     enum { UNTOUCHED, TRIED, ERASED } drive; /* TRIED: not even the first write has succeeded */
-    int entry;                  /* 0: NovaOS is on the list of systems this computer can start; otherwise it has to be chosen by hand */
+    int entry;                  /* 0: Xevyron OS is on the list of systems this computer can start; otherwise it has to be chosen by hand */
 };
 void install(struct job *j);

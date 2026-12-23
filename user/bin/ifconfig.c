@@ -1,5 +1,5 @@
 /* ifconfig: Network interface status. */
-#include <nova.h>
+#include <xev.h>
 
 int main(void) {
     struct netinfo n;

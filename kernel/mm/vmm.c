@@ -4,7 +4,8 @@
 #include <klog.h>
 #include <sched.h>
 #include <ipc.h>
-#include <nova/errno.h>
+#include <irq.h>
+#include <xevyron/errno.h>
 
 extern u8 __text_end[], __rodata_end[], __kernel_end[];
 
@@ -173,6 +174,7 @@ struct vmspace *vmspace_create(void) {
     if (!vs) return NULL;
     vs->pml4 = pmm_alloc_zero();
     if (!vs->pml4) { kfree(vs); return NULL; }
+    vs->mmap_base = USER_MMAP_BASE + (random_u64() & 0xFFFFFFF) * PAGE_SIZE;
     memcpy((u64 *)phys_to_virt(vs->pml4) + 256, (u64 *)phys_to_virt(kernel_pml4) + 256, 256 * 8);
     return vs;
 }
@@ -195,7 +197,7 @@ static struct vma *vma_insert(struct vmspace *vs, u64 addr, size_t size, u32 pro
         while (*pp && (*pp)->end <= addr) pp = &(*pp)->next;
         if (*pp && (*pp)->start < addr + size) return NULL;
     } else {
-        addr = USER_MMAP_BASE;
+        addr = vs->mmap_base;
         for (; *pp; pp = &(*pp)->next) {
             if ((*pp)->end <= addr) continue;
             if ((*pp)->start >= addr + size + PAGE_SIZE) break;
@@ -317,6 +319,7 @@ bool vm_fault(struct vmspace *vs, u64 addr, u64 err) {
     return true;
 }
 
+bool vm_is_private(struct vmspace *vs, u64 a) { struct vma *v = vma_find(vs, a); return v && v->kind == VMA_ANON; }
 bool vm_range_ok(struct vmspace *vs, u64 addr, size_t len, u32 prot) {
     if (addr >= USER_TOP || len > USER_TOP - addr) return false;
     u64 end = addr + len;

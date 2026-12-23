@@ -1,5 +1,5 @@
 /* The heap: power-of-two bins below 128 KiB, direct mappings above. */
-#include <nova.h>
+#include <xev.h>
 
 struct hdr { u32 magic, bin; u64 size; };
 #define HMAGIC 0xA110CA7Eu

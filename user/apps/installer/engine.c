@@ -8,7 +8,7 @@
  * the beginning to the end and read again, and only when that is in order does the drive get its new partition table. If something
  * goes wrong before that, the drive is empty, but it never looks as if there was a system on it. */
 #include "installer.h"
-#include <nova/novafs.h>
+#include <xevyron/novafs.h>
 
 #define MIB (1ull << 20)
 #define ESP_AT MIB                          /* offsets on the drive in bytes */
@@ -24,6 +24,7 @@ struct node {
     u32 first, count;                       /* blocks: where it begins, how many, without those that only hold numbers of others */
     u64 size;
     i64 mtime, ctime;
+    u32 uid, gid, mode;
 };
 struct extent { u64 at, size; u32 crc; };
 
@@ -122,7 +123,7 @@ static int from_original(struct node *up, u32 ino, int depth) {
             if (!d[k].ino) continue;
             memcpy(name, d[k].name, sizeof d->name);
             name[MIN(d[k].len, sizeof d->name)] = 0;
-            if (J->keep && !up->up && (!strcmp(name, "home") || !strcmp(name, "etc"))) continue; /* the user's own */
+            if (J->keep && !up->up && (!strcmp(name, "home") || !strcmp(name, "users") || !strcmp(name, "etc"))) continue; /* the user's own */
             if (depth == 1 && !strcmp(up->name, "apps") && !strcmp(name, "installer")) continue; /* an installed system has no use for it */
             if (depth == 1 && !strcmp(up->name, "sys") && !strcmp(name, "boot")) { boot_dir = d[k].ino; continue; }
             if ((e = oinode(d[k].ino, &i))) break;
@@ -131,6 +132,7 @@ static int from_original(struct node *up, u32 ino, int depth) {
             n->from = d[k].ino;
             n->mtime = i.mtime;
             n->ctime = i.ctime;
+            n->uid = i.uid; n->gid = i.gid; n->mode = i.mode;
             if (i.type == FT_DIR) e = from_original(n, d[k].ino, depth + 1);
             else if (i.type == FT_FILE) n->size = i.size;
             else e = -EIO;
@@ -147,10 +149,11 @@ static int from_session(struct node *up, const char *path, bool fresh, int depth
     int fd = open(path, O_RDONLY | O_DIRECTORY), e = 0, r = 0;
     if (fd < 0) return fd == -ENOENT && depth ? 0 : fail(F_FILE, path);
     while (!e && (r = readdir(fd, &d)) == 1) {
-        if (!strcmp(d.name, ".") || !strcmp(d.name, "..") || (!up->up && (!strcmp(d.name, "tmp") || !strcmp(d.name, "dev")))) continue;
+        if (!strcmp(d.name, ".") || !strcmp(d.name, "..") || (!up->up && (!strcmp(d.name, "tmp") || !strcmp(d.name, "dev") || !strcmp(d.name, "run")))) continue;
         if ((!strcmp(path, "/apps") && !strcmp(d.name, "installer")) || (!strcmp(path, "/sys") && !strcmp(d.name, "boot"))) continue;
         struct node *n = fresh ? NULL : child(up, d.name);
         path_join(p, sizeof p, path, d.name);
+        if (!strcmp(p, "/home")) { if (!n && !node(up, d.name, FT_DIR)) e = fail(F_MEMORY, p); continue; } /* only another name for the folder of this user */
         if (n && (n->type != FT_DIR || d.type != FT_DIR)) continue;
         if (!n) {
             int why = stat(p, &st);
@@ -160,6 +163,7 @@ static int from_session(struct node *up, const char *path, bool fresh, int depth
             if (!(n = node(up, d.name, st.type))) { e = fail(F_MEMORY, p); break; }
             n->mtime = st.mtime;
             n->ctime = st.ctime;
+            n->uid = st.uid; n->gid = st.gid; n->mode = NFS_MODE | st.mode;
             if (st.type == FT_FILE) { n->size = st.size; if (!(n->path = strdup(p))) e = fail(F_MEMORY, p); }
             if (st.type == FT_DIR) e = depth > 60 ? fail(F_FILE, p) : from_session(n, p, true, depth + 1);
         } else e = from_session(n, p, false, depth + 1);
@@ -196,6 +200,7 @@ static int plan(void) {
     inodes_used = data_blocks = boot_dir = 0;
     if (!(root = node(NULL, "", FT_DIR))) return fail(F_MEMORY, "");
     root->mtime = root->ctime = time_now();
+    root->mode = NFS_MODE | 0755;
     orig.sb.blocks = 1; /* enough to read the first one */
     int e = oblock(0, b);
     if (e) return fail(F_MEDIUM, "");
@@ -252,7 +257,7 @@ static int put(const void *p, u64 n) { /* p == NULL: zeros */
 static int until(u64 at) { return at < out.at ? fail(F_INTERNAL, "layout") : put(NULL, at - out.at); }
 
 /* The partition the firmware reads: a FAT32 volume with clusters of 4096 bytes. */
-enum { C_ROOT = 2, C_EFI, C_BOOT, C_OURS, C_NOVA, C_FILES };
+enum { C_ROOT = 2, C_EFI, C_BOOT, C_OURS, C_SYS, C_FILES };
 static void entry(u8 **p, const char *name, bool dir, u32 cluster, u32 size) {
     static const u8 when[] = {0x21, 0x5C};
     u8 *e = *p;
@@ -282,12 +287,12 @@ static int write_esp(u32 sec, const char *cfg) {
     int e = go(ESP_AT);
     for (int copy = 0; copy < 2 && !e; copy++) { /* boot sector and a count of what is free, twice */
         memset(b, 0, sizeof b);
-        memcpy(b, "\xEB\x58\x90NOVAOS  ", 11);
+        memcpy(b, "\xEB\x58\x90XEVYRON ", 11);
         b[11] = (u8)sec; b[12] = (u8)(sec >> 8); b[13] = (u8)spc; b[14] = (u8)resv; b[16] = 2; b[21] = 0xF8; b[24] = 63; b[26] = 255;
         memcpy(b + 28, &hidden, 4); memcpy(b + 32, &total, 4); memcpy(b + 36, &fat, 4);
         b[44] = C_ROOT; b[48] = 1; b[50] = 6; b[64] = 0x80; b[66] = 0x29;
         memcpy(b + 67, id.esp, 4);
-        memcpy(b + 71, "NOVAOS     FAT32   ", 19);
+        memcpy(b + 71, "XEVYRON OS FAT32   ", 19);
         b[510] = 0x55; b[511] = 0xAA;
         if ((e = put(b, sec))) break;
         memset(b, 0, sizeof b);
@@ -303,11 +308,11 @@ static int write_esp(u32 sec, const char *cfg) {
         u8 *p = b;
         memset(b, 0, sizeof b);
         if (d != C_ROOT) { entry(&p, ".          ", true, (u32)d, 0); entry(&p, "..         ", true, d == C_BOOT || d == C_OURS ? C_EFI : 0, 0); }
-        if (d == C_ROOT) { entry(&p, "NOVAOS     ", false, 0, 0); b[11] = 8; entry(&p, "EFI        ", true, C_EFI, 0); entry(&p, "NOVA       ", true, C_NOVA, 0); }
-        if (d == C_EFI) { entry(&p, "BOOT       ", true, C_BOOT, 0); entry(&p, "NOVAOS     ", true, C_OURS, 0); }
+        if (d == C_ROOT) { entry(&p, "XEVYRON OS ", false, 0, 0); b[11] = 8; entry(&p, "EFI        ", true, C_EFI, 0); entry(&p, "XEVYRON    ", true, C_SYS, 0); }
+        if (d == C_EFI) { entry(&p, "BOOT       ", true, C_BOOT, 0); entry(&p, "XEVYRON    ", true, C_OURS, 0); }
         if (d == C_BOOT) entry(&p, "BOOTX64 EFI", false, first[0], size[0]);
-        if (d == C_OURS) entry(&p, "NOVAX64 EFI", false, first[1], size[1]);
-        if (d == C_NOVA) { entry(&p, "KERNEL  ELF", false, first[2], size[2]); entry(&p, "BOOT    CFG", false, first[3], size[3]); }
+        if (d == C_OURS) entry(&p, "XEVX64  EFI", false, first[1], size[1]);
+        if (d == C_SYS) { entry(&p, "KERNEL  ELF", false, first[2], size[2]); entry(&p, "BOOT    CFG", false, first[3], size[3]); }
         e = put(b, 4096);
     }
     for (int i = 0; i < 4 && !e; i++) if (!(e = put(data[i], size[i]))) e = put(NULL, MAX(ALIGN_UP(size[i], 4096), 4096) - size[i]);
@@ -399,7 +404,7 @@ static int write_root(u64 size) {
     u32 ino = 1;
     for (struct node *n = root; n && !e; n = after(n), ino++) {
         u32 at = s.data_start + n->first, c = n->count, t = at + c;
-        in = (struct nfs_inode){.type = n->type, .nlink = 1, .size = n->size, .mtime = n->mtime, .ctime = n->ctime, .blocks = c + tables(c)};
+        in = (struct nfs_inode){.type = n->type, .nlink = 1, .size = n->size, .mtime = n->mtime, .ctime = n->ctime, .blocks = c + tables(c), .uid = n->uid, .gid = n->gid, .mode = n->mode};
         if (n->ino != ino) return fail(F_INTERNAL, "numbers");
         for (u32 i = 0; i < MIN(c, (u32)NFS_DIRECT); i++) in.direct[i] = at + i;
         if (c > NFS_DIRECT) in.ind = t;
@@ -463,7 +468,7 @@ static int write_table(u32 sec, u64 sectors, u64 root_size) {
     u64 n = 16384 / sec, last = sectors - 2 - n;
     memset(t, 0, sizeof t);
     partition(t, esp, id.esp, ESP_AT, ESP_SIZE, sec, "EFI");
-    partition(t + 128, nova, id.root, ROOT_AT, root_size, sec, "NovaOS");
+    partition(t + 128, nova, id.root, ROOT_AT, root_size, sec, "Xevyron OS");
     u32 crc = crc32(0, t, sizeof t), v = (u32)MIN(sectors - 1, 0xFFFFFFFFull);
     int e = go((sectors - 1 - n) * sec); /* the copy at the end first */
     if (!e) e = put(t, sizeof t);

@@ -128,7 +128,11 @@ static int port_push(struct port *p, const struct msg *m, u32 room) { /* irq-saf
     return r;
 }
 int port_send(int id, const struct msg *m) {
-    for (struct port *p = ports; p; p = p->next) if (p->id == id) return port_push(p, m, PORT_QUEUE - PORT_KEEP);
+    for (struct port *p = ports; p; p = p->next) if (p->id == id) {
+        struct msg c = *m;
+        if (p->flags & PORT_RIGHTS) c.type = (c.type & 0xFFFFFF) | current->proc->cred.deny << 24;
+        return port_push(p, &c, PORT_QUEUE - PORT_KEEP);
+    }
     return -ENOENT;
 }
 int port_recv(struct file *file, struct msg *m, u64 timeout) {

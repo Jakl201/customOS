@@ -1,0 +1,103 @@
+# Bringing programs from other systems
+
+Many C programs without a window can be compiled as they are. Large ones such as VLC, GIMP and Firefox cannot run yet. The second half of this page lists what is missing for each of them and in which order it can be done.
+
+## What is there
+
+The library follows standard C and a part of POSIX. The headers are in `/sys/sdk/include`:
+
+| Area | Headers |
+|---|---|
+| Standard C | `assert ctype errno float inttypes limits locale math setjmp signal stdint stdio stdlib string time` |
+| Files | `dirent fcntl libgen poll unistd sys/ioctl sys/select sys/stat sys/types sys/time` |
+| Processes and threads | `pthread sched spawn sys/wait` |
+| Terminal | `termios` |
+| Network | `sys/socket netinet/in netinet/tcp arpa/inet netdb` |
+
+`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`.
+
+These things are different:
+
+| | |
+|---|---|
+| `fork` | returns `ENOSYS`. Use `posix_spawn`, `system` or `popen`. `execv` starts the program, waits for it and ends with its result. |
+| Signals | `raise` and handlers for it inside one program. `kill` ends another program; there are no handlers for that, no `SIGCHLD`, no `alarm`. |
+| Links | there are neither symbolic nor hard ones; `link` and `symlink` fail |
+| `mmap` | not in the C library; memory comes from `malloc` |
+| Shared libraries | do not exist, and so there is no `dlopen`. Programs are linked statically for a fixed address. |
+| Wide characters, `iconv` | missing. Text is UTF-8 everywhere. `setlocale` knows "C" only. |
+| Thread-local variables | missing; `pthread_getspecific` works |
+| IPv6, local sockets | missing |
+| Encryption (TLS) | missing |
+
+A source file includes either `<xev.h>`, `<gui.h>` or the POSIX headers such as `<unistd.h>`, because some names mean slightly different things. Standard C goes with both. A program that needs both has one file for the window and others for the rest.
+
+## Two compilers
+
+**`xcc` on Xevyron OS** compiles C11 without inline assembly, variable-length arrays, `<stdatomic.h>` and vectors.
+
+**`tools/xevcc.py` on another computer** is clang with the headers and the library of Xevyron OS. It has everything clang has for C, and its programs are as fast as clang makes them:
+
+```powershell
+python build.py
+python tools/xevcc.py -o hello hello.c
+python -m http.server
+```
+
+In a second window start Xevyron OS with `python run.py`. In its Terminal:
+
+```sh
+wget http://10.0.2.2:8000/hello
+chmod 755 hello
+./hello
+```
+
+It accepts the options of clang and ignores `-l…`, so a Makefile can use it: `make CC="python C:/os/tools/xevcc.py"`. For `configure` scripts and CMake name `x86_64-unknown-none-elf` as the target, say that programs cannot be run while configuring, and switch shared libraries off.
+
+## Steps for a port
+
+1. Compile one source file and look which headers are missing.
+2. Switch off what the system lacks: shared libraries, translations, `fork`, IPv6. Most projects have options for that.
+3. Compile the tests of the project as well and run them here. A program that starts is not yet a program that works.
+4. Write an `app.conf` ([APPLICATIONS.md](APPLICATIONS.md)) that asks for as few permissions as possible.
+5. Keep changes as patches against a named version, together with the licence. Offer them to the project if they are useful to others.
+6. Make a package with `xpkg build`.
+
+Names and logos of other projects belong to them. Mozilla, for example, does not allow a changed Firefox to be called Firefox without permission. A port that is not official needs a name of its own.
+
+## VLC, GIMP and Firefox
+
+None of the three runs on Xevyron OS, and no part of them is included.
+
+What they need, and whether it is there:
+
+| | VLC | GIMP | Firefox | Xevyron OS |
+|---|---|---|---|---|
+| C library, threads, sockets | yes | yes | yes | present, with the gaps above |
+| C++ with exceptions and its library | yes | some | yes | missing |
+| Rust | no | no | yes | missing |
+| Thread-local variables | yes | yes | yes | missing |
+| Files in memory (`mmap`), changing protection (`mprotect`) | yes | yes | yes | missing |
+| Code generated while running | no | no | for fast scripts | forbidden by the kernel, needs a rule of its own |
+| Shared libraries or everything linked in | plugins | plug-ins are programs | large parts | only linked in |
+| Local sockets that pass descriptors | no | no | between its processes | missing |
+| Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
+| Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | BMP and WAV only |
+| Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
+| Several processor cores | useful | useful | nearly necessary | one core is used |
+| Size of the volume and number of files | some 100 MB | some 100 MB | some 100 MB | 256 MB in the image for QEMU, 32,768 files |
+
+Even with all of that they would be compiled on another computer: their build needs Python, Meson or `mach`, CMake and several gigabytes of memory.
+
+### The order that makes sense
+
+Each step is useful by itself, and each can be tested.
+
+1. **Small libraries in C**, unchanged except for their configuration: zlib, libpng, libjpeg-turbo without assembly, FreeType. They show what the C library still lacks, and give the system PNG and JPEG.
+2. **Kernel:** files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables (the register `FS` for every thread), local sockets, larger volumes.
+3. **C++:** `libunwind`, `libc++abi` and `libc++` from LLVM, compiled with `tools/xevcc.py` extended by C++. Exceptions need `.eh_frame`, which the linker script drops today.
+4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
+5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
+6. **Several cores, TLS, Rust with a target for Xevyron OS**, a policy for generated code: the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
+
+What makes these ports hard is not the window system but the hundred libraries below them. For this reason the C library, the package format and the permissions came first.

@@ -1,4 +1,4 @@
-/* whoami: Name of the user, from System Settings. */
-#include <nova.h>
+/* whoami: Name of the user. */
+#include <xev.h>
 
-int main(void) { char u[32]; printf("%s\n", config_get("username", u, sizeof u) && *u ? u : "nova"); return 0; }
+int main(void) { struct cred c; struct account a; cred_get(&c); if (account_find(NULL, c.uid, &a)) printf("%s\n", a.name); else printf("%u\n", c.uid); return 0; }

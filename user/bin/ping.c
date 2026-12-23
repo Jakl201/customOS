@@ -1,5 +1,5 @@
 /* ping: Send ICMP echo requests. ping [-c COUNT] HOST */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     int count = 4, a = 1;
@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
     printf("PING %s (%s)\n", argv[a], s);
     int fd = (int)SC(socket, SOCK_ICMP);
     for (int i = 1; i <= count; i++) {
-        char d[56] = "NovaOS ping", r[1500];
+        char d[56] = "Xevyron OS ping", r[1500];
         to.port = (u16)i;
         u64 t = clock_ns();
         ssize_t n = sendto(fd, d, sizeof d, &to);

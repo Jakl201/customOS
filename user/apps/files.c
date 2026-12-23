@@ -29,13 +29,13 @@ static int cols = 1, cw = 112;
 /* ---- places ---- */
 static const struct { const char *sym, *name, *path; } fav[] = {
     {"clock", "Recents", RECENTS}, {"apps", "Applications", "/apps"}, {"desktop", "Desktop", "/home/Desktop"}, {"doc", "Documents", "/home/Documents"}, {"download", "Downloads", "/home/Downloads"},
-    {"photo", "Pictures", "/home/Pictures"}, {"music", "Music", "/home/Music"}, {"house", "Home", "/home"}, {NULL, "Locations", NULL}, {"drive", "NovaOS", "/"}, {"trash", "Trash", TRASH},
+    {"photo", "Pictures", "/home/Pictures"}, {"music", "Music", "/home/Music"}, {"house", "Home", "/home"}, {NULL, "Locations", NULL}, {"drive", "Xevyron OS", "/"}, {"trash", "Trash", TRASH},
 };
 static bool in_trash(void) { return !strcmp(cwd, TRASH); }
 static bool in_recents(void) { return !strcmp(cwd, RECENTS); }
 static void label_for(const char *p, char *o, size_t cap) { if (!strcmp(p, RECENTS)) strlcpy(o, "Recents", cap); else file_label(p, o, cap); }
 static void parent(const char *p, char *o) { strlcpy(o, p, PATH_MAX); char *s = strrchr(o, '/'); if (s) s[s == o] = 0; }
-static bool system_item(const char *p) { /* needed by NovaOS: only the terminal changes these */
+static bool system_item(const char *p) { /* needed by Xevyron OS: only the terminal changes these */
     static const char *const top[] = {"/apps/", "/bin/", "/sys/", "/dev/"};
     for (int i = 0; i < 4; i++) if (!strncmp(p, top[i], strlen(top[i]))) return true;
     return !strchr(p + 1, '/');
@@ -189,14 +189,14 @@ static void go_up(void) {
     for (int i = 0; i < n; i++) if (!strcmp(it[i].path, from)) { select_only(i); reveal(i); }
 }
 static void open_item(int i) {
-    if (it[i].type == FT_DIR) { char p[PATH_MAX]; strlcpy(p, it[i].path, sizeof p); go(p, true); }
+    if (it[i].type == FT_DIR && !app_find(it[i].path)) { char p[PATH_MAX]; strlcpy(p, it[i].path, sizeof p); go(p, true); }
     else if (in_trash()) dlg = D_TRASHED;
     else open_path(it[i].path);
 }
 static void open_chosen(void) {
     int k = nsel(), i = first();
     if (k == 1) open_item(i);
-    else for (; i >= 0 && i < n; i++) if (it[i].sel) { if (it[i].type == FT_DIR) spawn_simple("/apps/files", it[i].path); else open_path(it[i].path); }
+    else for (; i >= 0 && i < n; i++) if (it[i].sel) { if (it[i].type == FT_DIR && !app_find(it[i].path)) spawn_simple("/apps/files", it[i].path); else open_path(it[i].path); }
 }
 
 /* ---- file operations run in a thread of their own, so the window stays alive ---- */
@@ -252,7 +252,7 @@ static void finish(void) {
     if (job.t.done == 1) thread_join(&job.t);
     job.on = false;
     if (job.err) {
-        if (job.err == -EPERM) strlcpy(msg, "This item belongs to the system. NovaOS needs it to work, so it stays where it is.", sizeof msg);
+        if (job.err == -EPERM) strlcpy(msg, "This item belongs to the system. Xevyron OS needs it to work, so it stays where it is.", sizeof msg);
         else snprintf(msg, sizeof msg, "Not everything could be %s. %s", what[job.kind], job.err == -EINVAL ? "A folder cannot be put into itself." : error_text(job.err));
         dlg = D_ERROR;
     }
@@ -446,8 +446,10 @@ static void with_items(struct ui *u) {
     for (int k = 0; k < 4; k++) {
         const struct appinfo *ai = app_find(a[k].app);
         bool ok = i >= 0 && it[i].type != FT_DIR && (!a[k].kind || !strcmp(file_icon(it[i].path, it[i].type), a[k].kind));
-        if (ai && ui_command(u, ai->name, NULL, ok ? 0 : CMD_OFF)) spawn_simple(ai->exec, it[i].path);
+        if (ai && ui_command(u, ai->name, NULL, ok ? 0 : CMD_OFF)) app_open(ai->exec, it[i].path);
     }
+    const struct appinfo *more;
+    for (int k = 0; i >= 0 && it[i].type != FT_DIR && (more = app_for(it[i].path, k)); k++) if (ui_command(u, more->name, NULL, 0)) app_open(more->exec, it[i].path);
     ui_submenu_end(u);
 }
 static void item_commands(struct ui *u, bool popup) { /* shared by the File menu and the context menu */
@@ -919,7 +921,46 @@ static void info_frame(struct ui *u) {
     if (!inf.done) u->moving = true;
 }
 
+/* ---- widget: what was changed last ---- */
+static struct latest { char path[PATH_MAX]; u32 type; i64 time; } latest[4];
+static int nlatest;
+static void look_through(const char *dir, int depth) {
+    struct dirent *l;
+    struct stat st;
+    int count = dir_list(dir, &l, false);
+    for (int i = 0; i < count; i++) {
+        struct latest f = {.type = l[i].type};
+        path_join(f.path, sizeof f.path, dir, l[i].name);
+        if (l[i].type == FT_DIR) { if (depth < 3 && strcmp(f.path, USER_APPS)) look_through(f.path, depth + 1); continue; }
+        if (l[i].type != FT_FILE || stat(f.path, &st)) continue;
+        f.time = st.mtime;
+        for (int k = 0; k < 4; k++) if (k >= nlatest || latest[k].time < f.time) { memmove(latest + k + 1, latest + k, sizeof *latest * (size_t)(3 - k)); latest[k] = f; nlatest = MIN(nlatest + 1, 4); break; }
+    }
+    if (count >= 0) free(l);
+}
+static void latest_tick(void) { nlatest = 0; look_through("/home", 0); app_redraw(); }
+static void latest_widget(struct ui *u) {
+    static bool looked;
+    if (!looked) { looked = true; latest_tick(); }
+    widget_ground(u, 0);
+    g_text_fit(&u->c, F_BOLD, R(18, 12, 200, 20), "Recent Files", T.text, -1);
+    for (int i = 0; i < nlatest; i++) {
+        struct rect r = R(10, 36 + i * 28, u->w - 20, 28);
+        char t[48];
+        if (ui_hover(u, r)) g_round(&u->c, r, 9, T.hover);
+        icon_draw(&u->c, file_icon(latest[i].path, latest[i].type), (float)r.x + 8, (float)r.y + 4, 20);
+        g_text_fit(&u->c, F_UI, R(r.x + 36, r.y, r.w - 166, 28), path_base(latest[i].path), T.text, -1);
+        date_label(t, sizeof t, latest[i].time);
+        g_text_fit(&u->c, F_SMALL, R(r.x + r.w - 128, r.y, 120, 28), t, T.muted, 1);
+        if (ui_click(u, r)) open_path(latest[i].path);
+    }
+    if (!nlatest) g_text_fit(&u->c, F_UI, R(0, 40, u->w, 90), "No files yet", T.muted, 0);
+}
+
 int main(int argc, char **argv) {
+    static const struct widget widgets[] = {{"recent", latest_widget, latest_tick, 5000}};
+    int shown = widget_run(widgets, 1, argc, argv);
+    if (shown >= 0) return shown;
     const char *arg = argc > 1 ? argv[1] : "/home";
     char v[8];
     if (!strncmp(arg, "info:", 5)) {

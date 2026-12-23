@@ -1,6 +1,6 @@
 /* Loader for static ELF64 executables. */
 #include <sched.h>
-#include <nova/elf.h>
+#include <xevyron/elf.h>
 #include <klog.h>
 
 int elf_load(struct vmspace *vm, const u8 *img, size_t size, u64 *entry) {

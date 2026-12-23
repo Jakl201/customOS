@@ -1,13 +1,17 @@
 /* The desktop process: start, session, settings, main loop. */
 #include "desktop.h"
+#include <xevyron/init.h>
 
-struct appinfo apps[32];
+struct appinfo apps[MAX_APPS];
 int napps;
 static struct port P;
 static int ending = -1;
 static u64 ending_until;
 static bool night;
 static int level = 100;
+bool login_only;
+u64 last_input;
+static int lock_after;              /* minutes without input, 0 = never */
 static struct { char key[16]; int v; u64 at; } later[6];   /* settings that still change often, written a moment later */
 
 const struct appinfo *app_by_icon(const char *icon) { for (int i = 0; i < napps; i++) if (!strcmp(apps[i].icon, icon)) return &apps[i]; return NULL; }
@@ -35,14 +39,19 @@ void reload(void) {
     bool dark = T.dark;
     char w[PATH_MAX] = "";
     static char last[PATH_MAX];
+    apps_forget();
+    napps = apps_load(apps, (int)ARRAY_LEN(apps));
     theme_load();
     config_get("wallpaper", w, sizeof w);
     if (dark != T.dark || strcmp(w, last)) wallpaper_make();
     strlcpy(last, w, sizeof last);
     for (int i = 0; i < nz; i++) to_client(z[i], GUI_THEME, 0, 0, 0, 0, 0, 0);
+    widgets_theme();
+    widgets_layout();
     night = setting("night", night);
     level = CLAMP(setting("brightness", level), 20, 100);
     mouse_speed = CLAMP(setting("mousespeed", 100), 10, 1000);
+    lock_after = CLAMP(setting("lockafter", 0), 0, 240);
     bar_layout();
     dock_reload();
     overlay_reload();
@@ -67,9 +76,12 @@ static bool tint_tick(void) {
 }
 
 /* ---- session ---- */
-void launch(const char *exec, const char *arg) {
-    int pid = spawn_simple(exec, arg);
-    if (pid < 0) { char t[128]; snprintf(t, sizeof t, "“%s” could not be started", path_base(exec)); toast(t, error_text(pid)); return; }
+static void start_app(const char *exec, const char *arg, bool chosen) { /* chosen: arg comes from the user, not from a program */
+    int pid;
+    if (!strcmp(exec, INSTALLER)) { char *a[] = {(char *)(u64)exec, NULL}; pid = admin_start("“Install to Disk” wants to write to the drives of this computer.", a, NULL); }
+    else if (chosen) pid = app_open(exec, arg);
+    else { char *a[] = {(char *)(u64)arg, NULL}; pid = app_start(exec, a); }
+    if (pid < 0) { const struct appinfo *a = app_find(exec); char t[128]; snprintf(t, sizeof t, "“%s” could not be started", a ? a->name : path_base(exec)); toast(t, error_text(pid)); return; }
     for (int i = 0; i < napps; i++) if (!strcmp(apps[i].exec, exec)) { /* remember it, newest first */
         char old[200] = "", s[256];
         config_get("recent", old, sizeof old);
@@ -81,10 +93,12 @@ void launch(const char *exec, const char *arg) {
         dock_launched(apps[i].icon);
     }
 }
+void launch(const char *exec, const char *arg) { start_app(exec, arg, true); }
+void launch_for(const char *exec, const char *arg) { start_app(exec, arg, false); }
 bool installing(void) {
     struct stat st;
     if (stat("/tmp/.installing", &st)) return false;
-    for (int i = 0; i < nz; i++) if (!strcmp(z[i]->icon, "installer")) { toast_from("installer", "NovaOS is being installed", "The computer can be switched off as soon as that is finished."); return true; }
+    for (int i = 0; i < nz; i++) if (!strcmp(z[i]->icon, "installer")) { toast_from("installer", "Xevyron OS is being installed", "The computer can be switched off as soon as that is finished."); return true; }
     unlink("/tmp/.installing"); /* the installer is gone */
     return false;
 }
@@ -95,9 +109,10 @@ void session_end(int how) {
     overlays_close();
     for (int i = 0; i < nz; i++) win_close(z[i]);
 }
+void log_out(void) { session_end(SESSION_LOGOUT); }
 void screenshot(void) {
     char p[64];
-    struct tm m;
+    struct date m;
     time_split(time_now() + timezone_offset(), &m);
     mkdir("/home/Pictures");
     snprintf(p, sizeof p, "/home/Pictures/Screenshot %04d-%02d-%02d %02d.%02d.%02d.bmp", m.year, m.mon, m.day, m.hour, m.min, m.sec);
@@ -109,24 +124,32 @@ static void start_mode(void) { /* apply the resolution chosen in the settings */
     if (!config_get("resolution", v, sizeof v) || !(x = strchr(v, 'x'))) return;
     if (atoi(v) != scr.w || atoi(x + 1) != scr.h) if (!SC(display_mode, atoi(v), atoi(x + 1))) display_open();
 }
-static void hints(void) { /* once a second: what somebody should know who starts NovaOS on this computer */
+static void hints(void) { /* once a second: what somebody should know who starts Xevyron OS on this computer */
     static int age;
     struct hwinfo hw;
     if (age > 12 || ++age < 3 || SC(hwinfo, &hw)) return;
-    if (age == 3 && hw.live == 1) toast_from("installer", "NovaOS is running from memory", "Changes are lost when you switch it off. “Install to Disk” keeps them.");
-    if (age == 3 && hw.live == 2) toast_from("warning", "This copy of NovaOS is damaged", "The USB stick or disc has errors. Write NovaOS.iso to it again.");
+    if (age == 3 && hw.live == 1) toast_from("installer", "Xevyron OS is running from memory", "Changes are lost when you switch it off. “Install to Disk” keeps them.");
+    if (age == 3 && hw.live == 2) toast_from("warning", "This copy of Xevyron OS is damaged", "The USB stick or disc has errors. Write XevyronOS.iso to it again.");
     if (age == 12 && hw.input != (INPUT_KEYBOARD | INPUT_MOUSE)) /* by now everything that is plugged in has been set up */
         toast_from("settings", !hw.input ? "No keyboard and no mouse were found" : hw.input & INPUT_MOUSE ? "No keyboard was found" : "No mouse was found", "Try another USB port. A device works as soon as it is plugged in.");
 }
 static int session_tick(void) {
     static u64 second;
     int wait = 1000;
+    if (login_only) return guard_tick();
+    wait = MIN(wait, guard_tick());
+    if (lock_after && !guard_active() && now - last_input > (u64)lock_after * 60000) guard_lock();
     if (now >= second) { second = now + 1000; bar_tick(); desk_tick(); hints(); static int k; if (++k % 3 == 0) { static int had = -1; int c = trash_count() > 0; if (c != had) dock_badge(); had = c; } }
     wait = MIN(wait, (int)(second - now));
     for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) { if (now >= later[i].at) store(i); else wait = MIN(wait, (int)(later[i].at - now)); }
     if (ending < 0) return wait;
     if (!nz) {
         for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) store(i);
+        if (ending == SESSION_LOGOUT) {
+            for (int i = 0; i < 10; i++) { fade = 256 - i * 28; scene_expose(); scene_frame(); sleep_ms(14); }
+            sync();
+            exit(SESSION_LOGOUT);
+        }
         farewell(ending == POWER_REBOOT ? "Restarting" : "Shutting down");
         sync();
         SC(power, ending);
@@ -138,8 +161,9 @@ static int session_tick(void) {
     return MIN(wait, 100);
 }
 
-int main(void) {
-    int e = port_open(&P, "desktop", PORT_EXITS);
+int main(int argc, char **argv) {
+    login_only = argc > 1 && !strcmp(argv[1], "--login");
+    int e = port_open(&P, "desktop", PORT_EXITS | PORT_RIGHTS);
     if (e) die("desktop: %s", e == -EEXIST ? "already running" : strerror(e));
     if (!display_open()) return 1;
     start_mode();
@@ -155,22 +179,20 @@ int main(void) {
     if (v >= 0) SC(audio, AUDIO_VOLUME, v);
     wallpaper_make();
     wm_init();
-    desk_init();
-    dock_init();
-    overlay_init();
-    bar_init();
-    reload();
+    last_input = now;
+    if (login_only) guard_login();
+    else { desk_init(); dock_init(); overlay_init(); bar_init(); reload(); }
     if ((e = (int)SC(input_attach, P.fd))) die("desktop: input: %s", strerror(e));
     panels_run();
     scene_frame();
-    printf("desktop: %dx%d, ready after %lu ms\n", scr.w, scr.h, (unsigned long)(clock_ms() - t0));
+    if (!login_only) printf("desktop: %dx%d, ready after %lu ms\n", scr.w, scr.h, (unsigned long)(clock_ms() - t0));
     flush();
     for (;;) {
         now = clock_ms();
         bool busy = tint_tick();
         int wait = session_tick();
         wait = MIN(wait, windows_tick());
-        wait = MIN(wait, overlay_tick());
+        if (!login_only) wait = MIN(wait, overlay_tick());
         busy |= scene_tick();
         wait = MIN(wait, panels_run());
         if (hit_dirty) pointer_refresh();

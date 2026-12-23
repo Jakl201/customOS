@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""NovaOS build system: compiles loader, kernel and user programs, then assembles the disk image.
+"""Xevyron OS build system: compiles loader, kernel and user programs, then assembles the disk image.
 
   python build.py            build everything (incremental) and update the disk image
   python build.py --fresh    recreate the disk image from scratch (drops user files)
-  python build.py --iso      also write NovaOS.iso, a live system that starts a real computer from a CD or a USB stick
+  python build.py --iso      also write XevyronOS.iso, a live system that starts a real computer from a CD or a USB stick
   python build.py --clean    delete all build products
-Needs only Python 3, clang/lld and nasm. Output goes to %LOCALAPPDATA%/NovaOS (outside synced folders);
-override with NOVA_BUILD.
+Needs only Python 3, clang/lld and nasm. Output goes to %LOCALAPPDATA%/XevyronOS (outside synced folders);
+override with XEV_BUILD.
 """
 import concurrent.futures, glob, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-ISO = os.path.join(ROOT, 'NovaOS.iso')
-OUT = os.environ.get('NOVA_BUILD') or os.path.join(os.environ.get('LOCALAPPDATA', ROOT + '/build'), 'NovaOS')
+ISO = os.path.join(ROOT, 'XevyronOS.iso')
+OUT = os.environ.get('XEV_BUILD') or os.path.join(os.environ.get('LOCALAPPDATA', ROOT + '/build'), 'XevyronOS')
 
 def tool(name):
     p = shutil.which(name)
@@ -29,14 +29,14 @@ WARN = '-Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-sign-compare -Wno-miss
 COMMON = '-std=gnu17 -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing -O2 -g -Iinclude'.split() + WARN
 LOADER = '-target x86_64-unknown-windows -fshort-wchar -mno-red-zone -mno-stack-arg-probe -mgeneral-regs-only'.split()
 KERNEL = '-target x86_64-unknown-none-elf -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fno-pic -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -Ikernel/include -Ilib'.split()
-USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DNOVA_USER -Iuser/lib -ffunction-sections -fdata-sections'.split()
+USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DXEV_USER -Iuser/lib -Isdk/libc -ffunction-sections -fdata-sections'.split()
 
 class Build:
     def __init__(self):
         self.jobs = []; self.rebuilt = 0; self.cc = tool('clang'); self.nasm = tool('nasm'); self.lld = tool('ld.lld'); self.link = tool('lld-link')
 
     def run(self, cmd):
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode: raise RuntimeError(' '.join(map(str, cmd[:1] + cmd[-3:])) + '\n' + r.stdout + r.stderr)
         if r.stderr.strip(): print(r.stderr.strip())
 
@@ -75,15 +75,29 @@ class Build:
         if self.stale(out, deps):
             self.run(cmd); self.rebuilt += 1
 
-def test_image(path):
-    """A new disk image from what has been built, with neutral settings and without any user data."""
+def test_image(path, people=({},), **conf):
+    """A new disk image from what has been built, with neutral settings and without any user data. people: the accounts, see mkimage.person"""
     import mkimage
-    mkimage.build(OUT, OUT + "/loader.efi", OUT + "/kernel.elf", OUT + "/root", fresh=True, image=path, conf={"keymap": "us", "timezone": "0", "theme": "dark"})
+    mkimage.build(OUT, OUT + "/loader.efi", OUT + "/kernel.elf", OUT + "/root", fresh=True, image=path, people=people, conf={"keymap": "us", "timezone": "0", "theme": "dark", "timesync": "off", **(conf or {"autologin": "user", "sudo": "nopassword"})})
 
 def live_iso(path, conf=None, words=None):
     """The live system as an ISO image. conf: settings for it, instead of those of this computer. words: for boot.cfg"""
     import mkimage, mkiso
-    mkiso.build(path, OUT + '/loader.efi', OUT + '/kernel.elf', OUT + '/root', conf or {'keymap': mkimage.host_keymap(), 'timezone': mkimage.host_timezone(), 'clock': mkimage.host_clock()}, words or mkiso.LIVE)
+    mkiso.build(path, OUT + '/loader.efi', OUT + '/kernel.elf', OUT + '/root', conf or {'setup': 'account', 'keymap': mkimage.host_keymap(), 'timezone': mkimage.host_timezone(), 'clock': mkimage.host_clock()}, words or mkiso.LIVE)
+
+def sdk_files(to):
+    """The headers, templates and examples for developers."""
+    want = {'include/' + n: 'user/lib/' + n for n in ('xev.h', 'gfx.h', 'gui.h', 'code.h', 'debug.h', 'project.h')}
+    want.update({'include/xevyron/' + os.path.basename(f): f for f in glob.glob('include/xevyron/*.h') if os.path.basename(f) not in ('boot.h', 'novafs.h', 'splash.h', 'init.h')})
+    want.update({os.path.relpath(f, 'sdk').replace('\\', '/'): f for d in ('include', 'templates', 'examples') for f in glob.glob('sdk/%s/**/*' % d, recursive=True) if os.path.isfile(f)})
+    want.update({'include/' + os.path.relpath(f, 'sdk/libc').replace('\\', '/'): f for f in glob.glob('sdk/libc/**/*.h', recursive=True)})
+    for name, src in want.items():
+        out = to + '/' + name
+        if not os.path.exists(out) or open(out, 'rb').read() != open(src, 'rb').read(): os.makedirs(os.path.dirname(out), exist_ok=True); shutil.copyfile(src, out)
+    for d, _, files in os.walk(to):
+        for f in files:
+            name = os.path.relpath(os.path.join(d, f), to).replace('\\', '/')
+            if name not in want and name != 'lib/xev.lib': os.remove(os.path.join(d, f))
 
 def main():
     if '--clean' in sys.argv:
@@ -92,7 +106,7 @@ def main():
             shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.path.exists(p) and os.remove(p)
         return
     t0 = time.time(); b = Build(); gen = os.path.join(OUT, 'gen'); root = os.path.join(OUT, 'root')
-    for d in (gen, root + '/bin', root + '/apps', root + '/sys/fonts', root + '/home/Music'): os.makedirs(d, exist_ok=True)
+    for d in (gen, root + '/bin', root + '/apps', root + '/sys/fonts', root + '/sys/skel/Music'): os.makedirs(d, exist_ok=True)
 
     import novafont
     fonts = {k: os.path.join(root, 'sys/fonts', k + '.nvf') for k in novafont.FACES}
@@ -105,7 +119,7 @@ def main():
         if f[:-4] not in fonts and f != 'OFL.txt': os.remove(root + '/sys/fonts/' + f)
 
     import melody
-    music = root + '/home/Music/Nova Morning.wav'
+    shutil.rmtree(root + '/home', ignore_errors=True); music = root + '/sys/skel/Music/Xevyron Morning.wav'
     if b.stale(music, ['tools/melody.py']): open(music, 'wb').write(melody.wav())
 
     loader = [b.obj('boot/loader.c', 'boot', COMMON + LOADER + ['-I' + gen])]
@@ -128,13 +142,20 @@ def main():
         out = '%s/%s/%s' % (root, kind, name); dbg = OUT + '/obj/user/' + name + '.elf'
         b.ld([b.lld, '-T', 'user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', dbg] + objs + ulib, dbg, objs + ulib + ['user/user.ld'])
         if b.stale(out, [dbg]): b.run([tool('llvm-objcopy'), '--strip-all', dbg, out])
+    lib = root + '/sys/sdk/lib/xev.lib'; os.makedirs(os.path.dirname(lib), exist_ok=True) # what programs of xcc are linked with
+    b.ld([b.lld, '-T', 'sdk/xev.ld', '-z', 'max-page-size=4096', '-static', '-nostdlib', '-o', lib] + ulib, lib, ulib + ['sdk/xev.ld'])
+    sdk_files(root + '/sys/sdk')
     for kind in ('bin', 'apps'): # drop programs whose source is gone
         for f in os.listdir(root + '/' + kind):
             if f not in [p[1] for p in progs if p[0] == kind]: os.remove('%s/%s/%s' % (root, kind, f))
 
     import imagelock, mkimage
-    with imagelock.ImageLock(OUT + '/novaos.img', 'update the image'): mkimage.build(OUT, efi, kern, root, fresh='--fresh' in sys.argv)
+    before = os.path.join(os.path.dirname(OUT), 'NovaOS', 'novaos.img') # from before the system got its new name
+    if not os.environ.get('XEV_BUILD') and os.path.exists(before) and not os.path.exists(OUT + '/xevyron.img') and '--fresh' not in sys.argv:
+        with imagelock.ImageLock(before, 'take over the old image'): shutil.copyfile(before, OUT + '/xevyron.img.part'); os.replace(OUT + '/xevyron.img.part', OUT + '/xevyron.img')
+        print('your files from NovaOS were taken over; the old image stays at ' + before)
+    with imagelock.ImageLock(OUT + '/xevyron.img', 'update the image'): mkimage.build(OUT, efi, kern, root, fresh='--fresh' in sys.argv)
     if '--iso' in sys.argv: live_iso(ISO); print('live system: %s, %.1f MB' % (ISO, os.path.getsize(ISO) / 1e6))
-    print('built %d file(s) in %.1fs -> %s' % (b.rebuilt, time.time() - t0, os.path.join(OUT, 'novaos.img')))
+    print('built %d file(s) in %.1fs -> %s' % (b.rebuilt, time.time() - t0, os.path.join(OUT, 'xevyron.img')))
 
 if __name__ == '__main__': main()

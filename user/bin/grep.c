@@ -1,5 +1,5 @@
 /* grep: Print lines containing a text. -i ignore case, -v invert, -n numbers, -c count. */
-#include <nova.h>
+#include <xev.h>
 
 static bool ic, inv, num, cnt;
 static bool has(const char *l, const char *p) {

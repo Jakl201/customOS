@@ -1,0 +1,49 @@
+Welcome to Xevyron OS
+=====================
+
+Xevyron OS is an operating system written from scratch. Nothing in it is
+based on Linux, BSD or Windows: the boot loader, the kernel, the file
+system, the network stack, the window system and every program you see
+were made for it.
+
+Getting around
+--------------
+The menu bar at the top belongs to the program you are using. The Dock
+at the bottom starts programs and brings minimised windows back. The
+two switches at the upper right open the Control Center.
+
+  Super or Ctrl+Space   all applications, type to search
+  Alt+Tab               switch windows
+  Ctrl+W, Alt+F4        close a window
+  Super + arrow keys    half the screen, zoom, minimise
+  Super + E / T         Finder, Terminal
+  Super + S             screenshot, saved in /home/Pictures
+
+Drag a window to the left or right edge to fill half the screen, or to
+the top to zoom it. Double-click its toolbar to do the same.
+
+In the Finder, the space bar shows a file without opening it. What you
+delete goes to the Trash and can be put back from there.
+
+In the Terminal
+---------------
+  help                  list of commands
+  fastfetch             this computer at a glance
+  ps, free, df          processes, memory, disk space
+  ping, nslookup, wget  network tools
+
+Your own programs
+-----------------
+Studio, among the applications, has templates and examples, a compiler
+and a debugger. Help > Guide for Developers in its menu bar explains it.
+
+Help > Xevyron OS Help in the menu bar explains the rest.
+
+Your files
+----------
+They live in /home. On a computer where Xevyron OS is installed they stay
+there. Started from a USB stick or a disc, Xevyron OS keeps everything in
+memory: files, settings and programs are gone after a restart, and the
+stick itself never changes. "Install to Disk" on the desktop puts
+Xevyron OS on a drive of the computer, with everything you have made since
+the start. All that was on that drive before is deleted.

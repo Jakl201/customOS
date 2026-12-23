@@ -1,5 +1,5 @@
 /* nc: TCP client and server. nc HOST PORT | nc -l PORT */
-#include <nova.h>
+#include <xev.h>
 
 int main(int argc, char **argv) {
     if (argc < 3) die("usage: nc HOST PORT | nc -l PORT");

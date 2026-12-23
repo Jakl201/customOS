@@ -1,5 +1,5 @@
 /* free: Memory usage. */
-#include <nova.h>
+#include <xev.h>
 
 int main(void) {
     struct sysinfo s;

@@ -1,4 +1,4 @@
-"""NovaOS test suite. Every group boots its own virtual machine; groups run in parallel.
+"""Xevyron OS test suite. Every group boots its own virtual machine; groups run in parallel.
 
   python tools/test.py [GROUP...] [-j N] [--no-report]     results: console and TEST_RESULTS.md
 
@@ -15,8 +15,7 @@ def kernel_run(t, accel):
     m = v.expect(r'selftest: (PASS|FAIL) \(.*', 40).group().decode()
     t.ok('kernel self-test', 'PASS' in m, m)
     for l in re.findall(rb'selftest: \w+ +(?:ok|FAILED).*', v.log): t.ok(l.decode().strip(), b'FAILED' not in l)
-    out = v.sh('utest', 60); m = re.search(r'(\d+) checks?, (\d+) failed', out)
-    t.ok('user-space test program (%s checks)' % (m[1] if m else '?'), m and m[2] == '0', out)
+    for who, cmd in ('a user', 'utest'), ('the system', 'sudo utest'): out = v.sh(cmd, 60); m = re.search(r'(\d+) checks?, (\d+) failed', out); t.ok('user-space test program as %s (%s checks)' % (who, m[1] if m else '?'), m and m[2] == '0', out)
     return v
 
 @group()
@@ -56,12 +55,13 @@ def fuzz_run(t, accel, seeds):
     for s in seeds:
         out = v.sh('fuzz %d' % s, 40); m = re.search(r'fuzz: (\d+) calls', out); t.ok('system call fuzzing, seed %d (%s calls)' % (s, m[1] if m else '?'), m, out)
     t.eq('system still works afterwards', v.sh('echo alive; echo x > /home/after; cat /home/after'), 'alive\nx\n'); out = v.sh('utest', 60); t.ok('test program passes after fuzzing', re.search(r' 0 failed', out), out)
+    v.send('sudo fuzz %d\n' % (seeds[0] + 100)); t.ok('the kernel also survives a program that may do everything', v.expect(r'fuzz: (\d+) calls', 40) and v.expect(r'[$#]\x1b?\S* ', 10)) # nothing is left as it was afterwards
 
 @group()
 def fuzz_hw_1(t): fuzz_run(t, vm.default_accel(), range(1, 5))
 @group()
 def fuzz_hw_2(t): fuzz_run(t, vm.default_accel(), range(5, 9))
-@group()
+@group(limit=110)
 def fuzz_tcg(t): fuzz_run(t, 'tcg', range(11, 15))
 
 @group()
@@ -98,7 +98,7 @@ def persistence(t):
     try:
         v = t.vm(image=img, snapshot=False, reboot=True, cmdline='nogui')
         big = v.sh('mkdir /home/keep; seq 1 200000 > /home/keep/big; echo Grüße > /home/keep/small; wc -c /home/keep/big')
-        v.pos = len(v.log); v.send('reboot\n'); v.expect('NovaOS', 40); v.shell_ready()
+        v.pos = len(v.log); v.send('reboot\n'); v.expect('Xevyron OS', 40); v.shell_ready()
         t.ok('reboot command restarts the machine', True)
         t.eq('small file after the reboot', v.sh('cat /home/keep/small'), 'Grüße\n')
         t.eq('large file after the reboot', v.sh('wc -c /home/keep/big'), big)
@@ -106,8 +106,8 @@ def persistence(t):
         v.sh('rm /home/keep/small'); v.send('shutdown\n'); t.ok('shutdown command powers the machine off', v.wait_exit(20))
         v.close(); fs = checked(t, 'after shutdown', img)
         t.eq('volume marked clean', fs.sb['state'], 1)
-        t.eq('host reads the same data', content(fs, 'home/keep/big'), b''.join(b'%d\n' % i for i in range(1, 200001)))
-        t.ok('deleted file is gone', not fs.find('home/keep/small')); fs.f.close()
+        t.eq('host reads the same data', content(fs, 'users/user/keep/big'), b''.join(b'%d\n' % i for i in range(1, 200001)))
+        t.ok('deleted file is gone', not fs.find('users/user/keep/small')); fs.f.close()
     finally:
         for v in t.vms: v.close()
         discard(img)
@@ -121,7 +121,7 @@ def crash_run(t, n):
             if k: v.sh('rm -r /home/stress')
             v.send('fsstress %d\n' % (n * 100 + k)); v.expect('synced 3', 30); v.drain(rnd.uniform(.3, 3)); v.close()
             last = max(int(x) for x in re.findall(rb'synced (\d+)\r', v.log)); fs = checked(t, 'power loss %d.%d after sync %d' % (n, k + 1, last), img)
-            got = content(fs, 'home/stress/mark-%d' % last); fs.f.close(); t.eq('power loss %d.%d: synced data survived' % (n, k + 1), got, b'mark %d seed %d' % (last, n * 100 + k))
+            got = content(fs, 'users/user/stress/mark-%d' % last); fs.f.close(); t.eq('power loss %d.%d: synced data survived' % (n, k + 1), got, b'mark %d seed %d' % (last, n * 100 + k))
         v = t.vm(image=img, snapshot=False, cmdline='nogui'); v.shell_ready()
         t.ok('system starts again after %d power losses' % (k + 1), 'mark-' in v.sh('ls /home/stress')); v.send('shutdown\n'); v.wait_exit(20); v.close(); checked(t, 'after recovery', img).f.close()
     finally:
@@ -197,5 +197,5 @@ def net_lease(t):
     r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
-    import test_desktop, test_live, test_install # they add their groups
+    import test_desktop, test_live, test_install, test_users, test_apps, test_developer # they add their groups
     main()

@@ -823,7 +823,7 @@ static void drop(const char *l) { char p[PATH_MAX]; if (next_path(&l, p, sizeof 
 int main(int argc, char **argv) {
     static struct app a = {.title = "Web Viewer", .icon = "browser", .w = 900, .h = 620, .min_w = 460, .min_h = 300, .frame = frame, .tick = tick, .tick_ms = 50, .on_drop = drop};
     marks = (char *)read_file(MARKS, NULL);
-    if (!marks) marks = strdup("file:///sys/help/index.html\tNovaOS Help\nfile:///home/Welcome.txt\tWelcome\nhttp://info.cern.ch/hypertext/WWW/TheProject.html\tFirst Web Site\nhttp://example.com/\tExample\nhttp://frogfind.com/\tFrogFind\n");
+    if (!marks) marks = strdup("file:///sys/help/index.html\tXevyron OS Help\nfile:///home/Welcome.txt\tWelcome\nhttp://info.cern.ch/hypertext/WWW/TheProject.html\tFirst Web Site\nhttp://example.com/\tExample\nhttp://frogfind.com/\tFrogFind\n");
     app_prepare(&a);
     if (argc > 1) navigate(argv[1], true); else show_start(true);
     return app_run(&a);
