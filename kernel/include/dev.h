@@ -24,17 +24,19 @@ u16  pci_read16(struct pci_dev *d, u8 off);
 u8   pci_read8(struct pci_dev *d, u8 off);
 u64  pci_bar(struct pci_dev *d, int i, u64 *size);
 u8   pci_find_cap(struct pci_dev *d, u8 id, u8 after);
-void pci_enable(struct pci_dev *d);             /* memory, I/O and bus mastering */
+void pci_wake(struct pci_dev *d);               /* its registers can be used */
+void pci_enable(struct pci_dev *d);             /* and it may write to memory */
 int  pci_msi(struct pci_dev *d, irq_fn fn, void *arg, const char *name); /* MSI or MSI-X vector 0 */
 
 void ahci_init(void);
 struct blockdev;
 struct blockdev *ramdisk_create(u64 phys, u64 size); /* NULL: not a volume */
 void xhci_init(void);
-void usb_stop(void);                            /* before the machine goes off */
+void usb_stop(void);                            /* this and e1000e_stop(): before the machine goes off */
 void ps2_init(void);
 void virtio_input_init(void);
 void e1000e_init(void);
+void e1000e_stop(void);
 void hda_init(void);
 int  audio_info(struct audioinfo *o);
 void audio_set(int volume, int muted);          /* -1 leaves a value as it is */

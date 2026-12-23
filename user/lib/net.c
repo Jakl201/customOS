@@ -44,7 +44,8 @@ int net_resolve(const char *host, u32 *ip) {
     e = -ETIMEDOUT;
     SC(connect, fd, &a);
     for (int tries = 0; tries < 4 && e == -ETIMEDOUT; tries++) {
-        sendto(fd, q, n, &a);
+        ssize_t sent = sendto(fd, q, n, &a);
+        if (sent < 0 && sent != -EAGAIN) { e = (int)sent; break; }
         ssize_t len = recvfrom(fd, r, sizeof r, &from, 1500);
         if (len < 12 || r[0] != q[0] || r[1] != q[1]) { if (len < 0 && len != -ETIMEDOUT) e = (int)len; continue; }
         e = -ENOENT;
@@ -153,9 +154,14 @@ again:;
     if (loc) {
         size_t l = 0;
         while (loc[l] && loc[l] != '\r') l++;
-        if (*loc == '/' && port == 80) snprintf(cur, cap_url, "http://%s%.*s", host, (int)l, loc);
-        else if (*loc == '/') snprintf(cur, cap_url, "http://%s:%u%.*s", host, port, (int)l, loc);
-        else snprintf(cur, cap_url, "%.*s", (int)l, loc);
+        const char *scheme = strstr(loc, "://");
+        char at[270], *q = strchr(path, '?');
+        snprintf(at, sizeof at, port == 80 ? "%s" : "%s:%u", host, port);
+        if (q) *q = 0;
+        if (scheme && scheme < loc + MIN(l, 8u)) snprintf(cur, cap_url, "%.*s", (int)l, loc);
+        else if (l > 1 && loc[0] == '/' && loc[1] == '/') snprintf(cur, cap_url, "http:%.*s", (int)l, loc);
+        else if (*loc == '/') snprintf(cur, cap_url, "http://%s%.*s", at, (int)l, loc);
+        else snprintf(cur, cap_url, "http://%s%.*s%.*s", at, (int)(strrchr(path, '/') - path) + 1, path, (int)l, loc);
         free(b);
         goto again;
     }

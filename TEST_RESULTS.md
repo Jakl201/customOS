@@ -1,12 +1,12 @@
 # Test results
 
-Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` the USB driver runs against a model of the hardware instead.
+Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` and `nic_model` the drivers for USB and for the network run against models of the hardware instead.
 
-- Date: 2026-12-22 23:31
-- Result: **806 of 806 checks passed**, 50 groups, 168 s
+- Date: 2026-12-23 08:35
+- Result: **1842 of 1842 checks passed**, 56 groups, 190 s
 - Accelerator: whpx (groups ending in `_tcg` use full emulation)
 
-## kernel_hw (6.7 s)
+## kernel_hw (7.0 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -20,7 +20,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: rootfs   ok
 - pass user-space test program (2148 checks)
 
-## kernel_tcg (11.4 s)
+## kernel_tcg (11.5 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -34,7 +34,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: rootfs   ok
 - pass user-space test program (2148 checks)
 
-## shell (5.6 s)
+## shell (6.2 s)
 
 - pass echo and variables of the environment
 - pass pipes
@@ -51,10 +51,10 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass kill ends a spinning process
 - pass Ctrl+C stops the foreground program
 - pass devices found
-- pass real-time clock (Tue 2026-12-22 22:28:34 UTC+0)
+- pass real-time clock (Wed 2026-12-23 07:32:26 UTC+0)
 - pass no memory lost over 30 processes
 
-## fuzz_hw_1 (16.4 s)
+## fuzz_hw_1 (16.3 s)
 
 - pass system call fuzzing, seed 1 (39363 calls)
 - pass system call fuzzing, seed 2 (34347 calls)
@@ -63,21 +63,21 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_hw_2 (14.7 s)
+## fuzz_hw_2 (14.9 s)
 
-- pass system call fuzzing, seed 5 (42536 calls)
+- pass system call fuzzing, seed 5 (42534 calls)
 - pass system call fuzzing, seed 6 (39626 calls)
 - pass system call fuzzing, seed 7 (39022 calls)
 - pass system call fuzzing, seed 8 (41604 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_tcg (34.2 s)
+## fuzz_tcg (33.5 s)
 
-- pass system call fuzzing, seed 11 (41989 calls)
+- pass system call fuzzing, seed 11 (41710 calls)
 - pass system call fuzzing, seed 12 (42437 calls)
 - pass system call fuzzing, seed 13 (42655 calls)
-- pass system call fuzzing, seed 14 (39133 calls)
+- pass system call fuzzing, seed 14 (39144 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
@@ -85,12 +85,12 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 
 - pass desktop and editor run with 160 MB
 
-## panic (4.0 s)
+## panic (4.2 s)
 
 - pass panic report with a backtrace
 - pass panic screen is visible
 
-## persistence (5.3 s)
+## persistence (5.5 s)
 
 - pass reboot command restarts the machine
 - pass small file after the reboot
@@ -102,34 +102,35 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass host reads the same data
 - pass deleted file is gone
 
-## crash_1 (20.3 s)
+## crash_1 (20.2 s)
 
-- pass power loss 1.1 after sync 131: volume consistent
+- pass power loss 1.1 after sync 127: volume consistent
 - pass power loss 1.1: synced data survived
-- pass power loss 1.2 after sync 416: volume consistent
+- pass power loss 1.2 after sync 451: volume consistent
 - pass power loss 1.2: synced data survived
-- pass power loss 1.3 after sync 393: volume consistent
+- pass power loss 1.3 after sync 405: volume consistent
 - pass power loss 1.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## crash_2 (21.0 s)
+## crash_2 (20.4 s)
 
-- pass power loss 2.1 after sync 470: volume consistent
+- pass power loss 2.1 after sync 461: volume consistent
 - pass power loss 2.1: synced data survived
-- pass power loss 2.2 after sync 456: volume consistent
+- pass power loss 2.2 after sync 461: volume consistent
 - pass power loss 2.2: synced data survived
-- pass power loss 2.3 after sync 93: volume consistent
+- pass power loss 2.3 after sync 88: volume consistent
 - pass power loss 2.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## net_hw (5.3 s)
+## net_hw (6.2 s)
 
 - pass address by DHCP
 - pass ping the gateway
 - pass HTTP download
-- pass redirect
+- pass redirects
+- pass went where they should
 - pass chunked transfer
 - pass 3 MB download
 - pass missing page reports 404
@@ -137,12 +138,13 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_tcg (6.7 s)
+## net_tcg (6.4 s)
 
 - pass address by DHCP
 - pass ping the gateway
 - pass HTTP download
-- pass redirect
+- pass redirects
+- pass went where they should
 - pass chunked transfer
 - pass 3 MB download
 - pass missing page reports 404
@@ -150,7 +152,69 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## windows (23.5 s)
+## net_old (7.6 s)
+
+- pass address by DHCP
+- pass ping the gateway
+- pass HTTP download
+- pass redirects
+- pass went where they should
+- pass chunked transfer
+- pass 3 MB download
+- pass missing page reports 404
+- pass connection refused is reported
+- pass guest web server returns the 3 MB unchanged
+- pass six connections at the same time
+
+## net_server (6.7 s)
+
+- pass address by DHCP
+- pass ping the gateway
+- pass HTTP download
+- pass redirects
+- pass went where they should
+- pass chunked transfer
+- pass 3 MB download
+- pass missing page reports 404
+- pass connection refused is reported
+- pass guest web server returns the 3 MB unchanged
+- pass six connections at the same time
+
+## net_cable (32.6 s)
+
+- pass no cable, no address
+- pass programs are told at once that there is no network
+- pass address after plugging in
+- pass speed
+- pass download
+- pass the download waits
+- pass and goes on after plugging in
+- pass unharmed
+- pass the state is known at once
+- pass the log tells about it
+- pass the address has been confirmed and is still valid
+
+## net_router (12.5 s)
+
+- pass address from a slow router
+- pass router and DNS server
+- pass the router can be reached
+- pass another network, another address
+- pass and another router
+- pass refused, so it asks again
+- pass and gets its address
+
+## net_lease (80.7 s)
+
+- pass address
+- pass nothing is asked for the first half of the time
+- pass then it asks again
+- pass and keeps the address meanwhile
+- pass until the end
+- pass then it gives it up
+- pass the router is back
+
+## windows (21.8 s)
 
 - pass Super opens the applications
 - pass search and start with the keyboard
@@ -191,7 +255,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Alt+F4 closes
 - pass no window is left
 
-## menu_bar (29.8 s)
+## menu_bar (27.0 s)
 
 - pass menu bar without a window
 - pass menu bar of Terminal
@@ -220,7 +284,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass all programs have ended
 - pass the menu bar is the one of the desktop again
 
-## menus (30.8 s)
+## menus (28.9 s)
 
 - pass a click opens a menu
 - pass the pointer moves on to the next menu
@@ -261,7 +325,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets can be hidden
 - pass and shown
 
-## dock (29.1 s)
+## dock (28.4 s)
 
 - pass icons in the Dock
 - pass it is in the middle
@@ -297,25 +361,25 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and opens them
 - pass a click elsewhere closes the overview
 
-## monkey_1 (34.8 s)
+## monkey_1 (34.3 s)
 
-- pass 263 random actions with files, terminal, editor: no program has crashed
+- pass 265 random actions with files, terminal, editor: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_2 (34.7 s)
+## monkey_2 (34.3 s)
 
-- pass 273 random actions with settings, monitor, calculator: no program has crashed
+- pass 275 random actions with settings, monitor, calculator: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_3 (34.2 s)
+## monkey_3 (33.7 s)
 
-- pass 252 random actions with paint, browser, player, snake: no program has crashed
+- pass 255 random actions with paint, browser, player, snake: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## panels (25.7 s)
+## panels (24.2 s)
 
 - pass volume symbol: shows the sound device
 - pass a click on the slider sets the volume
@@ -349,14 +413,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets show processor, memory, disk and running time
 - pass the memory shown is the real one
 
-## battery (8.6 s)
+## battery (7.9 s)
 
 - pass the menu bar shows a battery
 - pass its panel says what is known
 - pass fastfetch too
 - pass a battery that is described as missing is not shown
 
-## finder_look (20.8 s)
+## finder_look (19.4 s)
 
 - pass sidebar: Applications
 - pass sidebar: Desktop
@@ -391,7 +455,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a long folder scrolls
 - pass programs start from Applications
 
-## finder_files (24.2 s)
+## finder_files (24.8 s)
 
 - pass New Folder
 - pass New Text File
@@ -420,7 +484,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Open With
 - pass drag from one window to another
 
-## terminal (22.3 s)
+## terminal (21.6 s)
 
 - pass help lists the commands in groups
 - pass pwd
@@ -457,7 +521,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and every command listed exists
 - pass help NAME explains one
 
-## editor (20.1 s)
+## editor (19.2 s)
 
 - pass unsaved changes are marked
 - pass typing, undo, redo and save
@@ -482,7 +546,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a file of 3000 lines
 - pass scrolls with the wheel
 
-## old_faults (11.4 s)
+## old_faults (10.9 s)
 
 - pass a notification dismissed right after the start is gone at once
 - pass the first click after a closed menu counts
@@ -491,7 +555,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a press does not stop a window halfway to its new size
 - pass a menu command shows its final picture at once
 
-## calculator (12.1 s)
+## calculator (11.6 s)
 
 - pass 7 × 8 − 6 with the mouse
 - pass goes on with the result
@@ -510,7 +574,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass paste
 - pass the layout is remembered
 
-## paint_shapes (26.0 s)
+## paint_shapes (26.1 s)
 
 - pass Line
 - pass with Shift it is straight
@@ -527,7 +591,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Escape keeps the size
 - pass a picture dropped on the window opens
 
-## paint (27.0 s)
+## paint (27.5 s)
 
 - pass a new picture is white
 - pass the brush draws
@@ -552,7 +616,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Set as Wallpaper
 - pass and it is there
 
-## snake (19.6 s)
+## snake (16.6 s)
 
 - pass the snake eats and grows (3)
 - pass Space pauses
@@ -562,7 +626,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass New Game
 - pass the fast game runs into the wall sooner
 
-## settings (24.2 s)
+## settings (25.6 s)
 
 - pass light appearance
 - pass dark appearance
@@ -592,7 +656,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass closes
 - pass the new name is in the prompt
 
-## web_viewer (24.3 s)
+## web_viewer (25.1 s)
 
 - pass start page with favourites
 - pass an address opens the page
@@ -621,10 +685,11 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the answer of the server to a wrong address
 - pass a computer that refuses the connection
 - pass encrypted pages: says that they are not supported
+- pass and offers a detour; without a cable it says so at once
 - pass files of this computer
 - pass Esc stops loading
 
-## monitor (25.0 s)
+## monitor (23.0 s)
 
 - pass the overview shows all four graphs
 - pass a program that computes without end shows in the load
@@ -639,7 +704,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the load has gone down again
 - pass devices: as many as lspci lists
 
-## robustness (13.8 s)
+## robustness (14.3 s)
 
 - pass the kernel test program passes beside a running desktop
 - pass the window of a program that was stopped disappears
@@ -659,7 +724,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the wheel scrolls down
 - pass and up
 
-## desktop_tcg (32.6 s)
+## desktop_tcg (35.9 s)
 
 - pass typing
 - pass moving
@@ -669,7 +734,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass two slow ones are none even if it handles them together
 - pass closing
 
-## sound (20.2 s)
+## sound (21.0 s)
 
 - pass the Player shows what it plays
 - pass time goes on
@@ -686,7 +751,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and both mixed
 - pass at volume 0 nothing can be heard
 
-## sound_interface (28.6 s)
+## sound_interface (28.9 s)
 
 - pass a file dropped on the Player is played
 - pass silence while nothing happens
@@ -697,7 +762,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and the Player says so
 - pass volume says so too
 
-## usb_model (1.0 s)
+## usb_model (0.9 s)
 
 - pass scenes
 - pass computer: the scene has been played
@@ -731,8 +796,8 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass computer: no memory is lost
 - pass computer: nothing is left to work with
 - pass computer: hub and keyboard plugged in again
-- pass computer: no mistake in the use of the controller
 - pass computer: every event came with an interrupt
+- pass computer: no mistake in the use of the hardware
 - pass stubborn: the scene has been played
 - pass stubborn: the firmware is told that the controller is taken
 - pass stubborn: ports are switched on
@@ -747,8 +812,8 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass stubborn: simple reports for those that do not describe their own
 - pass stubborn: simple keyboard and mouse reports
 - pass stubborn: the others
-- pass stubborn: no mistake in the use of the controller
 - pass stubborn: every event came with an interrupt
+- pass stubborn: no mistake in the use of the hardware
 - pass hubs: the scene has been played
 - pass hubs: found: port 1.3: 1005:0005, full speed, hub
 - pass hubs: found: port 1.3.2: 1001:0001, low speed, keyboard
@@ -768,25 +833,25 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass hubs: after plugging the hubs in again
 - pass hubs: a port that the hub has switched off gets its power back
 - pass hubs: and its keyboard works again
-- pass hubs: no mistake in the use of the controller
 - pass hubs: every event came with an interrupt
+- pass hubs: no mistake in the use of the hardware
 - pass neighbours: the scene has been played
 - pass neighbours: the good ones are found
 - pass neighbours: the others are not
 - pass neighbours: and they work
 - pass neighbours: translators are cleaned after a broken transfer
-- pass neighbours: no mistake in the use of the controller
 - pass neighbours: every event came with an interrupt
+- pass neighbours: no mistake in the use of the hardware
 - pass slow: the scene has been played
 - pass slow: it is found
 - pass slow: and works
-- pass slow: no mistake in the use of the controller
 - pass slow: every event came with an interrupt
+- pass slow: no mistake in the use of the hardware
 - pass off: the scene has been played
 - pass off: the controller has been stopped and reset
 - pass off: and stays that way
-- pass off: no mistake in the use of the controller
 - pass off: every event came with an interrupt
+- pass off: no mistake in the use of the hardware
 - pass garbage: the scene has been played
 - pass garbage: found: usages
 - pass garbage: found: ranges
@@ -803,33 +868,33 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass garbage: nothing is lost or left over
 - pass garbage: most of them were tried
 - pass garbage: the good keyboard still works
-- pass garbage: no mistake in the use of the controller
 - pass garbage: every event came with an interrupt
+- pass garbage: no mistake in the use of the hardware
 - pass remapping: the scene has been played
 - pass remapping: all of it is off, the rest as it was
 - pass remapping: what is off or missing is left alone
 - pass remapping: the log tells
-- pass remapping: no mistake in the use of the controller
 - pass remapping: every event came with an interrupt
+- pass remapping: no mistake in the use of the hardware
 - pass silent: the scene has been played
 - pass silent: found
 - pass silent: a key
 - pass silent: a movement
 - pass silent: interrupts
-- pass silent: no mistake in the use of the controller
+- pass silent: no mistake in the use of the hardware
 - pass failure: the scene has been played
 - pass failure: the key is let go
 - pass failure: everything works again
 - pass failure: no memory is lost
 - pass failure: given up after too many failures
 - pass failure: and stopped
-- pass failure: no mistake in the use of the controller
 - pass failure: every event came with an interrupt
+- pass failure: no mistake in the use of the hardware
 - pass vanished: the scene has been played
 - pass vanished: the driver notices and ends
 - pass vanished: the key is let go
-- pass vanished: no mistake in the use of the controller
 - pass vanished: every event came with an interrupt
+- pass vanished: no mistake in the use of the hardware
 - pass reports: the scene has been played
 - pass reports: found: 4001:0001, full speed, keyboard
 - pass reports: found: 4002:0002, full speed, mouse
@@ -847,8 +912,8 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass reports: an absolute position
 - pass reports: keyboard and mouse in one receiver, reports longer than a packet
 - pass reports: a game pad is no mouse
-- pass reports: no mistake in the use of the controller
 - pass reports: every event came with an interrupt
+- pass reports: no mistake in the use of the hardware
 - pass bounce: the scene has been played
 - pass bounce: a bouncing plug is one device, reset once
 - pass bounce: another device in its place
@@ -856,10 +921,996 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass bounce: and it works
 - pass bounce: nothing is counted twice
 - pass bounce: no memory is lost
-- pass bounce: no mistake in the use of the controller
 - pass bounce: every event came with an interrupt
+- pass bounce: no mistake in the use of the hardware
 
-## live_image (11.7 s)
+## nic_model (4.4 s)
+
+- pass scenes
+- pass first_generation: the scene has been played
+- pass first_generation: the link is there at once
+- pass first_generation: only the controller is reset, the link stays
+- pass first_generation: address
+- pass first_generation: driver
+- pass first_generation: quickly
+- pass first_generation: gigabit: frames arrive
+- pass first_generation: gigabit: frames are sent
+- pass first_generation: gigabit: nothing is lost
+- pass first_generation: a frame is handed on at once
+- pass first_generation: ten seconds later: frames arrive
+- pass first_generation: ten seconds later: frames are sent
+- pass first_generation: ten seconds later: nothing is lost
+- pass first_generation: still a link
+- pass first_generation: nothing was started again
+- pass first_generation: what it says
+- pass first_generation: it hears every interrupt
+- pass first_generation: it does not keep the processor to itself
+- pass first_generation: no mistake in the use of the hardware
+- pass second_generation: the scene has been played
+- pass second_generation: the link is there at once
+- pass second_generation: only the controller is reset, the link stays
+- pass second_generation: address
+- pass second_generation: driver
+- pass second_generation: quickly
+- pass second_generation: gigabit: frames arrive
+- pass second_generation: gigabit: frames are sent
+- pass second_generation: gigabit: nothing is lost
+- pass second_generation: a frame is handed on at once
+- pass second_generation: ten seconds later: frames arrive
+- pass second_generation: ten seconds later: frames are sent
+- pass second_generation: ten seconds later: nothing is lost
+- pass second_generation: still a link
+- pass second_generation: nothing was started again
+- pass second_generation: what it says
+- pass second_generation: it hears every interrupt
+- pass second_generation: it does not keep the processor to itself
+- pass second_generation: no mistake in the use of the hardware
+- pass without_firmware: the scene has been played
+- pass without_firmware: the link is there at once
+- pass without_firmware: only the controller is reset, the link stays
+- pass without_firmware: address
+- pass without_firmware: driver
+- pass without_firmware: quickly
+- pass without_firmware: gigabit: frames arrive
+- pass without_firmware: gigabit: frames are sent
+- pass without_firmware: gigabit: nothing is lost
+- pass without_firmware: a frame is handed on at once
+- pass without_firmware: ten seconds later: frames arrive
+- pass without_firmware: ten seconds later: frames are sent
+- pass without_firmware: ten seconds later: nothing is lost
+- pass without_firmware: still a link
+- pass without_firmware: nothing was started again
+- pass without_firmware: what it says
+- pass without_firmware: it hears every interrupt
+- pass without_firmware: it does not keep the processor to itself
+- pass without_firmware: no mistake in the use of the hardware
+- pass computer: the scene has been played
+- pass computer: the link is there at once
+- pass computer: only the controller is reset, the link stays
+- pass computer: address
+- pass computer: driver
+- pass computer: quickly
+- pass computer: gigabit: frames arrive
+- pass computer: gigabit: frames are sent
+- pass computer: gigabit: nothing is lost
+- pass computer: a frame is handed on at once
+- pass computer: ten seconds later: frames arrive
+- pass computer: ten seconds later: frames are sent
+- pass computer: ten seconds later: nothing is lost
+- pass computer: still a link
+- pass computer: nothing was started again
+- pass computer: what it says
+- pass computer: it hears every interrupt
+- pass computer: it does not keep the processor to itself
+- pass computer: no mistake in the use of the hardware
+- pass old_hundred_full: the scene has been played
+- pass old_hundred_full: the link is there at once
+- pass old_hundred_full: at the start: frames arrive
+- pass old_hundred_full: at the start: frames are sent
+- pass old_hundred_full: at the start: nothing is lost
+- pass old_hundred_full: still a link
+- pass old_hundred_full: only a very slow link is worth another start
+- pass old_hundred_full: later: frames arrive
+- pass old_hundred_full: later: frames are sent
+- pass old_hundred_full: later: nothing is lost
+- pass old_hundred_full: a minute later
+- pass old_hundred_full: which happens once
+- pass old_hundred_full: another cable
+- pass old_hundred_full: another cable: frames arrive
+- pass old_hundred_full: another cable: frames are sent
+- pass old_hundred_full: another cable: nothing is lost
+- pass old_hundred_full: it hears every interrupt
+- pass old_hundred_full: it does not keep the processor to itself
+- pass old_hundred_full: no mistake in the use of the hardware
+- pass hundred_full: the scene has been played
+- pass hundred_full: the link is there at once
+- pass hundred_full: at the start: frames arrive
+- pass hundred_full: at the start: frames are sent
+- pass hundred_full: at the start: nothing is lost
+- pass hundred_full: still a link
+- pass hundred_full: only a very slow link is worth another start
+- pass hundred_full: later: frames arrive
+- pass hundred_full: later: frames are sent
+- pass hundred_full: later: nothing is lost
+- pass hundred_full: a minute later
+- pass hundred_full: which happens once
+- pass hundred_full: another cable
+- pass hundred_full: another cable: frames arrive
+- pass hundred_full: another cable: frames are sent
+- pass hundred_full: another cable: nothing is lost
+- pass hundred_full: it hears every interrupt
+- pass hundred_full: it does not keep the processor to itself
+- pass hundred_full: no mistake in the use of the hardware
+- pass hundred_half: the scene has been played
+- pass hundred_half: the link is there at once
+- pass hundred_half: at the start: frames arrive
+- pass hundred_half: at the start: frames are sent
+- pass hundred_half: at the start: nothing is lost
+- pass hundred_half: still a link
+- pass hundred_half: only a very slow link is worth another start
+- pass hundred_half: later: frames arrive
+- pass hundred_half: later: frames are sent
+- pass hundred_half: later: nothing is lost
+- pass hundred_half: a minute later
+- pass hundred_half: which happens once
+- pass hundred_half: another cable
+- pass hundred_half: another cable: frames arrive
+- pass hundred_half: another cable: frames are sent
+- pass hundred_half: another cable: nothing is lost
+- pass hundred_half: it hears every interrupt
+- pass hundred_half: it does not keep the processor to itself
+- pass hundred_half: no mistake in the use of the hardware
+- pass ten_full: the scene has been played
+- pass ten_full: the link is there at once
+- pass ten_full: at the start: frames arrive
+- pass ten_full: at the start: frames are sent
+- pass ten_full: at the start: nothing is lost
+- pass ten_full: still a link
+- pass ten_full: only a very slow link is worth another start
+- pass ten_full: later: frames arrive
+- pass ten_full: later: frames are sent
+- pass ten_full: later: nothing is lost
+- pass ten_full: a minute later
+- pass ten_full: which happens once
+- pass ten_full: another cable
+- pass ten_full: another cable: frames arrive
+- pass ten_full: another cable: frames are sent
+- pass ten_full: another cable: nothing is lost
+- pass ten_full: it hears every interrupt
+- pass ten_full: it does not keep the processor to itself
+- pass ten_full: no mistake in the use of the hardware
+- pass ten_half: the scene has been played
+- pass ten_half: the link is there at once
+- pass ten_half: at the start: frames arrive
+- pass ten_half: at the start: frames are sent
+- pass ten_half: at the start: nothing is lost
+- pass ten_half: still a link
+- pass ten_half: only a very slow link is worth another start
+- pass ten_half: later: frames arrive
+- pass ten_half: later: frames are sent
+- pass ten_half: later: nothing is lost
+- pass ten_half: a minute later
+- pass ten_half: which happens once
+- pass ten_half: another cable
+- pass ten_half: another cable: frames arrive
+- pass ten_half: another cable: frames are sent
+- pass ten_half: another cable: nothing is lost
+- pass ten_half: it hears every interrupt
+- pass ten_half: it does not keep the processor to itself
+- pass ten_half: no mistake in the use of the hardware
+- pass plugged_in: the scene has been played
+- pass plugged_in: no cable, no link
+- pass plugged_in: the adapter is there
+- pass plugged_in: nothing can be sent
+- pass plugged_in: there is a link
+- pass plugged_in: after plugging in: frames arrive
+- pass plugged_in: after plugging in: frames are sent
+- pass plugged_in: after plugging in: nothing is lost
+- pass plugged_in: pulled out
+- pass plugged_in: it says so
+- pass plugged_in: the network thread is told
+- pass plugged_in: the network thread is told
+- pass plugged_in: at a slow switch
+- pass plugged_in: at a slow switch: frames arrive
+- pass plugged_in: at a slow switch: frames are sent
+- pass plugged_in: at a slow switch: nothing is lost
+- pass plugged_in: at an old hub
+- pass plugged_in: at an old hub: frames arrive
+- pass plugged_in: at an old hub: frames are sent
+- pass plugged_in: at an old hub: nothing is lost
+- pass plugged_in: at the first one again
+- pass plugged_in: at the first one again: frames arrive
+- pass plugged_in: at the first one again: frames are sent
+- pass plugged_in: at the first one again: nothing is lost
+- pass plugged_in: no new start was needed
+- pass plugged_in: it hears every interrupt
+- pass plugged_in: it does not keep the processor to itself
+- pass plugged_in: no mistake in the use of the hardware
+- pass much_later: the scene has been played
+- pass much_later: without a link the PHY is started as well
+- pass much_later: but only once
+- pass much_later: there is a link
+- pass much_later: after ten minutes: frames arrive
+- pass much_later: after ten minutes: frames are sent
+- pass much_later: after ten minutes: nothing is lost
+- pass much_later: it hears every interrupt
+- pass much_later: it does not keep the processor to itself
+- pass much_later: no mistake in the use of the hardware
+- pass gone_at_once: the scene has been played
+- pass gone_at_once: it does not miss that
+- pass gone_at_once: and nothing changes
+- pass gone_at_once: it hears every interrupt
+- pass gone_at_once: it does not keep the processor to itself
+- pass gone_at_once: no mistake in the use of the hardware
+- pass loose_contact: the scene has been played
+- pass loose_contact: a link in the end
+- pass loose_contact: in the end: frames arrive
+- pass loose_contact: in the end: frames are sent
+- pass loose_contact: in the end: nothing is lost
+- pass loose_contact: no new start was needed
+- pass loose_contact: it hears every interrupt
+- pass loose_contact: it does not keep the processor to itself
+- pass loose_contact: no mistake in the use of the hardware
+- pass pulled_while_sending: the scene has been played
+- pass pulled_while_sending: no frame is sent twice or out of order
+- pass pulled_while_sending: what was waiting is sent afterwards
+- pass pulled_while_sending: there is a link
+- pass pulled_while_sending: afterwards: frames arrive
+- pass pulled_while_sending: afterwards: frames are sent
+- pass pulled_while_sending: afterwards: nothing is lost
+- pass pulled_while_sending: it hears every interrupt
+- pass pulled_while_sending: it does not keep the processor to itself
+- pass pulled_while_sending: no mistake in the use of the hardware
+- pass asleep_slow_power: the scene has been played
+- pass asleep_slow_power: woken up
+- pass asleep_slow_power: woken up: frames arrive
+- pass asleep_slow_power: woken up: frames are sent
+- pass asleep_slow_power: woken up: nothing is lost
+- pass asleep_slow_power: settings of the PHY
+- pass asleep_slow_power: stored settings
+- pass asleep_slow_power: sleep is switched off
+- pass asleep_slow_power: one start was enough
+- pass asleep_slow_power: it hears every interrupt
+- pass asleep_slow_power: it does not keep the processor to itself
+- pass asleep_slow_power: no mistake in the use of the hardware
+- pass asleep_garbage: the scene has been played
+- pass asleep_garbage: woken up
+- pass asleep_garbage: woken up: frames arrive
+- pass asleep_garbage: woken up: frames are sent
+- pass asleep_garbage: woken up: nothing is lost
+- pass asleep_garbage: settings of the PHY
+- pass asleep_garbage: stored settings
+- pass asleep_garbage: sleep is switched off
+- pass asleep_garbage: one start was enough
+- pass asleep_garbage: it hears every interrupt
+- pass asleep_garbage: it does not keep the processor to itself
+- pass asleep_garbage: no mistake in the use of the hardware
+- pass asleep_silent: the scene has been played
+- pass asleep_silent: woken up
+- pass asleep_silent: woken up: frames arrive
+- pass asleep_silent: woken up: frames are sent
+- pass asleep_silent: woken up: nothing is lost
+- pass asleep_silent: settings of the PHY
+- pass asleep_silent: stored settings
+- pass asleep_silent: sleep is switched off
+- pass asleep_silent: one start was enough
+- pass asleep_silent: it hears every interrupt
+- pass asleep_silent: it does not keep the processor to itself
+- pass asleep_silent: no mistake in the use of the hardware
+- pass asleep_old: the scene has been played
+- pass asleep_old: woken up
+- pass asleep_old: woken up: frames arrive
+- pass asleep_old: woken up: frames are sent
+- pass asleep_old: woken up: nothing is lost
+- pass asleep_old: settings of the PHY
+- pass asleep_old: stored settings
+- pass asleep_old: sleep is switched off
+- pass asleep_old: one start was enough
+- pass asleep_old: it hears every interrupt
+- pass asleep_old: it does not keep the processor to itself
+- pass asleep_old: no mistake in the use of the hardware
+- pass asleep: the scene has been played
+- pass asleep: woken up
+- pass asleep: woken up: frames arrive
+- pass asleep: woken up: frames are sent
+- pass asleep: woken up: nothing is lost
+- pass asleep: settings of the PHY
+- pass asleep: stored settings
+- pass asleep: sleep is switched off
+- pass asleep: one start was enough
+- pass asleep: it hears every interrupt
+- pass asleep: it does not keep the processor to itself
+- pass asleep: no mistake in the use of the hardware
+- pass asleep_firmware_slow: the scene has been played
+- pass asleep_firmware_slow: woken up
+- pass asleep_firmware_slow: woken up: frames arrive
+- pass asleep_firmware_slow: woken up: frames are sent
+- pass asleep_firmware_slow: woken up: nothing is lost
+- pass asleep_firmware_slow: settings of the PHY
+- pass asleep_firmware_slow: stored settings
+- pass asleep_firmware_slow: the firmware has woken it
+- pass asleep_firmware_slow: one start was enough
+- pass asleep_firmware_slow: it hears every interrupt
+- pass asleep_firmware_slow: it does not keep the processor to itself
+- pass asleep_firmware_slow: no mistake in the use of the hardware
+- pass asleep_firmware: the scene has been played
+- pass asleep_firmware: woken up
+- pass asleep_firmware: woken up: frames arrive
+- pass asleep_firmware: woken up: frames are sent
+- pass asleep_firmware: woken up: nothing is lost
+- pass asleep_firmware: settings of the PHY
+- pass asleep_firmware: stored settings
+- pass asleep_firmware: the firmware has woken it
+- pass asleep_firmware: one start was enough
+- pass asleep_firmware: it hears every interrupt
+- pass asleep_firmware: it does not keep the processor to itself
+- pass asleep_firmware: no mistake in the use of the hardware
+- pass asleep_no_cable_no_firmware: the scene has been played
+- pass asleep_no_cable_no_firmware: no cable, no link
+- pass asleep_no_cable_no_firmware: plugged in half a minute later
+- pass asleep_no_cable_no_firmware: plugged in half a minute later: frames arrive
+- pass asleep_no_cable_no_firmware: plugged in half a minute later: frames are sent
+- pass asleep_no_cable_no_firmware: plugged in half a minute later: nothing is lost
+- pass asleep_no_cable_no_firmware: it hears every interrupt
+- pass asleep_no_cable_no_firmware: it does not keep the processor to itself
+- pass asleep_no_cable_no_firmware: no mistake in the use of the hardware
+- pass asleep_no_cable: the scene has been played
+- pass asleep_no_cable: no cable, no link
+- pass asleep_no_cable: plugged in half a minute later
+- pass asleep_no_cable: plugged in half a minute later: frames arrive
+- pass asleep_no_cable: plugged in half a minute later: frames are sent
+- pass asleep_no_cable: plugged in half a minute later: nothing is lost
+- pass asleep_no_cable: it hears every interrupt
+- pass asleep_no_cable: it does not keep the processor to itself
+- pass asleep_no_cable: no mistake in the use of the hardware
+- pass asleep_unknown_to_firmware: the scene has been played
+- pass asleep_unknown_to_firmware: woken up
+- pass asleep_unknown_to_firmware: woken up: frames arrive
+- pass asleep_unknown_to_firmware: woken up: frames are sent
+- pass asleep_unknown_to_firmware: woken up: nothing is lost
+- pass asleep_unknown_to_firmware: settings of the PHY
+- pass asleep_unknown_to_firmware: stored settings
+- pass asleep_unknown_to_firmware: one start was enough
+- pass asleep_unknown_to_firmware: it hears every interrupt
+- pass asleep_unknown_to_firmware: it does not keep the processor to itself
+- pass asleep_unknown_to_firmware: no mistake in the use of the hardware
+- pass switch_lost: the scene has been played
+- pass switch_lost: the PHY misses the command to change over
+- pass switch_lost: the PHY misses the command to change over: frames arrive
+- pass switch_lost: the PHY misses the command to change over: frames are sent
+- pass switch_lost: the PHY misses the command to change over: nothing is lost
+- pass switch_lost: one start was enough
+- pass switch_lost: it hears every interrupt
+- pass switch_lost: it does not keep the processor to itself
+- pass switch_lost: no mistake in the use of the hardware
+- pass smbus_firmware: the scene has been played
+- pass smbus_firmware: back to the fast connection
+- pass smbus_firmware: back to the fast connection: frames arrive
+- pass smbus_firmware: back to the fast connection: frames are sent
+- pass smbus_firmware: back to the fast connection: nothing is lost
+- pass smbus_firmware: no detours
+- pass smbus_firmware: settings of the PHY
+- pass smbus_firmware: stored settings
+- pass smbus_firmware: it hears every interrupt
+- pass smbus_firmware: it does not keep the processor to itself
+- pass smbus_firmware: no mistake in the use of the hardware
+- pass smbus: the scene has been played
+- pass smbus: back to the fast connection
+- pass smbus: back to the fast connection: frames arrive
+- pass smbus: back to the fast connection: frames are sent
+- pass smbus: back to the fast connection: nothing is lost
+- pass smbus: no detours
+- pass smbus: settings of the PHY
+- pass smbus: stored settings
+- pass smbus: it hears every interrupt
+- pass smbus: it does not keep the processor to itself
+- pass smbus: no mistake in the use of the hardware
+- pass blocked: the scene has been played
+- pass blocked: woken up
+- pass blocked: woken up: frames arrive
+- pass blocked: woken up: frames are sent
+- pass blocked: woken up: nothing is lost
+- pass blocked: the PHY is not reset without permission
+- pass blocked: it hears every interrupt
+- pass blocked: it does not keep the processor to itself
+- pass blocked: no mistake in the use of the hardware
+- pass half_set_up: the scene has been played
+- pass half_set_up: without its settings the PHY is slow
+- pass half_set_up: started again
+- pass half_set_up: started again: frames arrive
+- pass half_set_up: started again: frames are sent
+- pass half_set_up: started again: nothing is lost
+- pass half_set_up: settings of the PHY
+- pass half_set_up: stored settings
+- pass half_set_up: it hears every interrupt
+- pass half_set_up: it does not keep the processor to itself
+- pass half_set_up: no mistake in the use of the hardware
+- pass dead_garbage: the scene has been played
+- pass dead_garbage: an adapter that does not work is not offered
+- pass dead_garbage: attempts, but not too many
+- pass dead_garbage: it says so, once
+- pass dead_garbage: the PHY works again
+- pass dead_garbage: the PHY works again: frames arrive
+- pass dead_garbage: the PHY works again: frames are sent
+- pass dead_garbage: the PHY works again: nothing is lost
+- pass dead_garbage: broken down
+- pass dead_garbage: the PHY works once more
+- pass dead_garbage: the PHY works once more: frames arrive
+- pass dead_garbage: the PHY works once more: frames are sent
+- pass dead_garbage: the PHY works once more: nothing is lost
+- pass dead_garbage: it hears every interrupt
+- pass dead_garbage: it does not keep the processor to itself
+- pass dead_garbage: no mistake in the use of the hardware
+- pass dead_silent: the scene has been played
+- pass dead_silent: an adapter that does not work is not offered
+- pass dead_silent: attempts, but not too many
+- pass dead_silent: it says so, once
+- pass dead_silent: the PHY works again
+- pass dead_silent: the PHY works again: frames arrive
+- pass dead_silent: the PHY works again: frames are sent
+- pass dead_silent: the PHY works again: nothing is lost
+- pass dead_silent: broken down
+- pass dead_silent: the PHY works once more
+- pass dead_silent: the PHY works once more: frames arrive
+- pass dead_silent: the PHY works once more: frames are sent
+- pass dead_silent: the PHY works once more: nothing is lost
+- pass dead_silent: it hears every interrupt
+- pass dead_silent: it does not keep the processor to itself
+- pass dead_silent: no mistake in the use of the hardware
+- pass dead: the scene has been played
+- pass dead: an adapter that does not work is not offered
+- pass dead: attempts, but not too many
+- pass dead: it says so, once
+- pass dead: the PHY works again
+- pass dead: the PHY works again: frames arrive
+- pass dead: the PHY works again: frames are sent
+- pass dead: the PHY works again: nothing is lost
+- pass dead: broken down
+- pass dead: the PHY works once more
+- pass dead: the PHY works once more: frames arrive
+- pass dead: the PHY works once more: frames are sent
+- pass dead: the PHY works once more: nothing is lost
+- pass dead: it hears every interrupt
+- pass dead: it does not keep the processor to itself
+- pass dead: no mistake in the use of the hardware
+- pass refuses_silent: the scene has been played
+- pass refuses_silent: an adapter that cannot be set up is not offered
+- pass refuses_silent: it says so
+- pass refuses_silent: attempts, but not too many
+- pass refuses_silent: it hears every interrupt
+- pass refuses_silent: it does not keep the processor to itself
+- pass refuses_silent: no mistake in the use of the hardware
+- pass refuses: the scene has been played
+- pass refuses: an adapter that cannot be set up is not offered
+- pass refuses: it says so
+- pass refuses: attempts, but not too many
+- pass refuses: it hears every interrupt
+- pass refuses: it does not keep the processor to itself
+- pass refuses: no mistake in the use of the hardware
+- pass refuses_speed: the scene has been played
+- pass refuses_speed: there is a link
+- pass refuses_speed: it says so
+- pass refuses_speed: nevertheless: frames arrive
+- pass refuses_speed: nevertheless: frames are sent
+- pass refuses_speed: nevertheless: nothing is lost
+- pass refuses_speed: plugged in again
+- pass refuses_speed: it is set up now
+- pass refuses_speed: it hears every interrupt
+- pass refuses_speed: it does not keep the processor to itself
+- pass refuses_speed: no mistake in the use of the hardware
+- pass as_windows_leaves_it_blocked: the scene has been played
+- pass as_windows_leaves_it_blocked: all speeds are offered again
+- pass as_windows_leaves_it_blocked: all speeds are offered again: frames arrive
+- pass as_windows_leaves_it_blocked: all speeds are offered again: frames are sent
+- pass as_windows_leaves_it_blocked: all speeds are offered again: nothing is lost
+- pass as_windows_leaves_it_blocked: without a reset of the PHY
+- pass as_windows_leaves_it_blocked: it hears every interrupt
+- pass as_windows_leaves_it_blocked: it does not keep the processor to itself
+- pass as_windows_leaves_it_blocked: no mistake in the use of the hardware
+- pass as_windows_leaves_it: the scene has been played
+- pass as_windows_leaves_it: all speeds are offered again
+- pass as_windows_leaves_it: all speeds are offered again: frames arrive
+- pass as_windows_leaves_it: all speeds are offered again: frames are sent
+- pass as_windows_leaves_it: all speeds are offered again: nothing is lost
+- pass as_windows_leaves_it: without a reset of the PHY
+- pass as_windows_leaves_it: it hears every interrupt
+- pass as_windows_leaves_it: it does not keep the processor to itself
+- pass as_windows_leaves_it: no mistake in the use of the hardware
+- pass as_windows_leaves_it_slow_switch: the scene has been played
+- pass as_windows_leaves_it_slow_switch: 100 Mbit/s are offered again
+- pass as_windows_leaves_it_slow_switch: 100 Mbit/s are offered again: frames arrive
+- pass as_windows_leaves_it_slow_switch: 100 Mbit/s are offered again: frames are sent
+- pass as_windows_leaves_it_slow_switch: 100 Mbit/s are offered again: nothing is lost
+- pass as_windows_leaves_it_slow_switch: it hears every interrupt
+- pass as_windows_leaves_it_slow_switch: it does not keep the processor to itself
+- pass as_windows_leaves_it_slow_switch: no mistake in the use of the hardware
+- pass unreliable_asleep: the scene has been played
+- pass unreliable_asleep: every fifth access to the PHY fails
+- pass unreliable_asleep: every fifth access to the PHY fails: frames arrive
+- pass unreliable_asleep: every fifth access to the PHY fails: frames are sent
+- pass unreliable_asleep: every fifth access to the PHY fails: nothing is lost
+- pass unreliable_asleep: it hears every interrupt
+- pass unreliable_asleep: it does not keep the processor to itself
+- pass unreliable_asleep: no mistake in the use of the hardware
+- pass unreliable: the scene has been played
+- pass unreliable: every fifth access to the PHY fails
+- pass unreliable: every fifth access to the PHY fails: frames arrive
+- pass unreliable: every fifth access to the PHY fails: frames are sent
+- pass unreliable: every fifth access to the PHY fails: nothing is lost
+- pass unreliable: it hears every interrupt
+- pass unreliable: it does not keep the processor to itself
+- pass unreliable: no mistake in the use of the hardware
+- pass flash_slow: the scene has been played
+- pass flash_slow: woken up
+- pass flash_slow: woken up: frames arrive
+- pass flash_slow: woken up: frames are sent
+- pass flash_slow: woken up: nothing is lost
+- pass flash_slow: settings of the PHY
+- pass flash_slow: stored settings
+- pass flash_slow: no complaints
+- pass flash_slow: it hears every interrupt
+- pass flash_slow: it does not keep the processor to itself
+- pass flash_slow: no mistake in the use of the hardware
+- pass flash_errors: the scene has been played
+- pass flash_errors: woken up
+- pass flash_errors: woken up: frames arrive
+- pass flash_errors: woken up: frames are sent
+- pass flash_errors: woken up: nothing is lost
+- pass flash_errors: settings of the PHY
+- pass flash_errors: stored settings
+- pass flash_errors: no complaints
+- pass flash_errors: it hears every interrupt
+- pass flash_errors: it does not keep the processor to itself
+- pass flash_errors: no mistake in the use of the hardware
+- pass second_copy: the scene has been played
+- pass second_copy: woken up
+- pass second_copy: woken up: frames arrive
+- pass second_copy: woken up: frames are sent
+- pass second_copy: woken up: nothing is lost
+- pass second_copy: settings of the PHY
+- pass second_copy: stored settings
+- pass second_copy: no complaints
+- pass second_copy: it hears every interrupt
+- pass second_copy: it does not keep the processor to itself
+- pass second_copy: no mistake in the use of the hardware
+- pass flash_stuck: the scene has been played
+- pass flash_stuck: slow, but it works
+- pass flash_stuck: slow, but it works: frames arrive
+- pass flash_stuck: slow, but it works: frames are sent
+- pass flash_stuck: slow, but it works: nothing is lost
+- pass flash_stuck: it says so
+- pass flash_stuck: it hears every interrupt
+- pass flash_stuck: it does not keep the processor to itself
+- pass flash_stuck: no mistake in the use of the hardware
+- pass flash_busy: the scene has been played
+- pass flash_busy: slow, but it works
+- pass flash_busy: slow, but it works: frames arrive
+- pass flash_busy: slow, but it works: frames are sent
+- pass flash_busy: slow, but it works: nothing is lost
+- pass flash_busy: it says so
+- pass flash_busy: it hears every interrupt
+- pass flash_busy: it does not keep the processor to itself
+- pass flash_busy: no mistake in the use of the hardware
+- pass flash_locked: the scene has been played
+- pass flash_locked: slow, but it works
+- pass flash_locked: slow, but it works: frames arrive
+- pass flash_locked: slow, but it works: frames are sent
+- pass flash_locked: slow, but it works: nothing is lost
+- pass flash_locked: it says so
+- pass flash_locked: it hears every interrupt
+- pass flash_locked: it does not keep the processor to itself
+- pass flash_locked: no mistake in the use of the hardware
+- pass no_valid_copy: the scene has been played
+- pass no_valid_copy: slow, but it works
+- pass no_valid_copy: slow, but it works: frames arrive
+- pass no_valid_copy: slow, but it works: frames are sent
+- pass no_valid_copy: slow, but it works: nothing is lost
+- pass no_valid_copy: it says so
+- pass no_valid_copy: it hears every interrupt
+- pass no_valid_copy: it does not keep the processor to itself
+- pass no_valid_copy: no mistake in the use of the hardware
+- pass set_by_hardware: the scene has been played
+- pass set_by_hardware: woken up
+- pass set_by_hardware: woken up: frames arrive
+- pass set_by_hardware: woken up: frames are sent
+- pass set_by_hardware: woken up: nothing is lost
+- pass set_by_hardware: the settings are left to the hardware
+- pass set_by_hardware: it hears every interrupt
+- pass set_by_hardware: it does not keep the processor to itself
+- pass set_by_hardware: no mistake in the use of the hardware
+- pass nothing_stored: the scene has been played
+- pass nothing_stored: woken up
+- pass nothing_stored: woken up: frames arrive
+- pass nothing_stored: woken up: frames are sent
+- pass nothing_stored: woken up: nothing is lost
+- pass nothing_stored: nothing is loaded
+- pass nothing_stored: it hears every interrupt
+- pass nothing_stored: it does not keep the processor to itself
+- pass nothing_stored: no mistake in the use of the hardware
+- pass shared: the scene has been played
+- pass shared: there is a link
+- pass shared: while the firmware uses the PHY: frames arrive
+- pass shared: while the firmware uses the PHY: frames are sent
+- pass shared: while the firmware uses the PHY: nothing is lost
+- pass shared: plugged in again
+- pass shared: plugged in again: frames arrive
+- pass shared: plugged in again: frames are sent
+- pass shared: plugged in again: nothing is lost
+- pass shared: it hears every interrupt
+- pass shared: it does not keep the processor to itself
+- pass shared: no mistake in the use of the hardware
+- pass occupied: the scene has been played
+- pass occupied: the firmware lets go after four seconds
+- pass occupied: the firmware lets go after four seconds: frames arrive
+- pass occupied: the firmware lets go after four seconds: frames are sent
+- pass occupied: the firmware lets go after four seconds: nothing is lost
+- pass occupied: in time
+- pass occupied: it hears every interrupt
+- pass occupied: it does not keep the processor to itself
+- pass occupied: no mistake in the use of the hardware
+- pass held_for_ever: the scene has been played
+- pass held_for_ever: not offered
+- pass held_for_ever: it says so
+- pass held_for_ever: attempts, but not too many
+- pass held_for_ever: it hears every interrupt
+- pass held_for_ever: it does not keep the processor to itself
+- pass held_for_ever: no mistake in the use of the hardware
+- pass forgotten_without_firmware: the scene has been played
+- pass forgotten_without_firmware: somebody has kept the semaphore
+- pass forgotten_without_firmware: somebody has kept the semaphore: frames arrive
+- pass forgotten_without_firmware: somebody has kept the semaphore: frames are sent
+- pass forgotten_without_firmware: somebody has kept the semaphore: nothing is lost
+- pass forgotten_without_firmware: it hears every interrupt
+- pass forgotten_without_firmware: it does not keep the processor to itself
+- pass forgotten_without_firmware: no mistake in the use of the hardware
+- pass forgotten: the scene has been played
+- pass forgotten: somebody has kept the semaphore
+- pass forgotten: somebody has kept the semaphore: frames arrive
+- pass forgotten: somebody has kept the semaphore: frames are sent
+- pass forgotten: somebody has kept the semaphore: nothing is lost
+- pass forgotten: it hears every interrupt
+- pass forgotten: it does not keep the processor to itself
+- pass forgotten: no mistake in the use of the hardware
+- pass descriptors_inside_asleep: the scene has been played
+- pass descriptors_inside_asleep: emptied before the reset
+- pass descriptors_inside_asleep: emptied before the reset: frames arrive
+- pass descriptors_inside_asleep: emptied before the reset: frames are sent
+- pass descriptors_inside_asleep: emptied before the reset: nothing is lost
+- pass descriptors_inside_asleep: the chip survives
+- pass descriptors_inside_asleep: it hears every interrupt
+- pass descriptors_inside_asleep: it does not keep the processor to itself
+- pass descriptors_inside_asleep: no mistake in the use of the hardware
+- pass descriptors_inside_receiver: the scene has been played
+- pass descriptors_inside_receiver: emptied before the reset
+- pass descriptors_inside_receiver: emptied before the reset: frames arrive
+- pass descriptors_inside_receiver: emptied before the reset: frames are sent
+- pass descriptors_inside_receiver: emptied before the reset: nothing is lost
+- pass descriptors_inside_receiver: the chip survives
+- pass descriptors_inside_receiver: it hears every interrupt
+- pass descriptors_inside_receiver: it does not keep the processor to itself
+- pass descriptors_inside_receiver: no mistake in the use of the hardware
+- pass descriptors_inside: the scene has been played
+- pass descriptors_inside: emptied before the reset
+- pass descriptors_inside: emptied before the reset: frames arrive
+- pass descriptors_inside: emptied before the reset: frames are sent
+- pass descriptors_inside: emptied before the reset: nothing is lost
+- pass descriptors_inside: the chip survives
+- pass descriptors_inside: it hears every interrupt
+- pass descriptors_inside: it does not keep the processor to itself
+- pass descriptors_inside: no mistake in the use of the hardware
+- pass network_boot_asleep: the scene has been played
+- pass network_boot_asleep: the firmware has used the adapter
+- pass network_boot_asleep: the firmware has used the adapter: frames arrive
+- pass network_boot_asleep: the firmware has used the adapter: frames are sent
+- pass network_boot_asleep: the firmware has used the adapter: nothing is lost
+- pass network_boot_asleep: it hears every interrupt
+- pass network_boot_asleep: it does not keep the processor to itself
+- pass network_boot_asleep: no mistake in the use of the hardware
+- pass network_boot: the scene has been played
+- pass network_boot: the firmware has used the adapter
+- pass network_boot: the firmware has used the adapter: frames arrive
+- pass network_boot: the firmware has used the adapter: frames are sent
+- pass network_boot: the firmware has used the adapter: nothing is lost
+- pass network_boot: it hears every interrupt
+- pass network_boot: it does not keep the processor to itself
+- pass network_boot: no mistake in the use of the hardware
+- pass switched_off: the scene has been played
+- pass switched_off: the controller was asleep
+- pass switched_off: the controller was asleep: frames arrive
+- pass switched_off: the controller was asleep: frames are sent
+- pass switched_off: the controller was asleep: nothing is lost
+- pass switched_off: it hears every interrupt
+- pass switched_off: it does not keep the processor to itself
+- pass switched_off: no mistake in the use of the hardware
+- pass address_from_before: the scene has been played
+- pass address_from_before: there is a link
+- pass address_from_before: address
+- pass address_from_before: the receiver listens to it
+- pass address_from_before: it says so
+- pass address_from_before: it hears every interrupt
+- pass address_from_before: it does not keep the processor to itself
+- pass address_from_before: no mistake in the use of the hardware
+- pass address_from_the_chip: the scene has been played
+- pass address_from_the_chip: there is a link
+- pass address_from_the_chip: address
+- pass address_from_the_chip: the receiver listens to it
+- pass address_from_the_chip: it says so
+- pass address_from_the_chip: it hears every interrupt
+- pass address_from_the_chip: it does not keep the processor to itself
+- pass address_from_the_chip: no mistake in the use of the hardware
+- pass address_of_a_group: the scene has been played
+- pass address_of_a_group: there is a link
+- pass address_of_a_group: address
+- pass address_of_a_group: the receiver listens to it
+- pass address_of_a_group: it says so
+- pass address_of_a_group: it hears every interrupt
+- pass address_of_a_group: it does not keep the processor to itself
+- pass address_of_a_group: no mistake in the use of the hardware
+- pass address_random: the scene has been played
+- pass address_random: there is a link
+- pass address_random: address
+- pass address_random: the receiver listens to it
+- pass address_random: it says so
+- pass address_random: it hears every interrupt
+- pass address_random: it does not keep the processor to itself
+- pass address_random: no mistake in the use of the hardware
+- pass receiving: the scene has been played
+- pass receiving: five times round the ring
+- pass receiving: damaged and endless frames are left out
+- pass receiving: and counted
+- pass receiving: only what is meant for this computer
+- pass receiving: afterwards: frames arrive
+- pass receiving: afterwards: frames are sent
+- pass receiving: afterwards: nothing is lost
+- pass receiving: it hears every interrupt
+- pass receiving: it does not keep the processor to itself
+- pass receiving: no mistake in the use of the hardware
+- pass flood: the scene has been played
+- pass flood: many get through
+- pass flood: in order
+- pass flood: the others are counted
+- pass flood: nothing was started again
+- pass flood: others get their turn
+- pass flood: afterwards: frames arrive
+- pass flood: afterwards: frames are sent
+- pass flood: afterwards: nothing is lost
+- pass flood: it hears every interrupt
+- pass flood: it does not keep the processor to itself
+- pass flood: no mistake in the use of the hardware
+- pass sending: the scene has been played
+- pass sending: what does not fit into the ring is refused
+- pass sending: short frames are filled up
+- pass sending: too long
+- pass sending: afterwards: frames arrive
+- pass sending: afterwards: frames are sent
+- pass sending: afterwards: nothing is lost
+- pass sending: it hears every interrupt
+- pass sending: it does not keep the processor to itself
+- pass sending: no mistake in the use of the hardware
+- pass interrupts_stop: the scene has been played
+- pass interrupts_stop: there is a link
+- pass interrupts_stop: nothing was started again
+- pass interrupts_stop: it does without
+- pass interrupts_stop: a frame is handed on at once
+- pass interrupts_stop: without interrupts: frames arrive
+- pass interrupts_stop: without interrupts: frames are sent
+- pass interrupts_stop: without interrupts: nothing is lost
+- pass interrupts_stop: plugged in again
+- pass interrupts_stop: plugged in again: frames arrive
+- pass interrupts_stop: plugged in again: frames are sent
+- pass interrupts_stop: plugged in again: nothing is lost
+- pass interrupts_stop: no new start was needed
+- pass interrupts_stop: it hears every interrupt
+- pass interrupts_stop: it does not keep the processor to itself
+- pass interrupts_stop: no mistake in the use of the hardware
+- pass interrupts_get_lost: the scene has been played
+- pass interrupts_get_lost: there is a link
+- pass interrupts_get_lost: nothing was started again
+- pass interrupts_get_lost: it does without
+- pass interrupts_get_lost: a frame is handed on at once
+- pass interrupts_get_lost: without interrupts: frames arrive
+- pass interrupts_get_lost: without interrupts: frames are sent
+- pass interrupts_get_lost: without interrupts: nothing is lost
+- pass interrupts_get_lost: plugged in again
+- pass interrupts_get_lost: plugged in again: frames arrive
+- pass interrupts_get_lost: plugged in again: frames are sent
+- pass interrupts_get_lost: plugged in again: nothing is lost
+- pass interrupts_get_lost: no new start was needed
+- pass interrupts_get_lost: it hears every interrupt
+- pass interrupts_get_lost: it does not keep the processor to itself
+- pass interrupts_get_lost: no mistake in the use of the hardware
+- pass without_msi: the scene has been played
+- pass without_msi: there is a link
+- pass without_msi: nothing was started again
+- pass without_msi: it does without
+- pass without_msi: a frame is handed on at once
+- pass without_msi: without interrupts: frames arrive
+- pass without_msi: without interrupts: frames are sent
+- pass without_msi: without interrupts: nothing is lost
+- pass without_msi: plugged in again
+- pass without_msi: plugged in again: frames arrive
+- pass without_msi: plugged in again: frames are sent
+- pass without_msi: plugged in again: nothing is lost
+- pass without_msi: no new start was needed
+- pass without_msi: it hears every interrupt
+- pass without_msi: it does not keep the processor to itself
+- pass without_msi: no mistake in the use of the hardware
+- pass no_transmission: the scene has been played
+- pass no_transmission: before: frames arrive
+- pass no_transmission: before: frames are sent
+- pass no_transmission: before: nothing is lost
+- pass no_transmission: it is started again, less and less often
+- pass no_transmission: there is a link
+- pass no_transmission: another time, a while later
+- pass no_transmission: there is a link
+- pass no_transmission: afterwards: frames arrive
+- pass no_transmission: afterwards: frames are sent
+- pass no_transmission: afterwards: nothing is lost
+- pass no_transmission: it hears every interrupt
+- pass no_transmission: it does not keep the processor to itself
+- pass no_transmission: no mistake in the use of the hardware
+- pass no_reception: the scene has been played
+- pass no_reception: it is started again
+- pass no_reception: there is a link
+- pass no_reception: afterwards: frames arrive
+- pass no_reception: afterwards: frames are sent
+- pass no_reception: afterwards: nothing is lost
+- pass no_reception: it hears every interrupt
+- pass no_reception: it does not keep the processor to itself
+- pass no_reception: no mistake in the use of the hardware
+- pass nobody_was_asked: the scene has been played
+- pass nobody_was_asked: before: frames arrive
+- pass nobody_was_asked: before: frames are sent
+- pass nobody_was_asked: before: nothing is lost
+- pass nobody_was_asked: that is no fault
+- pass nobody_was_asked: it hears every interrupt
+- pass nobody_was_asked: it does not keep the processor to itself
+- pass nobody_was_asked: no mistake in the use of the hardware
+- pass nobody_answers_any_more: the scene has been played
+- pass nobody_answers_any_more: before: frames arrive
+- pass nobody_answers_any_more: before: frames are sent
+- pass nobody_answers_any_more: before: nothing is lost
+- pass nobody_answers_any_more: the PHY is started again, but not too soon
+- pass nobody_answers_any_more: there is a link
+- pass nobody_answers_any_more: afterwards: frames arrive
+- pass nobody_answers_any_more: afterwards: frames are sent
+- pass nobody_answers_any_more: afterwards: nothing is lost
+- pass nobody_answers_any_more: it hears every interrupt
+- pass nobody_answers_any_more: it does not keep the processor to itself
+- pass nobody_answers_any_more: no mistake in the use of the hardware
+- pass nobody_answers: the scene has been played
+- pass nobody_answers: the PHY is started again, but not too soon
+- pass nobody_answers: there is a link
+- pass nobody_answers: afterwards: frames arrive
+- pass nobody_answers: afterwards: frames are sent
+- pass nobody_answers: afterwards: nothing is lost
+- pass nobody_answers: it hears every interrupt
+- pass nobody_answers: it does not keep the processor to itself
+- pass nobody_answers: no mistake in the use of the hardware
+- pass alone: the scene has been played
+- pass alone: it is seldom started again
+- pass alone: there is a link
+- pass alone: afterwards: frames arrive
+- pass alone: afterwards: frames are sent
+- pass alone: afterwards: nothing is lost
+- pass alone: it hears every interrupt
+- pass alone: it does not keep the processor to itself
+- pass alone: no mistake in the use of the hardware
+- pass controller_blind: the scene has been played
+- pass controller_blind: there is a link
+- pass controller_blind: the controller does not see the link any more
+- pass controller_blind: there is a link
+- pass controller_blind: the PHY was started again
+- pass controller_blind: afterwards: frames arrive
+- pass controller_blind: afterwards: frames are sent
+- pass controller_blind: afterwards: nothing is lost
+- pass controller_blind: it hears every interrupt
+- pass controller_blind: it does not keep the processor to itself
+- pass controller_blind: no mistake in the use of the hardware
+- pass vanished: the scene has been played
+- pass vanished: no link
+- pass vanished: it says so, once
+- pass vanished: nothing can be sent
+- pass vanished: no strange numbers
+- pass vanished: the network thread is told
+- pass vanished: it hears every interrupt
+- pass vanished: it does not keep the processor to itself
+- pass vanished: no mistake in the use of the hardware
+- pass never_there: the scene has been played
+- pass never_there: not offered
+- pass never_there: it says so, once
+- pass never_there: it hears every interrupt
+- pass never_there: it does not keep the processor to itself
+- pass never_there: no mistake in the use of the hardware
+- pass no_adapter: the scene has been played
+- pass no_adapter: not offered
+- pass no_adapter: it says so
+- pass no_adapter: it hears every interrupt
+- pass no_adapter: it does not keep the processor to itself
+- pass no_adapter: no mistake in the use of the hardware
+- pass no_memory: the scene has been played
+- pass no_memory: not offered
+- pass no_memory: it says so
+- pass no_memory: it hears every interrupt
+- pass no_memory: it does not keep the processor to itself
+- pass no_memory: no mistake in the use of the hardware
+- pass queues_network_boot: the scene has been played
+- pass queues_network_boot: there is a link
+- pass queues_network_boot: it was reset
+- pass queues_network_boot: gigabit: frames arrive
+- pass queues_network_boot: gigabit: frames are sent
+- pass queues_network_boot: gigabit: nothing is lost
+- pass queues_network_boot: pulled out
+- pass queues_network_boot: plugged in again
+- pass queues_network_boot: plugged in again: frames arrive
+- pass queues_network_boot: plugged in again: frames are sent
+- pass queues_network_boot: plugged in again: nothing is lost
+- pass queues_network_boot: it hears every interrupt
+- pass queues_network_boot: it does not keep the processor to itself
+- pass queues_network_boot: no mistake in the use of the hardware
+- pass queues_without_msi: the scene has been played
+- pass queues_without_msi: there is a link
+- pass queues_without_msi: it was reset
+- pass queues_without_msi: gigabit: frames arrive
+- pass queues_without_msi: gigabit: frames are sent
+- pass queues_without_msi: gigabit: nothing is lost
+- pass queues_without_msi: pulled out
+- pass queues_without_msi: plugged in again
+- pass queues_without_msi: plugged in again: frames arrive
+- pass queues_without_msi: plugged in again: frames are sent
+- pass queues_without_msi: plugged in again: nothing is lost
+- pass queues_without_msi: it hears every interrupt
+- pass queues_without_msi: it does not keep the processor to itself
+- pass queues_without_msi: no mistake in the use of the hardware
+- pass queues: the scene has been played
+- pass queues: there is a link
+- pass queues: it was reset
+- pass queues: gigabit: frames arrive
+- pass queues: gigabit: frames are sent
+- pass queues: gigabit: nothing is lost
+- pass queues: pulled out
+- pass queues: plugged in again
+- pass queues: plugged in again: frames arrive
+- pass queues: plugged in again: frames are sent
+- pass queues: plugged in again: nothing is lost
+- pass queues: it hears every interrupt
+- pass queues: it does not keep the processor to itself
+- pass queues: no mistake in the use of the hardware
+- pass endless_reset: the scene has been played
+- pass endless_reset: not offered
+- pass endless_reset: it says so
+- pass endless_reset: it hears every interrupt
+- pass endless_reset: it does not keep the processor to itself
+- pass endless_reset: no mistake in the use of the hardware
+- pass end_after_the_reset: the scene has been played
+- pass end_after_the_reset: no access to memory after the end
+- pass end_after_the_reset: the chip is left alone
+- pass end_after_the_reset: switched off
+- pass end_after_the_reset: the management engine knows
+- pass end_after_the_reset: no link
+- pass end_after_the_reset: it hears every interrupt
+- pass end_after_the_reset: it does not keep the processor to itself
+- pass end_after_the_reset: no mistake in the use of the hardware
+- pass end_while_starting: the scene has been played
+- pass end_while_starting: no access to memory after the end
+- pass end_while_starting: the chip is left alone
+- pass end_while_starting: switched off
+- pass end_while_starting: the management engine knows
+- pass end_while_starting: no link
+- pass end_while_starting: it hears every interrupt
+- pass end_while_starting: it does not keep the processor to itself
+- pass end_while_starting: no mistake in the use of the hardware
+- pass end: the scene has been played
+- pass end: no access to memory after the end
+- pass end: the chip is left alone
+- pass end: switched off
+- pass end: the management engine knows
+- pass end: no link
+- pass end: it hears every interrupt
+- pass end: it does not keep the processor to itself
+- pass end: no mistake in the use of the hardware
+
+## live_image (11.5 s)
 
 - pass volume of a CD
 - pass its files
@@ -886,7 +1937,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass it switches off
 - pass both disks are exactly as before
 
-## live_usb (11.9 s)
+## live_usb (11.7 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -899,7 +1950,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 100 %)
 
-## live_usb_old (12.6 s)
+## live_usb_old (13.0 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -912,33 +1963,33 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 50 %)
 
-## clocks (9.6 s)
+## clocks (10.6 s)
 
-- pass HPET
 - pass without HPET: ACPI timer
 - pass only the old PIT
+- pass HPET
 - pass full emulation
-- pass three seconds are three seconds (HPET)
-- pass three seconds are three seconds (ACPI timer)
 - pass three seconds are three seconds (PIT)
+- pass three seconds are three seconds (ACPI timer)
+- pass three seconds are three seconds (HPET)
 - pass three seconds are three seconds (HPET)
 
-## computers (10.6 s)
+## computers (10.7 s)
 
 - pass nothing but a CD and a screen
-- pass sound: a second controller has the speakers
 - pass 6 GB of memory and 4 processors
+- pass sound: a second controller has the speakers
 - pass a remapping unit for devices
 - pass a processor without newer features
 - pass an interrupt controller in its newer mode
 - pass interrupts of USB arrive there too
 
-## other_screens (18.1 s)
+## other_screens (18.5 s)
 
 - pass red and blue the other way round
 - pass a screen whose size cannot be changed
 
-## own_clock (11.3 s)
+## own_clock (11.7 s)
 
 - pass the notification is shown completely
 - pass summer time, the clock is right
@@ -946,19 +1997,22 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass switched to UTC: two hours later
 - pass and back
 
-## power_button (17.3 s)
+## power_button (18.1 s)
 
 - pass without a desktop it switches off
-- pass the desktop asks
 - pass an installed system asks as well
+- pass the desktop asks
 - pass Cancel
 - pass a second press means yes
 - pass files are written first
 - pass a missing keyboard and mouse are reported
 - pass without them there is no question
 
-## messages (26.2 s)
+## messages (27.5 s)
 
 - pass "verbose" shows it from the beginning
+- pass the keys S and V at the start
+- pass S: the drivers for network and sound are left out
+- pass System Settings says why
 - pass no desktop after 20 seconds: the log appears
 

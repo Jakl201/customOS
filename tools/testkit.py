@@ -1,5 +1,5 @@
 """What the tests share: checks, virtual machines, a web server, the runner and the report."""
-import concurrent.futures, datetime, glob, http.server, itertools, math, os, random, re, struct, sys, threading, time, traceback
+import concurrent.futures, datetime, glob, http.server, itertools, math, os, random, re, socket, struct, sys, threading, time, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm, build
@@ -78,8 +78,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header('Transfer-Encoding', 'chunked'); self.end_headers()
             for i in range(200): c = b'part %d\n' % i * 50; self.wfile.write(b'%x\r\n%s\r\n' % (len(c), c))
             self.wfile.write(b'0\r\n\r\n')
-        elif p == '/moved': self.reply(b'', 302, Location='/small')
-        elif p == '/small': self.reply(b'small body\n')
+        elif p.startswith('/moved'): self.reply(b'', 302, Location={'': '/small', '1': '//%s/small' % self.headers['Host'], '2': 'http://%s/deep/moved?to=/x' % self.headers['Host']}[p[6:]])
+        elif p.startswith('/deep/moved'): self.reply(b'', 301, Location='small')
+        elif p in ('/small', '/deep/small'): self.reply(b'small body\n')
         elif p == '/page.html': self.reply(PAGE)
         elif p == '/next.html': self.reply(PAGE.replace(b'Test Page', b'Second Page'))
         elif p == '/form.html': self.reply(FORM)
@@ -91,6 +92,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else: self.reply(b'nothing here', 404)
 def web():
     s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler); s.daemon_threads = True; s.seen = []; threading.Thread(target=s.serve_forever, daemon=True).start(); return s, 'http://10.0.2.2:%d' % s.server_port
+
+class Router(threading.Thread):
+    """A network with a single router that behaves as the test wants. QEMU sends every frame with its length in front."""
+    def __init__(self, net='192.168.178.', delay=0, unicast=False, lease=86400):
+        super().__init__(daemon=True); self.net, self.delay, self.unicast, self.lease = net, delay, unicast, lease; self.silent = False; self.refuse = 0; self.heard = []; self.pings = 0; self.mac = bytes.fromhex('020102030405')
+        self.srv = socket.create_server(('127.0.0.1', 0)); self.port = self.srv.getsockname()[1]; self.start()
+    def ip(self, n): return socket.inet_aton(self.net + str(n))
+    def said(self, kind): return [t for t, k, _ in self.heard if k == kind]
+    def run(self):
+        c = self.srv.accept()[0]; f = c.makefile('rb'); self.out = c
+        try:
+            while h := f.read(4): self.frame(f.read(int.from_bytes(h, 'big')))
+        except OSError: pass
+    def send(self, to, kind, data): d = (to + self.mac + kind + data).ljust(60, b'\0'); self.out.sendall(len(d).to_bytes(4, 'big') + d)
+    @staticmethod
+    def sum(d): s = sum(struct.unpack('>%dH' % ((len(d) + 1) // 2), d + b'\0' * (len(d) % 2))); s = (s & 0xFFFF) + (s >> 16); return ~(s + (s >> 16)) & 0xFFFF
+    def packet(self, to, proto, dst, data): h = struct.pack('>BBHHHBBH4s4s', 0x45, 0, 20 + len(data), 7, 0, 64, proto, 0, self.ip(1), dst); self.send(to, b'\x08\x00', h[:10] + self.sum(h).to_bytes(2, 'big') + h[12:] + data)
+    def frame(self, d):
+        me, kind, p = d[6:12], d[12:14], d[14:]
+        if kind == b'\x08\x06' and p[7] == 1 and p[24:28] == self.ip(1): self.send(me, kind, p[:7] + b'\2' + self.mac + self.ip(1) + me + p[14:18])
+        elif kind == b'\x08\x00' and p[9] == 1 and p[16:20] == self.ip(1) and p[20] == 8: self.pings += 1; e = b'\0\0\0\0' + p[24:int.from_bytes(p[2:4], 'big')]; self.packet(me, 1, p[12:16], e[:2] + self.sum(e).to_bytes(2, 'big') + e[4:])
+        elif kind == b'\x08\x00' and p[9] == 17 and p[22:24] == b'\0\x43':
+            q = p[28:]; o = 240; opt = {}
+            while q[o] != 255: opt[q[o]] = q[o + 2:o + 2 + q[o + 1]]; o += 2 + q[o + 1]
+            self.heard.append((time.time(), opt[53][0], opt.get(50)))
+            if not self.silent: threading.Timer(self.delay, self.answer, (me, q, opt, self.net)).start()
+    def answer(self, me, q, opt, net):
+        if net != self.net: return # the cable has been plugged in somewhere else
+        kind = 2 if opt[53][0] == 1 else 5 if opt.get(50) == self.ip(23) and opt.get(54) == self.ip(1) and not self.refuse else 6
+        if kind == 6: self.refuse = max(self.refuse - 1, 0)
+        a = b'\2' + q[1:8] + bytes(8) + (self.ip(23) if kind != 6 else bytes(4)) + self.ip(1) + bytes(4) + q[28:44] + bytes(192) + q[236:240] + bytes((53, 1, kind, 54, 4)) + self.ip(1)
+        if kind != 6: a += b'\x33\4' + self.lease.to_bytes(4, 'big') + b'\1\4\xff\xff\xff\0' + b'\3\4' + self.ip(1) + b'\6\x08' + self.ip(1) + self.ip(2) + b'\x0f\7example'
+        a += b'\xff'; u = struct.pack('>HHHH', 67, 68, 8 + len(a), 0) + a; one = self.unicast and kind != 6; self.packet(me if one else b'\xff' * 6, 17, self.ip(23) if one else b'\xff' * 4, u)
 
 # ---------------------------------------------------------------- runner
 def run(name):
@@ -109,7 +143,7 @@ def run(name):
 def report(ts, total):
     n = sum(len(t.checks) for t in ts); bad = sum(not c[1] for t in ts for c in t.checks)
     with open(os.path.join(ROOT, 'TEST_RESULTS.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` the USB driver runs against a model of the hardware instead.\n\n')
+        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` and `nic_model` the drivers for USB and for the network run against models of the hardware instead.\n\n')
         f.write('- Date: %s\n- Result: **%d of %d checks passed**, %d groups, %.0f s\n- Accelerator: %s (groups ending in `_tcg` use full emulation)\n\n' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), n - bad, n, len(ts), total, vm.default_accel()))
         for t in ts:
             f.write('## %s (%.1f s)\n\n' % (t.name, t.time)); f.writelines('- %s %s%s\n' % ('pass' if ok else '**FAIL**', w, '' if ok else ': `%s`' % d.replace('\n', ' ')[:300].replace('`', "'")) for w, ok, d in t.checks); f.write('\n')

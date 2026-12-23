@@ -10,10 +10,9 @@ def words(s): return s.split()
 def digest(path):
     with open(path, 'rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()
 
-# ---------------------------------------------------------------- the driver in a model of a strict controller
-@group()
-def usb_model(t):
-    script = os.path.join(ROOT, 'tools/usbmodel/scenes.py'); names = subprocess.run([sys.executable, script], capture_output=True, text=True).stdout.split()
+# ---------------------------------------------------------------- drivers in models of strict hardware
+def scenes(t, kind):
+    script = os.path.join(ROOT, 'tools/hwmodel/%s_scenes.py' % kind); names = subprocess.run([sys.executable, script], capture_output=True, text=True).stdout.split()
     t.ok('scenes', len(names) > 10, names)
     def play(n): return subprocess.run([sys.executable, script, n], capture_output=True, text=True, encoding='utf-8')
     play(names[0]) # builds the driver
@@ -22,6 +21,10 @@ def usb_model(t):
             checks = [json.loads(l) for l in r.stdout.splitlines() if l.startswith('[')]
             t.ok('%s: the scene has been played' % n, checks and r.returncode == 0, r.stdout[-500:] + r.stderr[-1000:])
             for what, ok, detail in checks: t.ok('%s: %s' % (n, what), ok, detail)
+@group()
+def usb_model(t): scenes(t, 'usb')
+@group()
+def nic_model(t): scenes(t, 'nic')
 
 # ---------------------------------------------------------------- the image
 def iso_files(d, sector, size, path=''):
@@ -185,4 +188,10 @@ def messages(t):
         v = t.vm(args=vm.live_args(live_iso()), cmdline='nogui'); v.shell_ready(); a = bright(v, 'log-before'); time.sleep(21); b = bright(v, 'log-after'); t.ok('no desktop after 20 seconds: the log appears', sum(a) < 60000 and b[0] > 3000 and b[1] > 3000, (a, b))
     def verbose():
         v = t.vm(args=vm.live_args(live_iso()), cmdline='verbose nogui'); v.shell_ready(); a = bright(v, 'verbose'); t.ok('"verbose" shows it from the beginning', a[0] > 3000, a)
-    all_at_once(slow, verbose)
+    def keys():
+        """S and V while the loader reads its files."""
+        v = t.vm(args=vm.live_args(live_iso()) + words('-device usb-kbd,bus=usb.0 -netdev user,id=n -device e1000e,netdev=n -device ich9-intel-hda -device hda-output')); end = time.time() + 30
+        while b'cmdline:' not in v.log and time.time() < end: v.key('s', 'v', hold=.01); v.drain(.01)
+        v.expect(r'desktop: \d+x\d+, ready', 40); v.pos = 0; v.shell_ready(); log = v.sh('dmesg'); words_ = re.search(r'cmdline: (.*)', log)[1].split(); t.ok('the keys S and V at the start', 'safe' in words_ and 'verbose' in words_, words_)
+        t.ok('S: the drivers for network and sound are left out', 'safe start' in log and 'e1000e:' not in log and 'hda:' not in log and 'no network interface' in v.sh('ifconfig'), log[-900:]); v.sh('settings network &'); t.ok('System Settings says why', v.sees('Not available after a safe start'), v.texts())
+    all_at_once(slow, verbose, keys)

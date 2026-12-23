@@ -62,7 +62,7 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
 12. **A live system for real computers, version 0.3.** Goal: an image that starts an ordinary PC from a USB stick and leaves its disks alone. No physical test computer was available, so the work was split into what virtual machines can show, what a strict model can show, and what only the specifications say.
    - *From memory:* the loader reads the whole root volume, the kernel mounts it as a RAM disk. This needs no driver for the disks of the computer (many are NVMe), and a mistake cannot damage them. A test compares two attached disks before and after.
    - *One image, three ways to start it:* as a CD, written to a stick, or as copies of its files on a FAT32 stick. All three are tested, the third because it is the easiest for a person at a Windows computer.
-   - *USB:* driver for xHCI, hubs, keyboards and mice. QEMU's controller forgives much: it accepted wrong bits, missing pauses and commands in the wrong state. So a second counterpart was written, a model of a controller that follows the specification and writes down every offence (`tools/usbmodel`). It runs the same driver files. Faults found with it that QEMU had not shown:
+   - *USB:* driver for xHCI, hubs, keyboards and mice. QEMU's controller forgives much: it accepted wrong bits, missing pauses and commands in the wrong state. So a second counterpart was written, a model of a controller that follows the specification and writes down every offence (now in `tools/hwmodel`). It runs the same driver files. Faults found with it that QEMU had not shown:
      - A device that did not take its address went on listening to address 0 and disturbed the next one behind the same hub. Its port is now switched off.
      - Some devices sent less of their description than announced; the rest was read as if it had arrived.
      - When the computer was switched off, the thread of the controller could start it again.
@@ -75,6 +75,24 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *Double clicks on a busy computer.* One of 803 checks failed in a complete run with further machines beside it: a double click had not restored a window. The desktop had compared the times at which it got to the clicks, not those at which they were made. On the emulated processor it recognised 35 of 42 before the correction and 25 of 25 after it. Every mouse event now carries its time. The search showed two more faults: a press on the title bar stopped a window that was still gliding to its new size, and programs could fill the queue of the desktop so far that a key or a click got lost. `hang desktop` keeps the desktop busy for a chosen time, so these tests do not depend on luck. Each of the faults was put back once into a copy, and the tests noticed all of them.
    - *Two failures were faults of the tests.* In one run of `live_usb` the first letter was missing: the test had typed 0.6 seconds after the start of the kernel, while the keyboard behind the hub was still being set up. It waits for the keyboard now. In one run of `computers` a message of the kernel landed in the middle of a line that the test tool was reading from the serial port, and the tool no longer recognised its own command. It puts such messages aside now. Checked with 3754 commands while a keyboard was plugged in 370 times.
    - Not tested in any way: a physical computer, a real sound codec, a real battery, and the speed of the processor taken from the processor itself (`timer=cpu`).
+
+## 2026-12-23
+
+13. **Network on real computers, version 0.4.** Goal: a driver for the Intel I219, which many mainboards with an Intel chipset have. QEMU does not offer it and no test computer was available, so the work of entry 12 was repeated for it: a strict model of the chip instead of the chip.
+   - *Sources:* Intel's data sheets, the open drivers that Intel maintains, and iPXE. Registers, bits and the order of the steps come from there, the code does not. At the end every address and bit in the driver was compared with the published definitions once more.
+   - *Two ways to start:* iPXE resets only the controller, Intel's driver wakes and resets the PHY as well. The first cannot break a link that works, the second helps when the PHY sleeps. The driver does the first and, if that gives no good link, the second.
+   - *Model:* `tools/usbmodel` became `tools/hwmodel` with one stand-in kernel for both drivers. 88 scenes for the network. Faults that they showed:
+     - The ring for frames to send was filled completely. A chip takes a full ring for an empty one and stops. QEMU does not.
+     - A new command went to the PHY although the last one had not ended.
+     - A register that read as ones without an error was taken for an answer of a PHY that was not there.
+     - A PHY that slept without the firmware knowing about it was never woken.
+     - A PHY that the firmware had left half set up stayed at 10 Mbit/s for ever. This led to the second attempt after eight seconds.
+     - Waiting for the flash memory held up the whole computer for 25 ms.
+     - When the computer was switched off, the thread of the driver could start the adapter again. The USB driver had made the same mistake.
+   - *How strict is the model?* Statements of the driver were left out and conditions reversed, one at a time. Of 458 such variants 107 went unnoticed at first. After stricter rules and more scenes 15 were left, none of which has an effect. Another round, in which conditions always held, showed seven more gaps, which were closed as well.
+   - *At home, cables are pulled out.* Until now an address once received was kept for ever, even in another network. It is asked for again now whenever a cable is plugged in, and given up when its time is over. A small router written for the tests answers late, refuses, moves to another network or falls silent.
+   - *The public internet,* opened by hand for the first time: names, redirects, downloads, the search of the Web Viewer. It worked, but pages that need encryption were a dead end. The message now offers the way through FrogFind, with which an article of Wikipedia could be read.
+   - Not tested in any way: a real I219 or I210.
 
 ### Not explained yet
 

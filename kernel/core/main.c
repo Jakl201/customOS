@@ -124,8 +124,8 @@ static void kinit(void *arg) {
     serial_enable_irq();
     fb_splash(70);
     net_init();
-    e1000e_init();
-    hda_init();
+    if (cmdline_get("safe", opt, sizeof opt)) klog("safe start: no drivers for network and sound\n");
+    else { e1000e_init(); hda_init(); }
     if (cmdline_get("selftest", opt, sizeof opt)) {
         int failed = selftest_run();
         klog("selftest: %s (%d failed)\n", failed ? "FAIL" : "PASS", failed);

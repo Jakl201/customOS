@@ -40,11 +40,12 @@ def machine_args(mem=512, accel=None, cpu=None, machine='q35', volatile=False, r
     return [q, '-machine', machine, '-accel', accel, '-cpu', cpu, '-m', str(mem), '-drive', 'if=pflash,format=raw,readonly=on,file=' + code,
             '-drive', 'if=pflash,format=raw,file=' + varsf + (',cache=unsafe' if volatile else ''), '-vga', 'std', '-rtc', 'base=' + rtc]
 
-def base_args(image, mem=512, snapshot=False, accel=None, hostfwd=None, cpu=None, tablet=True, volatile=False):
+def base_args(image, mem=512, snapshot=False, accel=None, hostfwd=None, cpu=None, tablet=True, volatile=False, net='e1000e', wire=None):
+    """wire: the port of a program on this computer that plays the network; otherwise QEMU does."""
     fwd = ''.join(',hostfwd=tcp:127.0.0.1:%d-:%d' % p for p in (hostfwd or []))
     return machine_args(mem, accel, cpu, volatile=volatile) + [
             '-drive', 'if=none,id=disk0,format=raw,file=' + image + (',snapshot=on' if snapshot else '') + (',cache=unsafe' if volatile else ''), '-device', 'ide-hd,drive=disk0,bus=ide.0',
-            '-netdev', 'user,id=net0' + fwd, '-device', 'e1000e,netdev=net0'] + (['-device', 'virtio-tablet-pci'] if tablet else [])
+            '-netdev', 'socket,id=net0,connect=127.0.0.1:%d' % wire if wire else 'user,id=net0' + fwd, '-device', net + ',netdev=net0'] + (['-device', 'virtio-tablet-pci'] if tablet else [])
 
 def live_args(iso, how='cd', usb='qemu-xhci', mem=1024, **kw):
     """A computer that starts from a CD or a USB stick; what else is plugged in is up to the caller."""

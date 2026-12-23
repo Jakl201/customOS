@@ -134,13 +134,12 @@ def crash_1(t): crash_run(t, 1)
 def crash_2(t): crash_run(t, 2)
 
 # ---------------------------------------------------------------- network
-def net_run(t, accel):
-    import hashlib
-    srv, url = web(); port = vm.free_port(); v = t.vm(cmdline='nogui', hostfwd=[(port, 8080)], accel=accel); sh = v.sh
+def net_run(t, accel, net='e1000e'):
+    srv, url = web(); port = vm.free_port(); v = t.vm(cmdline='nogui', hostfwd=[(port, 8080)], accel=accel, net=net); sh = v.sh
     t.ok('address by DHCP', wait(lambda: '10.0.2.15' in sh('ifconfig'), 10), sh('ifconfig'))
     t.ok('ping the gateway', '0% loss' in sh('ping -c 2 10.0.2.2', 10) or ' 2 received' in sh('ping -c 2 10.0.2.2', 10), sh('ping -c 2 10.0.2.2', 10))
     t.eq('HTTP download', sh('wget %s/small -' % url), 'small body\n')
-    t.eq('redirect', sh('wget %s/moved -' % url), 'small body\n')
+    t.eq('redirects', [sh('wget %s/%s -' % (url, x)) for x in ('moved', 'moved1', 'moved2')], ['small body\n'] * 3); t.eq('went where they should', [x for x in srv.seen if 'moved' not in x][1:], ['/small', '/small', '/deep/small'])
     t.ok('chunked transfer', sh('wget %s/chunked /tmp/c; wc -c /tmp/c' % url).split()[-2:][0] == str(sum(len(b'part %d\n' % i) * 50 for i in range(200))), sh('wc -c /tmp/c'))
     out = sh('wget %s/big /tmp/big' % url, 40); t.ok('3 MB download', '3000000 bytes' in out, out)
     t.ok('missing page reports 404', '404' in sh('wget %s/none -' % url))
@@ -155,6 +154,47 @@ def net_run(t, accel):
 def net_hw(t): net_run(t, vm.default_accel())
 @group()
 def net_tcg(t): net_run(t, 'tcg')
+@group()
+def net_old(t):
+    """Older adapters. They have no message signalled interrupts, so the driver asks for frames."""
+    net_run(t, vm.default_accel(), 'e1000')
+@group()
+def net_server(t): net_run(t, vm.default_accel(), 'e1000-82545em')
+
+@group()
+def net_cable(t):
+    """The computer starts without a cable; it is plugged in, pulled out in the middle of a download, and plugged in again."""
+    srv, url = web(); port = vm.free_port(); v = t.vm(cmdline='nogui', hostfwd=[(port, 8080)]); cable = lambda up: v.qmp('set_link', name='net0', up=up); cable(False); v.shell_ready(); sh = v.sh
+    t.ok('no cable, no address', wait(lambda: all(x in sh('ifconfig') for x in ('no link', 'address none')), 3), sh('ifconfig'))
+    t0 = time.time(); out = sh('wget %s/small -' % url, 20); out += sh('nslookup example.com', 20); t.ok('programs are told at once that there is no network', 'small body' not in out and 'address' not in out and time.time() - t0 < 3, (out, time.time() - t0))
+    cable(True); t.ok('address after plugging in', wait(lambda: '10.0.2.15' in sh('ifconfig'), 6), sh('ifconfig'))
+    out = sh('ifconfig'); t.ok('speed', 'speed 1000 Mbit/s, full duplex' in out, out); t.eq('download', sh('wget %s/small -' % url), 'small body\n')
+    v.pos = len(v.log); v.send('wget %s/big /tmp/big\n' % url); srv.seen.clear(); wait(lambda: '/big' in srv.seen, 5); cable(False); time.sleep(1.5); out = v.log[v.pos:]
+    t.ok('the download waits', b'3000000 bytes' not in out, out[-300:]); cable(True); since = time.time(); v.expect('3000000 bytes', 30); t.ok('and goes on after plugging in', True)
+    sh('httpd 8080 /tmp &'); t.ok('unharmed', urllib.request.urlopen('http://127.0.0.1:%d/big' % port, timeout=20).read() == BIG)
+    cable(False); t.ok('the state is known at once', wait(lambda: 'no link' in sh('ifconfig'), 3), sh('ifconfig')); cable(True)
+    t.ok('the log tells about it', wait(lambda: (lambda log: log.count('eth0: link down') >= 2 and log.count('eth0: link up, 1000 Mbit/s, full duplex') >= 3)(sh('dmesg')), 4), sh('dmesg')[-600:])
+    time.sleep(max(0, since + 26 - time.time())); out = sh('ifconfig'); t.ok('the address has been confirmed and is still valid', '10.0.2.15' in out and 'not valid any more' not in v.log.decode(errors='replace'), out); srv.shutdown()
+
+@group()
+def net_router(t):
+    """Routers are not all alike: slow ones, ones that answer to the address they are about to give away, ones that change their mind."""
+    r = Router(delay=3.2, unicast=True); v = t.vm(cmdline='nogui', wire=r.port); v.shell_ready(); sh = v.sh; cable = lambda up: v.qmp('set_link', name='net0', up=up); has = lambda ip: lambda: 'address %s ' % ip in sh('ifconfig')
+    t.ok('address from a slow router', wait(has('192.168.178.23'), 12), (sh('ifconfig'), r.heard)); out = sh('ifconfig'); t.ok('router and DNS server', 'gateway 192.168.178.1  dns 192.168.178.1' in out, out)
+    out = sh('ping -c 2 192.168.178.1', 10); t.ok('the router can be reached', r.pings == 2 and '0% loss' in out or ' 2 received' in out, out)
+    cable(False); r.net, r.delay, r.unicast = '10.11.12.', 0, False; r.heard.clear(); wait(lambda: 'no link' in sh('ifconfig'), 3); cable(True)
+    t.ok('another network, another address', wait(has('10.11.12.23'), 4), (sh('ifconfig'), r.heard)); r.pings = 0; out = sh('ping -c 1 10.11.12.1', 10); t.ok('and another router', r.pings == 1, out)
+    cable(False); r.refuse = 1; r.heard.clear(); wait(lambda: 'no link' in sh('ifconfig'), 3); cable(True); wait(lambda: len(r.said(3)) >= 2, 6)
+    t.ok('refused, so it asks again', [k for _, k, _ in r.heard] == [1, 3, 1, 3], r.heard); t.ok('and gets its address', wait(has('10.11.12.23'), 3), sh('ifconfig'))
+
+@group(limit=130)
+def net_lease(t):
+    """An address is lent for a minute. The router falls silent, and comes back."""
+    r = Router(lease=60); v = t.vm(cmdline='nogui', wire=r.port); v.shell_ready(); sh = v.sh; has = lambda: 'address 192.168.178.23 ' in sh('ifconfig')
+    t.ok('address', wait(has, 5), sh('ifconfig')); since = time.time(); r.silent = True; r.heard.clear(); time.sleep(27); t.ok('nothing is asked for the first half of the time', not r.heard, r.heard)
+    time.sleep(6); t.ok('then it asks again', r.heard and 28 < r.heard[0][0] - since < 32, (since, r.heard)); t.ok('and keeps the address meanwhile', has(), sh('ifconfig'))
+    time.sleep(since + 55 - time.time()); t.ok('until the end', has(), sh('ifconfig')); time.sleep(8); t.ok('then it gives it up', 'address none' in sh('ifconfig'), sh('ifconfig'))
+    r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
     import test_desktop, test_live # they add their groups

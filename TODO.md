@@ -14,7 +14,7 @@
 
 **Hardware**
 - One processor core; further cores stay unused.
-- Disks: SATA (AHCI) only, no NVMe. Network: a few Intel adapters (e1000e), no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
+- Disks: SATA (AHCI) only, no NVMe. Network: some Intel adapters (I219, I210, 82574L and older ones), one at a time, by cable only; no Realtek, no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
 - USB: controllers of the xHCI type only. Keyboards and mice, directly or behind hubs; no sticks, disks, sound devices or game controllers. Devices behind a USB 3 hub are reached through its USB 2 half.
 - No sleep mode. The lid and the brightness of a notebook are not handled.
 - The size of the screen can be changed in QEMU only. On a real computer it is the one the firmware sets at the start.
@@ -40,9 +40,10 @@
 - One workspace. The language of the interface is English.
 
 **Tests**
+- The driver for the I219 has never run on a real chip, and QEMU has none. It was tested only with a model written from Intel's data sheets and open drivers, which may share a misunderstanding with it. The same is true for the I210. The adapters tested in QEMU are the 82574L, 82540EM and 82545EM.
 - The USB driver was tested with two emulated controllers and with a model written from the specification. Both may share a misunderstanding with the driver that a real controller would reveal.
 - Taking the speed of the processor from the processor itself (`timer=cpu`) was never tested, because virtual processors do not state it.
 - A power cut is simulated by killing QEMU. This cuts off a series of writes, but does not reorder them as the cache of a real disk might.
-- Network tests use servers on the host. Pages from the public internet were not opened.
+- The network tests use servers on the host. Pages from the public internet were opened by hand (version 0.4), not automatically.
 - The look of the desktop was judged from screenshots by eye. Automated tests check behaviour, positions, the texts on the screen and some colours.
 - The battery was tested with a made-up entry in the firmware tables, not with a notebook.

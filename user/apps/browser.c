@@ -467,6 +467,11 @@ static void jump(const char *name) { /* to a place in the page; it is laid out f
 static char want[64];                                   /* anchor to go to after the next layout */
 static int want_off = -1;
 static void show_start(bool push) { gen++; loading = false; at_start = true; url[0] = bar[0] = 0; n = 0; off = 0; strlcpy(title, "Start Page", sizeof title); app_title("Web Viewer"); if (push) record(true); app_redraw(); }
+static bool percent(char *o, size_t size, const char *s) { /* a text as part of an address; false if it is too long */
+    size_t k = 0;
+    for (*o = 0; *s && k + 4 <= size; s++) k += (size_t)snprintf(o + k, 4, isalnum(*s) ? "%c" : *s == ' ' ? "+" : "%%%02X", (u8)*s);
+    return !*s;
+}
 static void navigate(const char *u, bool push) {
     char full[1024];
     while (*u == ' ') u++;
@@ -475,8 +480,8 @@ static void navigate(const char *u, bool push) {
     else if (strstr(u, "://")) strlcpy(full, u, sizeof full);
     else if (!strchr(u, ' ') && (strchr(u, '.') || strchr(u, ':') || strchr(u, '/') || !strcmp(u, "localhost"))) snprintf(full, sizeof full, "http://%s", u);
     else { /* not an address: search the web */
-        size_t k = (size_t)snprintf(full, sizeof full, "http://frogfind.com/?q=");
-        for (; *u && k + 4 < sizeof full; u++) k += (size_t)snprintf(full + k, 4, isalnum(*u) ? "%c" : *u == ' ' ? "+" : "%%%02X", (u8)*u);
+        size_t k = strlcpy(full, "http://frogfind.com/?q=", sizeof full);
+        percent(full + k, sizeof full - k, u);
     }
     if (hi >= 0 && hi < nh) hist[hi].off = off;
     char *h = strchr(full, '#'), *cur = strchr(url, '#');
@@ -500,10 +505,14 @@ static void finish(struct job *j) {
     free(raw);
     raw = j->body; rawlen = j->len;
     if (j->code < 0 || !j->len) {
-        static char b[1700];
+        static char b[7000], shown[5 * sizeof url], a[sizeof url - 40], way[1200];
+        size_t k = 0;
+        for (const char *c = url; *c; c++) k += (size_t)snprintf(shown + k, 6, *c == '&' ? "&amp;" : *c == '<' ? "&lt;" : "%c", *c);
+        way[0] = 0;
+        if (j->code == -ENOSYS && percent(a, sizeof a, url)) snprintf(way, sizeof way, "<p><a href=\"http://frogfind.com/read?a=%s\">Open a simplified version with FrogFind</a>, a service that reads the page and passes it on without encryption.</p>", a);
         const char *why = j->code == -ENOSYS ? "This page is only offered over an encrypted connection (https), which Web Viewer does not support." : j->code == -ENOENT && strncmp(url, "file:", 5) ? "The server was not found. Check the address and the network connection."
             : j->code == -ENOENT ? "The file does not exist." : j->code == -EIO ? "The answer of the server was not complete." : j->code < 0 ? error_text(j->code) : "The server sent an empty answer.";
-        snprintf(b, sizeof b, "<title>Not available</title><body><h2>This page could not be opened</h2><p>%s</p><p><small><code>%s</code></small></p>", why, url);
+        snprintf(b, sizeof b, "<title>Not available</title><body><h2>This page could not be opened</h2><p>%s</p>%s<p><small><code>%s</code></small></p>", why, way, shown);
         parse(b, strlen(b), true, title, sizeof title);
     } else {
         const char *b = (const char *)raw;

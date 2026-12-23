@@ -2,7 +2,7 @@
  *
  * Picks a graphics mode and shows the logo, loads \nova\kernel.elf and, for a live system, \nova\root.img from the volume
  * it was started from, builds the initial page tables (identity map, direct map, kernel image), leaves boot services and
- * jumps to the kernel. The key V, pressed while it works, makes the kernel show its messages. */
+ * jumps to the kernel. The key V, pressed while it works, makes the kernel show its messages, S leaves out what a computer can do without. */
 #include "efi.h"
 #include <nova/boot.h>
 #include <nova/elf.h>
@@ -202,15 +202,19 @@ static void setup_graphics(struct boot_info *bi) {
     splash_bar(&screen, bi->splash = 1);
 }
 
-/* V turns the messages of the kernel on. Keys that were pressed while files were loading are still waiting. */
-static void check_keys(struct boot_info *bi) {
-    static const char word[] = " verbose";
-    struct efi_key k;
-    bool on = false;
-    while (ST->con_in && !EFI_ERR(ST->con_in->read_key(ST->con_in, &k))) on |= k.ch == 'v' || k.ch == 'V';
-    u64 n = 0;
+static void add_word(struct boot_info *bi, const char *word) {
+    u64 n = 0, l = 0;
     while (bi->cmdline[n]) n++;
-    for (u32 i = 0; on && n + sizeof word < sizeof bi->cmdline && i < sizeof word; i++) bi->cmdline[n + i] = word[i];
+    while (word[l]) l++;
+    for (u64 i = 0; n + l < sizeof bi->cmdline && i <= l; i++) bi->cmdline[n + i] = word[i];
+}
+/* V: show the messages of the kernel. S: a safe start. Keys that were pressed while files were loading are still waiting. */
+static void check_keys(struct boot_info *bi) {
+    struct efi_key k;
+    bool v = false, s = false;
+    while (ST->con_in && !EFI_ERR(ST->con_in->read_key(ST->con_in, &k))) { v |= (k.ch | 32) == 'v'; s |= (k.ch | 32) == 's'; }
+    if (v) add_word(bi, " verbose");
+    if (s) add_word(bi, " safe");
 }
 
 /* Name of the machine and of its firmware from the SMBIOS tables. */

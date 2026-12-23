@@ -187,7 +187,10 @@ static int command(struct xhci *x, u64 ptr, u32 control) { /* -> completion code
     doorbell(x, 0, 0);
     if (!wait_event(x, &x->cmd_done, ((control >> 10 & 63) == TRB_ADDRESS ? 1000 : 3000) * MS) && !x->dead) { /* a device that never answers can keep a command from ending: call it off */
         wr64(x->op, CRCR, (x->cmd.phys + x->cmd.at * sizeof(struct trb)) | 1 << 2);
-        if (wait_reg(x->op, CRCR, 1 << 3, 0, 1000)) {
+        irq_restore(f);
+        bool ended = wait_reg(x->op, CRCR, 1 << 3, 0, 1000);
+        f = irq_save();
+        if (ended) {
             t->control = (t->control & 1) | T(TRB_NOTHING);
             take_events(x);
         } else fail(x, "a command was not answered");

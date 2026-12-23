@@ -1,12 +1,14 @@
 #pragma once
 #include <vfs.h>
 
-#define NOVA_VERSION "NovaOS 0.3.0"
+#define NOVA_VERSION "NovaOS 0.4.0"
 
 /* Network interface drivers register one of these. */
 struct netdev {
     char name[16], driver[16];
     u8 mac[6];
+    bool full;                               /* full duplex */
+    u32 speed;                               /* Mbit/s, while there is a link */
     bool (*tx)(struct netdev *d, const void *frame, size_t len);
     void (*poll)(struct netdev *d);          /* deliver received frames via net_rx_frame() */
     bool (*link)(struct netdev *d);

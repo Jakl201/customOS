@@ -40,7 +40,8 @@
 <p>NovaOS plays through Intel High Definition Audio. Several programs can play at the same time. Open a WAV file in the Finder to hear it, or use <code>play song.wav</code> in the Terminal.</p>
 
 <h2 id="network">Network and web pages</h2>
-<p>A wired connection is set up automatically if NovaOS knows the network adapter of the computer. There is no Wi-Fi. Web Viewer reads pages over plain HTTP. It does not support encrypted pages (https), scripts and style sheets, so many modern web sites cannot be opened.</p>
+<p>A wired connection is set up automatically if NovaOS knows the network adapter of the computer. There is no Wi-Fi. Web Viewer reads pages over plain HTTP. It does not support encrypted pages (https), scripts and style sheets, so many modern web sites cannot be opened directly. For those it offers a simplified version through FrogFind, a service on the internet that reads the page and passes it on without encryption. FrogFind therefore knows which of these pages you open, so enter nothing secret there.</p>
+<p>If there is no connection, look at <b>System Settings › Network</b>. It says whether the cable is plugged in and whether the router has given an address. In the Terminal, <code>ifconfig</code> shows the same, and <code>dmesg</code> the messages of the driver; they begin with <code>e1000e</code>, <code>eth0</code> or <code>net</code>.</p>
 
 <h2 id="live">When NovaOS runs from memory</h2>
 <p>Started from a CD or a USB stick, NovaOS lies in the memory of the computer. It does not touch the disks. Everything you save is gone when you switch the computer off. The stick may be pulled out as soon as the desktop is there.</p>
@@ -49,6 +50,7 @@
 <h2 id="trouble">When something goes wrong</h2>
 <p>A program that does not answer can be ended in <em>System Monitor, Processes</em>. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Delete</kbd> to open it. Kernel messages are shown by the command <code>dmesg</code>. The file system keeps a journal, so it stays intact when the power fails.</p>
 <p>The power button of the computer asks whether to switch it off. Pressed a second time it does so at once.</p>
+<p>If a computer freezes while NovaOS starts from a stick, choose the stick again and press <kbd>S</kbd> several times right after it. NovaOS then starts without the drivers for network and sound. <kbd>V</kbd> shows the messages of the kernel during the start.</p>
 
 <h2 id="type">Typefaces</h2>
 <p>The interface is set in Aileron by Sora Sagano (CC0, no rights reserved). Terminal and Text Editor use JetBrains Mono, copyright 2020 The JetBrains Mono Project Authors, under the <a href="../fonts/OFL.txt">SIL Open Font License 1.1</a>.</p>

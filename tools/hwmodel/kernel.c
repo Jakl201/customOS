@@ -1,36 +1,23 @@
-/* The kernel around the USB driver, as far as the driver can see it: one thread, interrupts, memory and time. Everything
- * the controller does is decided by model.py. dmar.c is tested here as well, because no virtual machine starts that way. */
-#include <usb.h>
-#include <ipc.h>
-#include <klog.h>
-#include <nova/errno.h>
+/* The kernel around a driver, as far as the driver can see it: its thread, interrupts, memory and time. What only the driver
+ * for USB or for the network needs is in kernel_usb.c and kernel_nic.c. */
+#include "kernel.h"
 
-#ifdef _WIN32
-#define API __declspec(dllexport)
-#else
-#define API __attribute__((visibility("default")))
-#endif
-#define REGS 0x500000000000ull
 #define TICK 4000000ull
 
-static struct {
-    u32 (*read)(u64 off);
-    void (*write)(u64 off, u32 v);
-    void (*step)(u64 until);                /* let time pass until the next event of the model, at most until then */
-    void (*log)(const char *text);
-    void (*key)(int code, int down);
-    void (*mouse)(const struct mouse_event *e);
-    void (*wrong)(const char *what);
-} model;
+struct model model;
 u64 shim_offset;
 API u64 shim_now;
 API u8 shim_used[8192];                     /* pages: 1 = in use */
-API int shim_msi = 1, shim_heap, shim_pages, shim_keyboards, shim_mice, shim_ended;
+API int shim_msi = 1, shim_heap, shim_pages, shim_ended;
+API u64 shim_longest;                       /* for how long the driver has kept the processor to itself */
+irq_fn handler;
+void *handler_arg;
+u64 (*others)(void);
 static u64 base, npages, next_page = 1;
-static bool irqs = true, pending, woken, caps;
+static bool irqs = true, pending, woken;
+static u64 resumed;
 static struct waitq *waiting;
-static irq_fn handler;
-static void *handler_arg, *thread_arg;
+static void *thread_arg;
 static void (*thread_fn)(void *);
 static __attribute__((aligned(16))) u8 heap[8 << 20];
 static u64 heap_at;
@@ -46,21 +33,25 @@ u64 now_ns(void) { shim_now += 30; deliver(); return shim_now; }
 void udelay(u64 us) { for (u64 end = shim_now + us * 1000; shim_now < end;) { model.step(end); deliver(); } }
 static int wait(struct waitq *q, u64 until) { /* other threads run meanwhile, with interrupts on */
     bool f = irqs;
+    shim_longest = MAX(shim_longest, shim_now - resumed);
     if (until != FOREVER) until = (until + TICK - 1) / TICK * TICK; /* the timer looks at sleepers 250 times a second */
     waiting = q;
     woken = false;
     irqs = true;
     deliver();
-    while (!woken && shim_now < until) { model.step(until); deliver(); }
+    u64 other = others ? others() : FOREVER;
+    while (!woken && shim_now < until) { model.step(MIN(until, other)); deliver(); if (others) other = others(); }
     irqs = f;
     waiting = NULL;
+    resumed = shim_now;
     return woken ? 0 : -ETIMEDOUT;
 }
 int wq_wait_io(struct waitq *q, u64 deadline) { return now_ns() >= deadline ? -ETIMEDOUT : wait(q, deadline); }
-void sleep_ns(u64 ns) { wait(NULL, now_ns() + ns); }
+void sleep_ns(u64 ns) { if (!irqs) model.wrong("it sleeps although interrupts are off"); wait(NULL, now_ns() + ns); }
 void wq_wake_all(struct waitq *q) { if (q == waiting) woken = true; }
 struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg) { thread_fn = fn; thread_arg = arg; return NULL; }
-NORETURN void thread_exit(void) { shim_ended = 1; for (;;) model.step(shim_now + 1000000000); }
+NORETURN void thread_exit(void) { shim_ended = 1; irqs = true; for (;;) wait(NULL, shim_now + 1000000000); } /* the others go on */
+void drive(void) { if (thread_fn) thread_fn(thread_arg); thread_exit(); }
 
 /* ---- memory: scattered pages full of garbage ---- */
 phys_t pmm_alloc_run(size_t n, size_t align) {
@@ -107,16 +98,6 @@ void kfree(void *p) {
     shim_heap--;
 }
 
-/* ---- the rest of the kernel ---- */
-static struct pci_dev card = {.cls = 0x0C, .sub = 3, .prog = 0x30};
-struct pci_dev *pci_devs = &card;
-u64 pci_bar(struct pci_dev *d, int i, u64 *size) { if (size) model.wrong("the size of the registers is asked for while the firmware uses them"); return i ? 0 : 0x6001120000ull; }
-void pci_enable(struct pci_dev *d) { (void)d; }
-int pci_msi(struct pci_dev *d, irq_fn fn, void *arg, const char *name) { if (!shim_msi) return -1; handler = fn; handler_arg = arg; return 0x40; }
-void *vmm_map_mmio(phys_t pa, size_t size, u64 cache) { return (void *)(pa >> 32 ? REGS : REGS + pa); }
-static struct acpi_sdt *dmar;
-struct acpi_sdt *acpi_find(const char *sig) { return memcmp(sig, "DMAR", 4) ? NULL : dmar; }
-API void shim_remapping(void *table) { dmar = table; iommu_off(); }
 void klog(const char *fmt, ...) {
     static char line[512];
     static size_t n;
@@ -126,16 +107,9 @@ void klog(const char *fmt, ...) {
     va_end(ap);
     if (n && line[n - 1] == '\n') { line[n - 1] = 0; model.log(line); n = 0; }
 }
-void input_key_held(int code, bool down) { if (code == KEY_CAPS && down) caps = !caps; model.key(code, down); }
-void input_mouse(const struct mouse_event *e) { model.mouse(e); }
-bool input_caps(void) { return caps; }
-void input_present(int k, int m) { shim_keyboards += k; shim_mice += m; }
-
 API void shim_setup(void *callbacks, u8 *memory, u64 phys, u64 pages) {
     memcpy(&model, callbacks, sizeof model);
     base = phys;
     npages = pages;
     shim_offset = (u64)memory - phys;
 }
-API void shim_run(void) { xhci_init(); if (thread_fn) thread_fn(thread_arg); }
-API void shim_stop(void) { usb_stop(); }

@@ -102,7 +102,7 @@ static struct pkt *pkt_new(size_t n) { struct pkt *p = kmalloc(sizeof *p + n); i
 static int ip_tx(u32 src, u32 dst, u8 proto, u8 *frame, size_t payload) {
     struct ip *h = (void *)(frame + sizeof(struct eth));
     size_t len = sizeof(struct eth) + sizeof *h + payload;
-    *h = (struct ip){0x45, 0, bs16((u16)(sizeof *h + payload)), bs16(ip_id++), bs16(0x4000), 64, proto, 0, bs32(src), bs32(dst)};
+    *h = (struct ip){0x45, 0, bs16((u16)(sizeof *h + payload)), bs16(ip_id++), 0, 64, proto, 0, bs32(src), bs32(dst)}; /* a router on the way may divide it */
     h->csum = bs16(fold(sum(h, sizeof *h, 0)));
     if (dst >> 24 == 127 || (dst == my_ip && my_ip)) { /* loopback */
         struct pkt *p = pkt_new(len);
@@ -224,7 +224,7 @@ static int udp_tx(u32 src, u32 dst, u16 sport, u16 dport, const void *d, size_t 
 }
 
 struct dhcp { u8 op, htype, hlen, hops; u32 xid; u16 secs, flags; u32 ci, yi, si, gi; u8 chaddr[16], pad[192]; u32 magic; u8 opt[60]; } PACKED;
-static struct { int state; u32 xid, offer, server; u64 next, renew; int tries; } dh; /* 0 idle 1 discover 2 request 3 bound */
+static struct { int state; u32 xid, offer, server; u64 next, renew, until; int tries; } dh; /* 0 idle 1 discover 2 request 3 bound */
 
 static void dhcp_tx(u8 type) {
     static struct dhcp d;
@@ -244,6 +244,11 @@ static void dhcp_tx(u8 type) {
     static const u8 tail[] = {12, 6, 'n', 'o', 'v', 'a', 'o', 's', 55, 3, 1, 3, 6, 255};
     memcpy(o, tail, sizeof tail);
     udp_tx(0, 0xFFFFFFFF, 68, 67, &d, sizeof d);
+}
+static void dhcp_lost(void) {
+    if (my_ip) klog("net: the address is not valid any more\n");
+    my_ip = my_mask = my_gw = my_dns = 0;
+    poll_notify();
 }
 static void dhcp_rx(const u8 *p, size_t n) {
     const struct dhcp *d = (const void *)p;
@@ -268,16 +273,29 @@ static void dhcp_rx(const u8 *p, size_t n) {
         my_ip = dh.offer; my_mask = mask ? mask : 0xFFFFFF00; my_gw = gw; my_dns = dns ? dns : gw;
         dh.state = 3;
         dh.renew = t + (u64)MAX(lease / 2, 30u) * 1000000000;
+        dh.until = t + (u64)MAX(lease, 60u) * 1000000000;
         if (changed) klog("net: address %u.%u.%u.%u gateway %u.%u.%u.%u dns %u.%u.%u.%u\n", my_ip >> 24, my_ip >> 16 & 255, my_ip >> 8 & 255, my_ip & 255,
              my_gw >> 24, my_gw >> 16 & 255, my_gw >> 8 & 255, my_gw & 255, my_dns >> 24, my_dns >> 16 & 255, my_dns >> 8 & 255, my_dns & 255);
         poll_notify();
-    } else if (type == 6) { dh.state = 0; dh.next = t + 1000000000; }
+    } else if (type == 6 && dh.state == 2) { dhcp_lost(); dh.state = 0; dh.next = t + 1000000000; }
 }
 static void dhcp_timer(u64 t) {
-    if (!dev || !dev->link(dev)) return;
-    if (dh.state == 3) { if (t < dh.renew) return; dh.state = 1; dh.tries = 0; dh.next = 0; }
+    static bool was_up;
+    bool up = dev && dev->link(dev);
+    if (up != was_up) {
+        was_up = up;
+        poll_notify();
+        if (up) { /* It may be another network now, so an address is asked for again. The one from before is used meanwhile: connections survive if only the cable was loose. */
+            for (int i = 0; i < 32; i++) { arp[i].valid = false; arp[i].when = 0; }
+            dh.state = 0; dh.tries = 0; dh.next = 0;
+            dh.until = MIN(dh.until, t + 20000000000ull);
+        }
+    }
+    if (!up) return;
+    if (my_ip && t >= dh.until) dhcp_lost();
+    if (dh.state == 3) { if (t < dh.renew) return; dh.state = 0; dh.tries = 0; dh.next = 0; }
     if (t < dh.next) return;
-    if (dh.state != 2 || dh.tries >= 4) { dh.state = 1; dh.xid = (u32)random_u64(); }
+    if (dh.state != 1 && (dh.state != 2 || dh.tries >= 4)) { dh.state = 1; dh.tries = 0; dh.xid = (u32)random_u64(); }
     dh.next = t + (u64)MIN(1 << MIN(dh.tries, 4), 16) * 1000000000;
     dh.tries++;
     dhcp_tx(dh.state == 2 ? 3 : 1);
@@ -619,7 +637,8 @@ static void ip_rx(const u8 *p, size_t n) {
     if (bs16(h->frag) & 0x3FFF) return; /* fragments are not reassembled */
     u32 src = bs32(h->src), dst = bs32(h->dst);
     bool bc = dst == 0xFFFFFFFF || (my_ip && dst == (my_ip | ~my_mask));
-    if (my_ip && dst != my_ip && !bc && dst >> 24 != 127) return;
+    bool offer = (dh.state == 1 || dh.state == 2) && h->proto == 17 && len >= hl + 8 && p[hl + 2] == 0 && p[hl + 3] == 68; /* may be sent to the address it is about */
+    if (my_ip && dst != my_ip && !bc && !offer && dst >> 24 != 127) return;
     if (h->proto == 1 && !bc) icmp_rx(src, dst, p + hl, len - hl);
     if (h->proto == 17) udp_rx(src, dst, p + hl, len - hl);
     if (h->proto == 6 && !bc) tcp_rx(src, dst, p + hl, len - hl);
@@ -668,10 +687,11 @@ int net_info(struct netinfo *o) {
     strlcpy(o->driver, dev->driver, sizeof o->driver);
     memcpy(o->mac, dev->mac, 6);
     o->up = dev->link(dev);
-    o->configured = my_ip != 0;
+    o->configured = o->up && my_ip;
     o->ip = my_ip; o->mask = my_mask; o->gateway = my_gw; o->dns = my_dns;
     o->rx_packets = dev->rx_packets; o->tx_packets = dev->tx_packets;
     o->rx_bytes = dev->rx_bytes; o->tx_bytes = dev->tx_bytes; o->rx_dropped = dev->rx_dropped;
+    if (o->up) { o->speed = dev->speed; o->full_duplex = dev->full; }
     return 0;
 }
 

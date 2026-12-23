@@ -1,29 +1,12 @@
 """A strict model of an xHCI controller with USB devices, made to find mistakes that virtual machines forgive.
 
-The kernel's own driver files are compiled for this computer (see shim.c) and work with this model instead of hardware. The
-model follows the xHCI 1.2 and USB 2.0 specifications and writes down everything the driver should not have done: wrong or
+It follows the xHCI 1.2 and USB 2.0 specifications and writes down everything the driver should not have done: wrong or
 reserved bits, commands in the wrong state, too little time after a reset, memory that is not its own, and so on."""
-import ctypes, heapq, os, struct, subprocess, sys
+from machine import *
 
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-PHYS = 0x4_8000_0000; PAGES = 4096; CAPLEN, RT, DB, EXT = 0x80, 0x2000, 0x3000, 0x8000; MS = 1_000_000
+CAPLEN, RT, DB, EXT = 0x80, 0x2000, 0x3000, 0x8000
 FULL, LOW, HIGH = 1, 2, 3
 OK, BABBLE, NOANSWER, TRB_ERROR, STALL, SHORT, NOT_ENABLED, STATE, RING_STOPPED, ABORTED, STOPPED = 1, 3, 4, 5, 6, 13, 12, 19, 24, 25, 26
-
-def library(build_dir):
-    """Compile the driver together with the stand-in kernel."""
-    sys.path.insert(0, ROOT); import build
-    os.makedirs(build_dir, exist_ok=True); out = os.path.join(build_dir, 'usbmodel' + ('.dll' if os.name == 'nt' else '.so'))
-    src = [os.path.join(ROOT, *p.split('/')) for p in ('kernel/drivers/xhci.c', 'kernel/drivers/usb.c', 'kernel/drivers/usb_hid.c', 'kernel/arch/dmar.c', 'lib/string.c', 'tools/usbmodel/shim.c')]
-    dep = src + [__file__] + [os.path.join(d, f) for d in (HERE, os.path.join(ROOT, 'kernel', 'include'), os.path.join(ROOT, 'include', 'nova')) for f in os.listdir(d) if f.endswith('.h')]
-    if os.path.exists(out) and all(os.path.getmtime(d) < os.path.getmtime(out) for d in dep): return out
-    cc = [build.tool('clang'), '-std=gnu17', '-O1', '-g', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fno-strict-aliasing', '-fsanitize=undefined', '-fno-sanitize=alignment', '-fsanitize-trap=undefined', '-Wall', '-Wno-unused-parameter', '-I' + HERE, '-I' + os.path.join(ROOT, 'kernel', 'include'), '-I' + os.path.join(ROOT, 'include'), '-I' + os.path.join(ROOT, 'lib')]
-    if os.name == 'nt':
-        obj = [os.path.join(build_dir, 'usbmodel-' + os.path.basename(s) + '.obj') for s in src]
-        for s, o in zip(src, obj): subprocess.run(cc + ['-target', 'x86_64-pc-windows-msvc', '-mno-stack-arg-probe', '-c', s, '-o', o], check=True)
-        subprocess.run([build.tool('lld-link'), '/dll', '/noentry', '/nodefaultlib', '/debug', '/ignore:4217', '/out:' + out] + obj, check=True)
-    else: subprocess.run(cc + ['-fPIC', '-shared', '-nostdlib', *src, '-o', out], check=True)
-    return out
 
 # ---------------------------------------------------------------- devices
 class Dev:
@@ -86,44 +69,19 @@ class Unit:
         s.m.at(s.m.now + 3000, setattr, s, 'status', s.status & ~(diff & ~s.stuck))
 
 # ---------------------------------------------------------------- controller
-class Model:
+class Model(Machine):
     def __init__(s, usb2=16, usb3=10, legacy=True, stubborn=False, msi=True, pads=34, power=True, slots=64):
-        s.lib = ctypes.CDLL(library(os.environ.get('USB_MODEL_DIR') or os.path.join(os.environ.get('LOCALAPPDATA', '/tmp'), 'NovaOS', 'usbmodel')))
-        s.raw = (ctypes.c_ubyte * (PAGES * 4096 + 4096))(); at = ctypes.addressof(s.raw); s.shift = -at % 4096; s.mem = memoryview(s.raw).cast('B')[s.shift:]
-        s.now_ = ctypes.c_uint64.in_dll(s.lib, 'shim_now'); s.used = memoryview((ctypes.c_ubyte * 8192).in_dll(s.lib, 'shim_used')).cast('B'); ctypes.c_int.in_dll(s.lib, 'shim_msi').value = msi
-        s.usb2, s.usb3, s.stubborn, s.pads, s.nslots, s.power = usb2, usb3, stubborn, pads, slots, power; s.nports = usb2 + usb3
-        s.root = {}; s.bugs = []; s.lines = []; s.inputs = []; s.q = []; s.n = 0; s.events = 0; s.legacy = [0x00010001 | 0, 0x0000E011] if legacy else None; s.owned = legacy; s.cleared = 0
+        s.inputs = []
+        super().__init__('usb', ('kernel/drivers/xhci.c', 'kernel/drivers/usb.c', 'kernel/drivers/usb_hid.c', 'kernel/arch/dmar.c'), (
+            ((None, ctypes.c_int, ctypes.c_int), lambda c, d: s.inputs.append((c, d))), ((None, ctypes.POINTER(ctypes.c_int32 * 7)), lambda e: s.inputs.append(tuple(e.contents)))))
+        s.number('shim_msi', msi); s.usb2, s.usb3, s.stubborn, s.pads, s.nslots, s.power = usb2, usb3, stubborn, pads, slots, power; s.nports = usb2 + usb3
+        s.root = {}; s.events = 0; s.legacy = [0x00010001 | 0, 0x0000E011] if legacy else None; s.owned = legacy; s.cleared = 0
         s.portsc = {p: 0x2A0 if not power else 0xA0 for p in range(1, s.nports + 1)}; s.cmd = 0; s.halted = True; s.not_ready = 0; s.silent = 0; s.dead = False; s.hang = False; s.raises = 0; s.chip_reset()
-        C = ctypes.CFUNCTYPE; kinds = [C(ctypes.c_uint32, ctypes.c_uint64), C(None, ctypes.c_uint64, ctypes.c_uint32), C(None, ctypes.c_uint64), C(None, ctypes.c_char_p), C(None, ctypes.c_int, ctypes.c_int), C(None, ctypes.POINTER(ctypes.c_int32 * 7)), C(None, ctypes.c_char_p)]
-        fn = [s.guard(f, d) for f, d in ((s.read, 0), (s.write, None), (s.step, None), (lambda t: s.log(t.decode()), None), (lambda c, d: s.inputs.append((c, d)), None), (lambda e: s.inputs.append(tuple(e.contents)), None), (lambda t: s.bad(t.decode()), None))]
-        s.keep = [k(f) for k, f in zip(kinds, fn)]; tab = (ctypes.c_void_p * 7)(*[ctypes.cast(f, ctypes.c_void_p).value for f in s.keep])
-        s.lib.shim_setup.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64]; s.lib.shim_setup(tab, at + s.shift, PHYS, PAGES)
-    def guard(s, f, default):
-        def g(*a):
-            try: r = f(*a); return default if r is None else r
-            except BaseException as e:
-                import traceback; print('MODEL ERROR', traceback.format_exc(), flush=True); os._exit(3)
-        return g
-    now = property(lambda s: s.now_.value)
+    def finish(s, scene):
+        if scene != 'silent': eq('every event came with an interrupt', s.said('no interrupts'), False)
     lenient = False
     def bad(s, what):
-        if s.lenient and not any(w in what for w in ('memory', 'in use', 'freed', 'written behind', 'ring', 'reserved')): return
-        if len(s.bugs) < 40 and (not s.bugs or s.bugs[-1][1] != what): s.bugs.append((s.now / 1e9, what))
-    def log(s, t): s.lines.append((s.now / 1e9, t))
-    def at(s, ns, f, *a): s.n += 1; heapq.heappush(s.q, (max(int(ns), s.now), s.n, f, a))
-    def step(s, until):
-        if s.q and s.q[0][0] <= until: t, _, f, a = heapq.heappop(s.q); s.now_.value = max(t, s.now); f(*a)
-        else: s.now_.value = until
-    # ---- memory: only pages that the driver has allocated
-    def own(s, pa, n, what):
-        if pa < PHYS or pa + n > PHYS + PAGES * 4096: s.bad('%s: address %x is no memory' % (what, pa)); return False
-        if not all(s.used[p] for p in range((pa - PHYS) >> 12, (pa - PHYS + n + 4095) >> 12)): s.bad('%s: address %x is not in use' % (what, pa)); return False
-        return True
-    def rb(s, pa, n, what='memory'): return bytes(s.mem[pa - PHYS:pa - PHYS + n]) if s.own(pa, n, what) else bytes(n)
-    def wb(s, pa, d, what='memory'):
-        if s.own(pa, len(d), what): s.mem[pa - PHYS:pa - PHYS + len(d)] = d
-    def r32(s, pa, what='memory'): return struct.unpack('<I', s.rb(pa, 4, what))[0]
-    def r64(s, pa, what='memory'): return struct.unpack('<Q', s.rb(pa, 8, what))[0]
+        if not s.lenient or any(w in what for w in ('memory', 'in use', 'freed', 'written behind', 'ring', 'reserved')): super().bad(what)
     # ---- registers
     def chip_reset(s):
         s.config = 0; s.dcbaap = s.crcr = 0; s.iman = s.imod = 0; s.erstsz = 0; s.erstba = s.erdp = 0; s.ehb = s.ip = False; s.sts = 0; s.running_cmd = False; s.cmd_cycle = 1; s.cmd_at = 0; s.er = None; s.er_at = 0; s.er_cycle = 1; s.slot = {}; s.last_irq = -10**9; s.stuck = None

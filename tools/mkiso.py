@@ -19,7 +19,10 @@ The computer needs UEFI, and Secure Boot must be off.\r
 NovaOS then runs from memory. It does not touch the disks of the computer,\r
 and everything you save in it is gone when you switch it off.\r
 \r
-To see the messages of the kernel, press V right after choosing the stick.\r
+Keys to press several times right after choosing the stick, if something\r
+goes wrong:\r
+  V  shows the messages of the kernel\r
+  S  starts without the drivers for network and sound\r
 """
 
 def live_volume(root, conf):

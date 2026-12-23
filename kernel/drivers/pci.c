@@ -38,7 +38,7 @@ u8 pci_find_cap(struct pci_dev *p, u8 id, u8 after) {
     for (int i = 0; c && i < 48; i++, c = pci_read8(p, c + 1) & 0xFC) if (pci_read8(p, c) == id) return c;
     return 0;
 }
-void pci_enable(struct pci_dev *p) {
+void pci_wake(struct pci_dev *p) {
     u8 c = pci_find_cap(p, 0x01, 0);
     if (c && pci_read(p, c + 4) & 3) { /* asleep: when it wakes up it may have forgotten its addresses */
         u32 keep[16];
@@ -48,7 +48,11 @@ void pci_enable(struct pci_dev *p) {
         for (u8 i = 15; i; i--) if (i != 1 && pci_read(p, i * 4) != keep[i]) pci_write(p, i * 4, keep[i]);
         pci_write(p, 4, keep[1] & 0xFFFF);
     }
-    pci_write(p, 4, (pci_read(p, 4) & 0xFFFF) | 7);
+    pci_write(p, 4, (pci_read(p, 4) & 0xFFFF) | 3);
+}
+void pci_enable(struct pci_dev *p) {
+    pci_wake(p);
+    pci_write(p, 4, (pci_read(p, 4) & 0xFFFF) | 4);
 }
 
 int pci_msi(struct pci_dev *p, irq_fn fn, void *arg, const char *name) {

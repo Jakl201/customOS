@@ -15,7 +15,8 @@ static struct sysinfo si;
 static struct hwinfo hw;
 static struct statfs vol;
 static struct audioinfo snd;
-static bool no_net, other_net;          /* other_net: there is hardware for it, but no driver */
+static bool no_net, other_net, dead_net; /* there is hardware for it, but no driver / but it does not answer */
+static bool safe;                       /* started without some of the drivers */
 static char gpu[64];
 
 /* ---- storing ---- */
@@ -94,7 +95,8 @@ static int network_page(struct ui *u, int y) {
     card(u, &y, 64);
     icon_draw(&u->c, on ? "tile:network:2A8CFF" : "tile:network.off:7C818C", (float)X + 16, (float)y - 86 + 15, 34);
     g_text(&u->c, F_MED, X + 62, y - 86 + 15, "Wired Connection", T.text);
-    g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? (other_net ? "The network adapter of this computer is not supported yet" : "No network adapter was found") : !net.up ? "The cable is unplugged" : on ? "Connected" : "Waiting for an address", T.muted);
+    snprintf(a, sizeof a, "Connected at %u Mbit/s%s", net.speed, net.full_duplex ? "" : ", half duplex");
+    g_text(&u->c, F_SMALL, X + 62, y - 86 + 34, no_net ? (safe ? "Not available after a safe start" : dead_net ? "The network adapter does not respond" : other_net ? "The network adapter of this computer is not supported yet" : "No network adapter was found") : !net.up ? "The cable is unplugged" : on ? a : "Waiting for an address", T.muted);
     if (!no_net) g_disc(&u->c, (float)(X + W) - 26, (float)y - 86 + 32, 5, on ? T.good : T.faint);
     if (no_net) return y;
     heading(u, &y, "Address");
@@ -114,7 +116,7 @@ static int network_page(struct ui *u, int y) {
 static int sound_page(struct ui *u, int y) {
     static bool effects, loaded;
     if (!loaded) { loaded = true; effects = get_int("sounds", 1); }
-    if (!snd.present) { card(u, &y, 44); fact(u, "Output", "No sound device was found"); return y; }
+    if (!snd.present) { card(u, &y, 44); fact(u, "Output", safe ? "Not available after a safe start" : "No sound device was found"); return y; }
     static int v;
     static bool sliding;
     heading(u, &y, "Output");
@@ -454,7 +456,10 @@ int main(int argc, char **argv) {
     if (!config_get("wallpaper", wall, sizeof wall)) wall[0] = 0;
     if (!config_get("username", user_name, sizeof user_name) || !*user_name) strlcpy(user_name, "nova", sizeof user_name);
     for (int i = 0; i < PAGES && argc > 1; i++) if (!strcmp(argv[1], page_list[i].arg)) page = i;
-    for (int i = 0; i < n; i++) other_net |= pci[i].cls == 2;
+    for (int i = 0; i < n; i++) if (pci[i].cls == 2) { if (*pci[i].driver) dead_net = true; else other_net = true; }
+    char *words = (char *)read_file("/dev/cmdline", NULL);
+    safe = words && strstr(words, "safe");
+    free(words);
     refresh();
     return app_run(&a);
 }

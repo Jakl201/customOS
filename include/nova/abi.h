@@ -151,7 +151,8 @@ struct sockaddr { u32 ip; u16 port, pad; };              /* host byte order */
 #define IP4(a, b, c, d) ((u32)(a) << 24 | (u32)(b) << 16 | (u32)(c) << 8 | (u32)(d))
 struct netinfo {
     char name[16], driver[16];
-    u8 mac[6]; u8 up, configured;
+    u8 mac[6]; u8 up, configured;                       /* there is a link / and an address */
     u32 ip, mask, gateway, dns;
     u64 rx_packets, tx_packets, rx_bytes, tx_bytes, rx_dropped;
+    u32 speed; u8 full_duplex;                          /* Mbit/s, 0 without a link */
 };

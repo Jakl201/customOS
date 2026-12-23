@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4 (2026-12-23)
+
+NovaOS has a driver for the network adapter in Intel's chipsets and copes with cables and routers as they are at home.
+
+### Added
+
+- Driver for the Intel I219 in all versions up to the chipsets of 2022, tested with a model of the chip only
+- The network adapter is watched and started again if it no longer sends or receives; without interrupts it is asked regularly
+- System Settings and `ifconfig` show the speed of the connection
+- The key `S` at the start, or the word `safe` in `boot.cfg`, leaves out the drivers for network and sound, in case one of them stops the computer
+- The Web Viewer offers a simplified version of pages that need encryption, through the service FrogFind
+- Strict model of Intel's network adapters with 88 scenes, tests with cables, older adapters and difficult routers
+
+### Changed
+
+- When a cable is plugged in, the router is asked for an address again, because it may be another one. Connections survive a cable that was only loose.
+- An address is given up when the router refuses it or its time is over
+- Programs learn at once that there is no network instead of waiting for an answer
+- Routers may divide large packets on the way, as some DSL lines need it
+
+### Fixed
+
+- A real adapter could have stopped sending when very many frames were waiting
+- Answers of routers that already use the new address were ignored if there was an old one
+- Web servers that redirect to a relative address were not understood
+
 ## 0.3 (2026-12-22)
 
 NovaOS starts on real computers: from a CD or a USB stick, without touching their disks.

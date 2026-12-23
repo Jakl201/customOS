@@ -1,6 +1,6 @@
 # Architecture
 
-About 23,000 lines of C with some x86-64 assembly, and 2,900 lines of Python for the build and test tools.
+About 23,900 lines of C with some x86-64 assembly, and 3,800 lines of Python for the build and test tools.
 
 | Folder | Contents |
 |---|---|
@@ -9,13 +9,13 @@ About 23,000 lines of C with some x86-64 assembly, and 2,900 lines of Python for
 | `kernel/arch` | CPU setup, interrupts, ACPI, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
-| `kernel/drivers` | AHCI, e1000e, framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
+| `kernel/drivers` | AHCI, network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
 | `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system; network stack |
 | `user/lib` | C library, maths, HTTP and DNS, sound; drawing, text, icons, wallpapers, toolkit |
 | `user/bin`, `user/apps` | Commands; desktop and applications |
 | `rootfs/` | Files for the disk: help pages, lists of applications and commands |
 | `assets/fonts` | The two typefaces as outlines, with their licence |
-| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, model of a USB controller |
+| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller and of network adapters |
 
 ## Booting
 
@@ -33,6 +33,7 @@ Words in `boot.cfg`, separated by spaces:
 | `resolution=1280x800` | Size of the screen. `auto` takes the size the monitor reports, or half of it on very fine screens. |
 | `live` | Run from memory, never start the disk driver |
 | `verbose` | Show the messages of the kernel, as the key `V` does |
+| `safe` | Start without the drivers for network and sound, as the key `S` does |
 | `swap-colours` | Red and blue the other way round, for firmware that names them wrongly |
 | `timer=hpet`, `acpi`, `pit` or `cpu` | Measure the time with this clock only |
 | `x2apic` | Use the newer mode of the interrupt controller, even if the firmware did not switch it on |
@@ -96,7 +97,19 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 - `usb.c` finds out what was plugged in, also behind hubs, and cleans up when something is pulled out. One thread per controller does this and may wait. A device that does not answer correctly is tried several times and then switched off, so that it cannot disturb its neighbours.
 - `usb_hid.c` reads the description that keyboards and mice give of their reports. That is why wheels, additional buttons and keyboards with unusual reports work. Reports arrive in the interrupt handler.
 
-A mistake here would show only on real devices, which behave differently from those of QEMU. Therefore `tools/usbmodel` contains a second counterpart: the driver files are compiled for the development computer and run against a **model of a controller** in Python. It follows the specification strictly, writes down everything the driver should not have done, and its devices misbehave on purpose: they answer slowly or not at all, describe themselves with nonsense, or disappear in the middle of a question.
+The devices connected to the model described below misbehave on purpose: they answer slowly or not at all, describe themselves with nonsense, or disappear in the middle of a question.
+
+## Models of the hardware
+
+QEMU's devices are forgiving, and some do not exist there at all. A mistake in a driver would then show only on a real computer. Therefore `tools/hwmodel` contains a second counterpart for the drivers of USB and of the network. The unchanged source files are compiled for the development computer, together with a small stand-in for the kernel, and run against a **model of the chip** in Python.
+
+- The model follows the documentation of the chip strictly and writes down everything a driver should not have done: a wrong bit, a missing pause, a step in the wrong order, an access to memory that is not its own.
+- Its time is its own, so ten minutes of waiting take no time, and the longest moment in which a driver keeps the processor can be measured.
+- Each scene is a situation that a virtual machine cannot provide: a PHY in deep sleep, firmware that holds the semaphore, interrupts that get lost, a chip that disappears.
+
+`python tools/hwmodel/nic_scenes.py` and `usb_scenes.py` list the scenes and play single ones. How strict a model is was measured by leaving out statements of the driver one at a time; the model has to notice.
+
+A model knows only what its author has understood. If the documentation was misread, driver and model share the mistake.
 
 ## Files
 
@@ -114,6 +127,15 @@ A power cut therefore leaves either the old or the new state. Data is guaranteed
 ## Network
 
 One kernel thread owns all protocol state; interrupts only wake it. TCP has retransmission with measured round-trip times, fast retransmit, congestion control, reordering, window updates and zero-window probes. Fragmented IP packets are dropped.
+
+The address comes from the router (DHCP). When a cable is plugged in again it may lead to another network, so an address is asked for again. The one from before is used meanwhile, which lets connections survive if the cable was only loose. It is given up when it is refused, after 20 seconds without an answer, or when its time is over.
+
+**Adapters.** `e1000e.c` has what Intel's gigabit adapters share: rings of descriptors, interrupts, and a thread per adapter for everything that takes time. This thread starts the chip and then watches it. If frames are no longer sent or received, it starts the adapter again, but less and less often if that does not help. If no interrupts arrive, it asks for frames instead.
+
+`i219.c` adds what the I219 needs. This adapter consists of a controller inside the chipset and a separate chip on the mainboard that drives the cable, the PHY. The firmware of the computer uses the same PHY, and Windows may leave it in a deep sleep.
+
+- **The gentle start comes first.** It resets only the controller and corrects only those settings of the PHY that are wrong. A link that already works is not interrupted.
+- **The thorough start** follows if the PHY does not answer, or if there is no good link after eight seconds. It asks the firmware to wake the PHY, or takes its power away for a moment, resets both chips and loads the settings that the maker of the mainboard has stored in the flash memory. The driver only ever reads that memory.
 
 ## Desktop
 
@@ -173,7 +195,8 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 
 - **Desktop tests** (`tools/test_desktop.py`) work like a person: they look for a text on the screen with `windows -l` and click there. Three groups press random keys and buttons, then check that everything still works.
 - **Live system** (`tools/test_live.py`): the image is started as a CD, written to a stick, and as copies of its files; with everything connected through USB; and on machines that lack parts or have unusual ones. One test compares the disks of the computer before and after.
-- **USB model** (`usb_model`): 13 scenes with the strict controller described above, without a virtual machine.
+- **Models** (`usb_model`, `nic_model`): 13 scenes for USB and 88 for the network adapters with the strict models described above, without a virtual machine.
+- **Network** (`net_*`): downloads with three kinds of adapters, a cable that is pulled out and plugged in, and a router made for the tests that is slow, refuses addresses or falls silent.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
 - **Fuzz tests** make random system calls with hostile arguments and start damaged programs.
 - **Old faults** (`old_faults`, kernel self-test `mouse`) are faults that were fixed once and that other tests would notice only by chance.
