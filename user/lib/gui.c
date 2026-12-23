@@ -252,6 +252,7 @@ static bool handle(struct msg *m, int *rw, int *rh) {
     switch (m->type) {
     case GUI_KEY:
         U.mods = m->d[3];
+        if (A->on_key && !sheet_open(&U) && A->on_key(m->d[1], m->d[2], m->d[4])) return false;
         if (!m->d[2]) return false;
         switch (m->d[1]) { /* on their own these are no input: a selection stays when Ctrl+C begins with Ctrl */
         case KEY_LCTRL: case KEY_RCTRL: case KEY_LSHIFT: case KEY_RSHIFT: case KEY_LALT: case KEY_RALT: case KEY_LSUPER: case KEY_RSUPER: case KEY_CAPS: case KEY_NUM: case KEY_SCROLL: return U.down;

@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
         const char *why = NULL;
         struct stat st = {0};
         need(dir); build();
-        snprintf(name, sizeof name, "%s-%s.xapp", p.app.id, p.app.version);
+        snprintf(name, sizeof name, "%s-%s.xvapp", p.app.id, p.app.version);
         path_join(out, sizeof out, argc > 3 ? argv[3] : "..", name);
         int e = xapp_build(p.dir, out, &why);
         if (e) die("xdev: %s", why ? why : strerror(e));
@@ -66,5 +66,5 @@ int main(int argc, char **argv) {
         "       xdev run [FOLDER] [ARG...] compile and start it with its permissions\n"
         "       xdev test [FOLDER]         compile and run the programs in its folder test\n"
         "       xdev debug [FOLDER]        compile it and look at it with xdb\n"
-        "       xdev package [FOLDER] [TO] make a file .xapp that others can install");
+        "       xdev package [FOLDER] [TO] make a file .xvapp that others can install");
 }

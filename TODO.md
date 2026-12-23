@@ -52,6 +52,9 @@
 - libjpeg-turbo runs without its parts in assembly, so photos take several times longer to unpack than on other systems. Its second interface, TurboJPEG, is not included.
 - A program that `xcc` links contains the libraries it calls as a whole: about 0.25 MB more for libpng, 0.8 MB for pictures of all kinds, 0.9 MB for FreeType. With `tools/xevcc.py` it is only what is used.
 - C library: no `fork`, no signals from other programs, no links, no `mmap`, no shared libraries, no wide characters, IPv4 only.
+- Lua: `^C` ends it, because programs cannot catch it. Modules in C cannot be loaded; there are no shared libraries. The official test suite of Lua has not been run.
+- Freedoom: keyboard only, no mouse. Phase 1 is included; other WAD files can be opened, but only a map of its own was tested. No game over the network.
+- Packages are not compressed and not signed.
 - VLC, GIMP and Firefox do not run, see [docs/PORTING.md](docs/PORTING.md).
 
 **Tests**

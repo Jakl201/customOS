@@ -144,9 +144,25 @@ static void t_net(void) {
     struct in_addr i; CHECK(inet_pton(AF_INET, "10.0.2.15", &i) == 1 && i.s_addr == htonl(0x0A00020F) && !strcmp(inet_ntoa(i), "10.0.2.15") && inet_addr("x") == INADDR_NONE);
 }
 static void at_end(void) { printf("%d checks, %d failed\n", checks, failed); }
+static void t_float(void) { /* the header has to declare them, and the library to have them */
+#define ONE(n) CHECK(n##f(0.7f) == (float)n((double)0.7f));
+#define TWO(n) CHECK(n##f(2.7f, 0.6f) == (float)n((double)2.7f, (double)0.6f));
+    ONE(sqrt) ONE(cbrt) ONE(fabs) ONE(floor) ONE(ceil) ONE(trunc) ONE(round) ONE(rint) ONE(nearbyint) ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(atan) ONE(sinh) ONE(cosh) ONE(tanh) ONE(asinh) ONE(atanh) ONE(exp) ONE(exp2) ONE(expm1) ONE(log) ONE(log2) ONE(log10) ONE(log1p) ONE(logb) ONE(tgamma) ONE(lgamma) ONE(erf) ONE(erfc)
+    TWO(pow) TWO(fmod) TWO(remainder) TWO(atan2) TWO(hypot) TWO(copysign) TWO(fmin) TWO(fmax) TWO(fdim)
+    CHECK(acosf(0.3f) == (float)acos((double)0.3f) && acoshf(3) == (float)acosh(3)); CHECK(sinf(0) == 0 && sqrtf(9) == 3 && fmaxf(1, 2) == 2 && exp2f(3) == 8 && log2f(8) == 3);
+}
+static void *many(void *f) { for (int i = 0; i < 300; i++) { flockfile(f); for (int k = 0; k < 9; k++) putc_unlocked('a' + k, f); fputs("\n", f); funlockfile(f); } return NULL; }
+static void t_lock(void) { /* what is written while a file is locked stays together */
+    FILE *f = tmpfile(); pthread_t t[3]; char line[32]; int good = 0;
+    CHECK(f != NULL); if (!f) return;
+    for (int i = 0; i < 3; i++) CHECK(!pthread_create(&t[i], NULL, many, f));
+    for (int i = 0; i < 3; i++) pthread_join(t[i], NULL);
+    rewind(f); while (fgets(line, sizeof line, f)) good += !strcmp(line, "abcdefghi\n"); CHECK(good == 900);
+    rewind(f); CHECK(getc_unlocked(f) == 'a' && !ftrylockfile(f)); funlockfile(f); fclose(f);
+}
 int main(int argc, char **argv) {
     if (argc > 1) { char *av[] = {(char *)"echo", (char *)"exec works", NULL}; execvp("echo", av); return 1; }
-    atexit(at_end); t_print(); t_scan(); t_files(); t_text(); t_time(); t_control(); t_threads(); t_net();
+    atexit(at_end); t_print(); t_scan(); t_files(); t_text(); t_time(); t_control(); t_threads(); t_net(); t_float(); t_lock();
     form("%s x", argv[0]); CHECK(!system(b)); assert(checks > 100);
     exit(failed ? EXIT_FAILURE : EXIT_SUCCESS);
 }

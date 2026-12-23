@@ -48,6 +48,27 @@ static int screen_w(void) { return gui ? MAX(ttyctl(0, TTY_GETSIZE, 0) >> 16, 10
 
 /* Complete the word before the cursor: commands for the first word, file names otherwise.
  * Returns the new length; when there are several possibilities and nothing to add, lists them and returns -1. */
+/* Added applications that are used in the Terminal say so with "command=NAME" in their app.conf. Calls f for each, until it returns true. */
+static bool added(bool (*f)(const char *command, const char *id, void *x), void *x) {
+    static const char *const roots[] = {"/apps", "/home/Applications"};
+    bool done = false;
+    for (int i = 0; i < 2 && !done; i++) {
+        struct dirent d;
+        char p[PATH_MAX], c[24];
+        int fd = open(roots[i], O_RDONLY | O_DIRECTORY);
+        while (fd >= 0 && !done && readdir(fd, &d) == 1) {
+            if (d.type != FT_DIR || d.name[0] == '.') continue;
+            snprintf(p, sizeof p, "%s/%s/app.conf", roots[i], d.name);
+            if (conf_get(p, "command", c, sizeof c) && *c) done = f(c, d.name, x);
+        }
+        if (fd >= 0) close(fd);
+    }
+    return done;
+}
+static bool is_command(const char *command, const char *id, void *x) { char **w = x; if (strcmp(command, w[0])) return false; strlcpy(w[1], id, 64); return true; }
+struct names { char s[32][24]; int n; };
+static bool note_command(const char *command, const char *id, void *x) { struct names *l = x; (void)id; strlcpy(l->s[l->n++], command, 24); return l->n == 32; }
+
 static int by_text(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
 static int complete(char *b, int len, int pos) {
     int ws = pos;
@@ -67,11 +88,14 @@ static int complete(char *b, int len, int pos) {
     int n = 0;
     bool isdir = false;
     static const char *const own[] = {"cd", "exit", "help", "history"};
+    static struct names more;
+    more.n = 0;
+    if (cmd && !sl) added(note_command, &more);
     for (int pass = 0; pass < (cmd && !sl ? 3 : 1); pass++) {
         int fd = pass == 2 ? -1 : open(pass ? "/apps" : dir, O_RDONLY | O_DIRECTORY);
         struct dirent d;
-        for (int i = 0; pass == 2 ? i < (int)ARRAY_LEN(own) : fd >= 0 && readdir(fd, &d) == 1; i++) {
-            if (pass == 2) { strlcpy(d.name, own[i], sizeof d.name); d.type = FT_FILE; }
+        for (int i = 0; pass == 2 ? i < (int)ARRAY_LEN(own) + more.n : fd >= 0 && readdir(fd, &d) == 1; i++) {
+            if (pass == 2) { strlcpy(d.name, i < (int)ARRAY_LEN(own) ? own[i] : more.s[i - (int)ARRAY_LEN(own)], sizeof d.name); d.type = FT_FILE; }
             if (strncmp(d.name, pre, strlen(pre)) || (d.name[0] == '.' && *pre != '.')) continue;
             isdir = d.type == FT_DIR;
             if (n < (int)ARRAY_LEN(found)) { char t[NAME_MAX + 2]; snprintf(t, sizeof t, "%s%s", d.name, isdir ? "/" : ""); found[n] = strdup(t); }
@@ -326,6 +350,12 @@ static int launch(struct cmd *c, int in, int out, u32 flags, bool *window) {
             bool app = i == 1 && flags & SPAWN_FOREGROUND; /* applications have windows: the prompt returns at once */
             pid = spawn(path, c->argv, fds, app ? SPAWN_DETACH : flags);
             if (app && pid > 0) *window = true;
+        }
+        char id[64], *look[2] = {c->argv[0], id};
+        if (pid == -ENOENT && !strchr(c->argv[0], '/') && c->argc < MAXARG - 1 && added(is_command, look)) { /* of an added application: with the permissions it has */
+            char *av[MAXARG + 3] = {"xpkg", "run", id};
+            for (int i = 1; i <= c->argc; i++) av[i + 2] = c->argv[i];
+            pid = spawn("/bin/xpkg", av, fds, flags);
         }
         if (pid == -ENOEXEC && c->argc < MAXARG) { /* not a binary: treat it as a shell script */
             char *av[MAXARG + 2] = {"sh", path};

@@ -84,7 +84,8 @@ permissions=sound</pre>
 <p>Studio and the command <code>xdb</code> stop a program at a line, go on step by step, and show and change variables. A program that crashes in the debugger stops at the line where it happened. For crashes outside of it there is a report in <code>/var/crash</code>.</p>
 
 <h2 id="package">Passing it on</h2>
-<p><em>Make a Package</em> in Studio, or <code>xdev package</code>, writes a file that ends with <code>.xapp</code>. A double click on it installs the application on another computer. Sources and tests are not in it.</p>
+<p><em>Make a Package</em> in Studio, or <code>xdev package</code>, writes a file that ends with <code>.xvapp</code>. A double click on it installs the application on another computer. Sources and tests are not in it.</p>
+<p>A program for the Terminal has a line <code>command=NAME</code> in its <code>app.conf</code>. Once it is installed, <code>NAME</code> is a command.</p>
 
 <h2 id="posix">Programs from other systems</h2>
 <p>The library has standard C and a part of POSIX: files, processes, threads, sockets, the terminal. There is no <code>fork()</code>; use <code>posix_spawn()</code>. A source file includes either <code>xev.h</code> or <code>gui.h</code>, or headers such as <code>unistd.h</code>. Libraries that are loaded while a program runs do not exist.</p>

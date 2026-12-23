@@ -198,5 +198,5 @@ def net_lease(t):
     r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
-    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries # they add their groups
+    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries, test_ports # they add their groups
     main()

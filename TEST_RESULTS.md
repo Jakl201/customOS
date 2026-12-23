@@ -2,11 +2,11 @@
 
 Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model`, `nic_model` and `disk_model` the drivers for USB, the network and disks run against models of the hardware instead, in `program_model` the installer against a model of the kernel.
 
-- Date: 2026-12-23 19:16
-- Result: **5457 of 5457 checks passed**, 98 groups, 386 s
+- Date: 2026-12-23 20:20
+- Result: **5519 of 5520 checks passed**, 102 groups, 421 s
 - Accelerator: whpx (groups ending in `_tcg` use full emulation)
 
-## kernel_hw (7.3 s)
+## kernel_hw (7.4 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -21,7 +21,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass user-space test program as a user (2195 checks)
 - pass user-space test program as the system (2205 checks)
 
-## kernel_tcg (13.6 s)
+## kernel_tcg (14.8 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -33,10 +33,10 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: mouse    ok
 - pass selftest: tmpfs    ok
 - pass selftest: rootfs   ok
-- pass user-space test program as a user (2195 checks)
+- **FAIL** user-space test program as a user (2195 checks): `utest: isolation  ok utest: syscalls   ok utest: limits     ok utest: memory     ok utest: files      ok utest: disks      ok utest: ipc        ok utest: threads    ok   worst wake-up delay with 3 spinning processes: 51764 us   FAILED line 202: worst < 40000000 utest: scheduler  FAILED utest: math  `
 - pass user-space test program as the system (2205 checks)
 
-## shell (5.5 s)
+## shell (5.7 s)
 
 - pass echo and variables of the environment
 - pass pipes
@@ -54,35 +54,35 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass kill ends a spinning process
 - pass Ctrl+C stops the foreground program
 - pass devices found
-- pass real-time clock (Wed 2026-12-23 18:10:13 UTC+0)
+- pass real-time clock (Wed 2026-12-23 19:13:51 UTC+0)
 - pass no memory lost over 30 processes
 
-## fuzz_hw_1 (14.5 s)
+## fuzz_hw_1 (14.6 s)
 
 - pass system call fuzzing, seed 1 (42241 calls)
-- pass system call fuzzing, seed 2 (40189 calls)
-- pass system call fuzzing, seed 3 (41590 calls)
-- pass system call fuzzing, seed 4 (43590 calls)
+- pass system call fuzzing, seed 2 (40184 calls)
+- pass system call fuzzing, seed 3 (41585 calls)
+- pass system call fuzzing, seed 4 (43778 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
 
-## fuzz_hw_2 (17.5 s)
+## fuzz_hw_2 (17.7 s)
 
-- pass system call fuzzing, seed 5 (44833 calls)
+- pass system call fuzzing, seed 5 (44830 calls)
 - pass system call fuzzing, seed 6 (43676 calls)
 - pass system call fuzzing, seed 7 (42518 calls)
-- pass system call fuzzing, seed 8 (41603 calls)
+- pass system call fuzzing, seed 8 (41624 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
 
-## fuzz_tcg (35.1 s)
+## fuzz_tcg (41.8 s)
 
-- pass system call fuzzing, seed 11 (43052 calls)
-- pass system call fuzzing, seed 12 (46152 calls)
-- pass system call fuzzing, seed 13 (45083 calls)
-- pass system call fuzzing, seed 14 (42496 calls)
+- pass system call fuzzing, seed 11 (41683 calls)
+- pass system call fuzzing, seed 12 (45810 calls)
+- pass system call fuzzing, seed 13 (45091 calls)
+- pass system call fuzzing, seed 14 (42553 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
@@ -96,7 +96,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass panic report with a backtrace
 - pass panic screen is visible
 
-## persistence (5.8 s)
+## persistence (6.5 s)
 
 - pass reboot command restarts the machine
 - pass small file after the reboot
@@ -108,29 +108,29 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass host reads the same data
 - pass deleted file is gone
 
-## crash_1 (20.7 s)
+## crash_1 (20.6 s)
 
-- pass power loss 1.1 after sync 92: volume consistent
+- pass power loss 1.1 after sync 95: volume consistent
 - pass power loss 1.1: synced data survived
-- pass power loss 1.2 after sync 331: volume consistent
+- pass power loss 1.2 after sync 328: volume consistent
 - pass power loss 1.2: synced data survived
-- pass power loss 1.3 after sync 315: volume consistent
+- pass power loss 1.3 after sync 303: volume consistent
 - pass power loss 1.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## crash_2 (21.2 s)
+## crash_2 (21.1 s)
 
-- pass power loss 2.1 after sync 354: volume consistent
+- pass power loss 2.1 after sync 367: volume consistent
 - pass power loss 2.1: synced data survived
-- pass power loss 2.2 after sync 356: volume consistent
+- pass power loss 2.2 after sync 378: volume consistent
 - pass power loss 2.2: synced data survived
-- pass power loss 2.3 after sync 65: volume consistent
+- pass power loss 2.3 after sync 67: volume consistent
 - pass power loss 2.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## net_hw (5.9 s)
+## net_hw (5.8 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -144,7 +144,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_tcg (6.5 s)
+## net_tcg (6.4 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -158,7 +158,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_old (6.8 s)
+## net_old (7.2 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -172,7 +172,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_server (6.9 s)
+## net_server (7.2 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -186,7 +186,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_cable (32.7 s)
+## net_cable (32.4 s)
 
 - pass no cable, no address
 - pass programs are told at once that there is no network
@@ -200,7 +200,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the log tells about it
 - pass the address has been confirmed and is still valid
 
-## net_router (12.8 s)
+## net_router (12.9 s)
 
 - pass address from a slow router
 - pass router and DNS server
@@ -210,7 +210,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass refused, so it asks again
 - pass and gets its address
 
-## net_lease (80.7 s)
+## net_lease (80.9 s)
 
 - pass address
 - pass nothing is asked for the first half of the time
@@ -220,7 +220,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass then it gives it up
 - pass the router is back
 
-## windows (22.4 s)
+## windows (22.3 s)
 
 - pass Super opens the applications
 - pass search and start with the keyboard
@@ -261,7 +261,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Alt+F4 closes
 - pass no window is left
 
-## menu_bar (26.9 s)
+## menu_bar (27.3 s)
 
 - pass menu bar without a window
 - pass menu bar of Terminal
@@ -292,7 +292,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass all programs have ended
 - pass the menu bar is the one of the desktop again
 
-## menus (29.2 s)
+## menus (29.1 s)
 
 - pass a click opens a menu
 - pass the pointer moves on to the next menu
@@ -333,7 +333,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets can be hidden
 - pass and shown
 
-## dock (27.4 s)
+## dock (27.8 s)
 
 - pass icons in the Dock
 - pass it is in the middle
@@ -375,19 +375,19 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_2 (34.0 s)
+## monkey_2 (34.3 s)
 
 - pass 274 random actions with settings, monitor, calculator: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_3 (33.8 s)
+## monkey_3 (34.0 s)
 
-- pass 252 random actions with paint, browser, player, snake, studio: no program has crashed
+- pass 253 random actions with paint, browser, player, snake, studio: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## panels (25.2 s)
+## panels (25.6 s)
 
 - pass volume symbol: shows the sound device
 - pass a click on the slider sets the volume
@@ -428,7 +428,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass fastfetch too
 - pass a battery that is described as missing is not shown
 
-## finder_look (21.3 s)
+## finder_look (21.4 s)
 
 - pass sidebar: Applications
 - pass sidebar: Desktop
@@ -463,7 +463,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a long folder scrolls
 - pass programs start from Applications
 
-## finder_files (24.7 s)
+## finder_files (25.3 s)
 
 - pass New Folder
 - pass New Text File
@@ -492,7 +492,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Open With
 - pass drag from one window to another
 
-## terminal (22.0 s)
+## terminal (22.5 s)
 
 - pass help lists the commands in groups
 - pass pwd
@@ -529,7 +529,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and every command listed exists
 - pass help NAME explains one
 
-## editor (19.5 s)
+## editor (20.0 s)
 
 - pass unsaved changes are marked
 - pass typing, undo, redo and save
@@ -554,7 +554,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a file of 3000 lines
 - pass scrolls with the wheel
 
-## old_faults (11.5 s)
+## old_faults (11.6 s)
 
 - pass a notification dismissed right after the start is gone at once
 - pass the first click after a closed menu counts
@@ -563,7 +563,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a press does not stop a window halfway to its new size
 - pass a menu command shows its final picture at once
 
-## calculator (12.1 s)
+## calculator (12.4 s)
 
 - pass 7 × 8 − 6 with the mouse
 - pass goes on with the result
@@ -582,7 +582,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass paste
 - pass the layout is remembered
 
-## paint_shapes (26.1 s)
+## paint_shapes (26.9 s)
 
 - pass Line
 - pass with Shift it is straight
@@ -599,7 +599,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Escape keeps the size
 - pass a picture dropped on the window opens
 
-## paint (27.2 s)
+## paint (27.7 s)
 
 - pass a new picture is white
 - pass the brush draws
@@ -624,7 +624,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Set as Wallpaper
 - pass and it is there
 
-## snake (17.2 s)
+## snake (17.5 s)
 
 - pass the snake eats and grows (3)
 - pass Space pauses
@@ -634,7 +634,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass New Game
 - pass the fast game runs into the wall sooner
 
-## settings (24.7 s)
+## settings (25.7 s)
 
 - pass light appearance
 - pass dark appearance
@@ -664,7 +664,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass closes
 - pass the account is in the prompt
 
-## web_viewer (24.8 s)
+## web_viewer (25.4 s)
 
 - pass start page with favourites
 - pass an address opens the page
@@ -697,7 +697,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass files of this computer
 - pass Esc stops loading
 
-## monitor (26.7 s)
+## monitor (32.7 s)
 
 - pass the overview shows all four graphs
 - pass a program that computes without end shows in the load
@@ -712,7 +712,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the load has gone down again
 - pass devices: as many as lspci lists
 
-## robustness (13.3 s)
+## robustness (13.9 s)
 
 - pass the kernel test program passes beside a running desktop
 - pass the window of a program that was stopped disappears
@@ -723,7 +723,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and work as before
 - pass Shut Down from the menu switches the computer off
 
-## ps2_mouse (8.6 s)
+## ps2_mouse (8.7 s)
 
 - pass no tablet in this machine
 - pass a click opens the system menu
@@ -732,7 +732,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the wheel scrolls down
 - pass and up
 
-## desktop_tcg (31.6 s)
+## desktop_tcg (31.9 s)
 
 - pass typing
 - pass moving
@@ -742,7 +742,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass two slow ones are none even if it handles them together
 - pass closing
 
-## sound (19.5 s)
+## sound (20.1 s)
 
 - pass the Player shows what it plays
 - pass time goes on
@@ -759,7 +759,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and both mixed
 - pass at volume 0 nothing can be heard
 
-## sound_interface (27.0 s)
+## sound_interface (28.3 s)
 
 - pass a file dropped on the Player is played
 - pass silence while nothing happens
@@ -770,7 +770,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and the Player says so
 - pass volume says so too
 
-## usb_model (0.8 s)
+## usb_model (1.0 s)
 
 - pass scenes
 - pass computer: the scene has been played
@@ -932,7 +932,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass bounce: every event came with an interrupt
 - pass bounce: no mistake in the use of the hardware
 
-## nic_model (3.2 s)
+## nic_model (3.6 s)
 
 - pass scenes
 - pass first_generation: the scene has been played
@@ -1918,7 +1918,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass end: it does not keep the processor to itself
 - pass end: no mistake in the use of the hardware
 
-## disk_model (18.9 s)
+## disk_model (16.0 s)
 
 - pass scenes
 - pass nvme_behind_a_port: the scene has been played
@@ -4439,7 +4439,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass vmd_faults: NVMe: it is on the drive, and nothing else has changed
 - pass vmd_faults: no mistake in the use of the hardware
 
-## program_model (28.8 s)
+## program_model (30.7 s)
 
 - pass scenes
 - pass install: the scene has been played
@@ -4729,22 +4729,22 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass recognise: in little room
 - pass recognise: no mistake in the use of the hardware
 - pass damaged_0: the scene has been played
-- pass damaged_0: 9995 damaged drives, 528 ways through the program
+- pass damaged_0: 8819 damaged drives, 524 ways through the program
 - pass damaged_0: enough of them
 - pass damaged_0: no way takes long
 - pass damaged_0: no mistake in the use of the hardware
 - pass damaged_1: the scene has been played
-- pass damaged_1: 14611 damaged drives, 534 ways through the program
+- pass damaged_1: 7481 damaged drives, 525 ways through the program
 - pass damaged_1: enough of them
 - pass damaged_1: no way takes long
 - pass damaged_1: no mistake in the use of the hardware
 - pass damaged_2: the scene has been played
-- pass damaged_2: 14377 damaged drives, 534 ways through the program
+- pass damaged_2: 8196 damaged drives, 525 ways through the program
 - pass damaged_2: enough of them
 - pass damaged_2: no way takes long
 - pass damaged_2: no mistake in the use of the hardware
 - pass damaged_3: the scene has been played
-- pass damaged_3: 14677 damaged drives, 524 ways through the program
+- pass damaged_3: 8046 damaged drives, 509 ways through the program
 - pass damaged_3: enough of them
 - pass damaged_3: no way takes long
 - pass damaged_3: no mistake in the use of the hardware
@@ -4754,7 +4754,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass unreadable: everything is closed
 - pass unreadable: no mistake in the use of the hardware
 
-## live_image (13.3 s)
+## live_image (16.5 s)
 
 - pass volume of a CD
 - pass its files
@@ -4769,7 +4769,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass an incomplete copy is explained
 - pass and a key leads back to the firmware
 
-## live_cd (13.7 s)
+## live_cd (14.1 s)
 
 - pass it runs from memory and leaves the disks alone
 - pass a notification tells what that means
@@ -4781,7 +4781,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass it switches off
 - pass both disks are exactly as before
 
-## live_usb (14.5 s)
+## live_usb (15.2 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -4794,7 +4794,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 100 %)
 
-## live_usb_old (15.3 s)
+## live_usb_old (16.3 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -4807,33 +4807,33 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 50 %)
 
-## clocks (11.5 s)
+## clocks (14.6 s)
 
-- pass HPET
 - pass only the old PIT
+- pass HPET
 - pass without HPET: ACPI timer
 - pass full emulation
-- pass three seconds are three seconds (HPET)
 - pass three seconds are three seconds (PIT)
+- pass three seconds are three seconds (HPET)
 - pass three seconds are three seconds (ACPI timer)
 - pass three seconds are three seconds (HPET)
 
-## computers (16.1 s)
+## computers (23.0 s)
 
 - pass nothing but a CD and a screen
-- pass 6 GB of memory and 4 processors
 - pass sound: a second controller has the speakers
+- pass 6 GB of memory and 4 processors
 - pass a remapping unit for devices
 - pass a processor without newer features
 - pass an interrupt controller in its newer mode
 - pass interrupts of USB arrive there too
 
-## other_screens (23.9 s)
+## other_screens (43.5 s)
 
 - pass red and blue the other way round
 - pass a screen whose size cannot be changed
 
-## own_clock (15.5 s)
+## own_clock (16.4 s)
 
 - pass the notification is shown completely
 - pass summer time, the clock is right
@@ -4841,10 +4841,10 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass switched to UTC: two hours later
 - pass and back
 
-## power_button (21.1 s)
+## power_button (22.1 s)
 
-- pass without a desktop it switches off
 - pass an installed system asks as well
+- pass without a desktop it switches off
 - pass the desktop asks
 - pass Cancel
 - pass a second press means yes
@@ -4852,7 +4852,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a missing keyboard and mouse are reported
 - pass without them there is no question
 
-## messages (30.3 s)
+## messages (30.9 s)
 
 - pass "verbose" shows it from the beginning
 - pass the keys S and V at the start
@@ -4860,7 +4860,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass System Settings says why
 - pass no desktop after 20 seconds: the log appears
 
-## drives (15.5 s)
+## drives (21.2 s)
 
 - pass the drivers for disks have not even been started
 - pass Windows
@@ -4878,7 +4878,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass it switches off
 - pass all drives are exactly as before
 
-## install (66.5 s)
+## install (92.6 s)
 
 - pass a setting is changed
 - pass the icon is on the desktop
@@ -4923,7 +4923,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the volume is in order
 - pass what has been changed is still there after the restart
 
-## install_nvme (22.9 s)
+## install_nvme (27.7 s)
 
 - pass a click on the notice opens the installer, too
 - pass a drive that is too small is not offered
@@ -4942,7 +4942,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the session has been copied this time
 - pass the other drive has not been changed
 
-## install_faults (32.4 s)
+## install_faults (41.2 s)
 
 - pass four fit into the window
 - pass the fifth is reached with the wheel
@@ -4958,7 +4958,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Later closes the window
 - pass is copied as it is in the end
 
-## live_reset (15.8 s)
+## live_reset (17.5 s)
 
 - pass the image can be read and not written
 - pass the session works with what it has changed
@@ -4969,7 +4969,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass also in their contents
 - pass stick and disk are exactly as before
 
-## live_damaged (14.0 s)
+## live_damaged (15.3 s)
 
 - pass a single wrong bit is noticed
 - pass an image that is no volume is explained on the screen
@@ -4978,7 +4978,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Close
 - pass drives have not even been looked for
 
-## install_source (20.7 s)
+## install_source (22.5 s)
 
 - pass nobody writes to a drive by accident
 - pass the drive it was started from is known
@@ -4989,7 +4989,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a drive without a number of its own is recognised, and no other is taken for it
 - pass after a start from a stick no drive is taken for it, not even an exact copy
 
-## install_files (22.1 s)
+## install_files (23.7 s)
 
 - pass installed (medium)
 - pass installed (session)
@@ -5002,7 +5002,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and what it has written is in order
 - pass and what it has written is in order
 
-## hidden_bus (17.9 s)
+## hidden_bus (19.3 s)
 
 - pass at first there is no trace of them
 - pass the drives behind it are found, one of them at the end of a switch
@@ -5012,11 +5012,11 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the volumes are in order
 - pass the other drive is untouched
 - pass Xevyron OS starts from there
-- pass 34 MB are written in 0.8 s
+- pass 34 MB are written in 0.7 s
 - pass and it ends properly
 - pass what has been written is in order
 
-## installer_window (11.9 s)
+## installer_window (12.7 s)
 
 - pass a small screen
 - pass all of it is on the screen
@@ -5033,13 +5033,13 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Later
 - pass the drive is in order
 
-## no_drives (7.0 s)
+## no_drives (8.0 s)
 
 - pass no drive
 - pass there is no way on
 - pass Cancel
 
-## users_login (16.2 s)
+## users_login (15.5 s)
 
 - pass the screen asks who it is
 - pass nothing of a session can be seen
@@ -5059,7 +5059,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the next user logs in
 - pass as herself
 
-## users_settings (16.2 s)
+## users_settings (16.9 s)
 
 - pass the page shows who is logged in
 - pass the account name follows from the name
@@ -5076,7 +5076,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass change the own password
 - pass sudo wants the new one
 
-## users_first_start (9.3 s)
+## users_first_start (9.2 s)
 
 - pass the first start creates an account and logs in
 - pass it is an administrator
@@ -5084,7 +5084,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass files to begin with
 - pass the question does not come again
 
-## users_rights (9.2 s)
+## users_rights (9.1 s)
 
 - pass a standard user
 - pass the files of others and of the system are closed to them
@@ -5102,7 +5102,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and for processes
 - pass no way around
 
-## users_services (10.9 s)
+## users_services (11.6 s)
 
 - pass running
 - pass one that ends is started again
@@ -5116,14 +5116,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a command every minute, as this user
 - pass and one of the system
 
-## users_update (11.2 s)
+## users_update (10.7 s)
 
 - pass the name was known already
 - pass the files belong to the account
 - pass settings too
 - pass and after a restart
 
-## users_installed (14.1 s)
+## users_installed (15.7 s)
 
 - pass installed
 - pass the files of the session
@@ -5131,7 +5131,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and sudo asks
 - pass the drive is in order
 
-## apps_packages (4.2 s)
+## apps_packages (4.0 s)
 
 - pass build
 - pass check says what it may do
@@ -5149,7 +5149,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass damaged ones are refused
 - pass mistakes in app.conf are found
 
-## apps_rights (4.6 s)
+## apps_rights (4.7 s)
 
 - pass installed t.cat
 - pass installed t.cat2
@@ -5171,7 +5171,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass nowhere else, and neither do programs that it starts
 - pass what it starts may not read more than it does
 
-## apps_window (19.0 s)
+## apps_window (21.4 s)
 
 - pass the window shows name, author and permissions
 - pass installed
@@ -5182,6 +5182,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a crash is reported
 - pass Open Again
 - pass the settings list it with what it may do
+- pass and further down those of the system
 - pass a permission can be taken away
 - pass and the application removed
 - pass with "files" the texts of another window can be read
@@ -5211,7 +5212,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass that fails says so
 - pass and goes with its application
 
-## compiler (7.9 s)
+## compiler (8.0 s)
 
 - pass compile a program with everything C has
 - pass it computes what C demands
@@ -5219,13 +5220,13 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass compile the self test of the system
 - pass compiled this way it finds nothing wrong either
 
-## compiler_system (8.2 s)
+## compiler_system (8.9 s)
 
 - pass all 92 programs of the system can be compiled
 - pass the compiled compiler compiles itself
 - pass and the results are all the same
 
-## debugger (5.6 s)
+## debugger (5.9 s)
 
 - pass the program runs by itself
 - pass before the start nothing can be looked at
@@ -5263,7 +5264,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass also when it happens in the library
 - pass xcc -s leaves the information out
 
-## projects (10.3 s)
+## projects (9.8 s)
 
 - pass there are templates
 - pass a project from a template
@@ -5306,7 +5307,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a click goes there
 - pass Close Window ends it
 
-## standard_c (7.6 s)
+## standard_c (8.1 s)
 
 - pass tools/xevcc.py makes programs
 - pass compiled by clang
@@ -5316,7 +5317,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass both2: together with the headers of the system
 - pass what cannot be combined says so
 
-## numbers (9.4 s)
+## numbers (9.3 s)
 
 - pass sin: the largest error of 2400 is 0.59, at most 1
 - pass cos: the largest error of 2400 is 0.66, at most 1
@@ -5362,7 +5363,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass strtod reads 20832 texts like Python does
 - pass and hexadecimal ones
 
-## examples (23.8 s)
+## examples (22.8 s)
 
 - pass all of them can be built without a warning
 - pass Life: its test passes
@@ -5376,7 +5377,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Life runs in the Terminal
 - pass and leaves it as it was
 
-## lib_zlib (10.9 s)
+## lib_zlib (10.1 s)
 
 - pass the test programs can be compiled
 - pass clang: example.c finds nothing wrong
@@ -5387,7 +5388,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass xcc: Python unpacks what minigzip packs
 - pass xcc: and the other way round
 
-## lib_png (6.5 s)
+## lib_png (6.8 s)
 
 - pass the test programs can be compiled
 - pass pngtest: its own picture
@@ -5430,7 +5431,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass pnggetset
 - pass compiled by xcc pngtest passes as well
 
-## lib_png_valid (24.7 s)
+## lib_png_valid (26.1 s)
 
 - pass the test programs can be compiled
 - pass pngvalid: standard
@@ -5445,14 +5446,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass pngvalid: gamma-background
 - pass pngvalid: gamma-alpha-mode
 
-## lib_png_expand (15.1 s)
+## lib_png_expand (16.4 s)
 
 - pass the test programs can be compiled
 - pass pngvalid: gamma-expand16-alpha-mode
 - pass pngvalid: gamma-expand16-background
 - pass pngvalid: gamma-expand16-transform
 
-## lib_png_simple (34.9 s)
+## lib_png_simple (36.3 s)
 
 - pass the test programs can be compiled
 - pass pngstest: none none 1
@@ -5462,7 +5463,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass pngstest: linear none 2
 - pass pngstest: linear alpha 1
 
-## lib_png_simple2 (60.7 s)
+## lib_png_simple2 (63.3 s)
 
 - pass the test programs can be compiled
 - pass pngstest: sRGB none 1
@@ -5691,7 +5692,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass example-12bit-static-compress-cmp
 - pass example-12bit-static-decompress-cmp
 
-## lib_freetype (6.7 s)
+## lib_freetype (10.8 s)
 
 - pass the test programs can be compiled
 - pass its test varc
@@ -5708,7 +5709,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass 90 pixels: and every point the same grey
 - pass compiled by xcc it draws the same
 
-## pictures (5.2 s)
+## pictures (7.8 s)
 
 - pass a program of a developer reads pictures with xcc alone
 - pass all of them can be read
@@ -5740,7 +5741,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass what is transparent stays so, the rest needs no alpha
 - pass 240 broken files and one that claims to be huge: nothing breaks
 
-## pictures_desktop (24.6 s)
+## pictures_desktop (25.2 s)
 
 - pass the Finder shows small pictures
 - pass Quick Look shows the photo
@@ -5756,4 +5757,78 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a web page has places for both
 - pass and shows the photo
 - pass and the PNG on the page, whose empty parts let the page through
+
+## ports_open (15.1 s)
+
+- pass a double click on the desktop shows what it is
+- pass with its own picture
+- pass nothing is installed yet
+- pass installed
+- pass within ten seconds
+- pass Open starts it
+- pass and it ends
+- pass the same in Files
+- pass Cancel installs nothing
+- pass a damaged one is refused
+- pass the old ending still works
+- pass the settings offer what comes with the system
+- pass and install it
+- pass Lua opens in the Terminal
+- pass a file opens with a command in the Terminal, whatever signs its name has
+- pass a line break in a name cannot begin another command
+
+## ports_lua (8.2 s)
+
+- pass before it is installed there is no such command
+- pass install
+- pass the version
+- pass numbers and texts
+- pass sorting, coroutines and memory
+- pass a recursion without an end is an error, not a crash
+- pass files and programs
+- pass modules, arguments and the result
+- pass a mistake says where
+- pass a missing file
+- pass from a pipe
+- pass line by line
+- pass an unfinished line goes on
+- pass and runs
+- pass back in the shell
+- pass ^C ends it
+- pass Tab completes the command
+- pass without "files" it reads the file it is given and no other
+- pass removed, the command is gone
+
+## ports_game (33.3 s)
+
+- pass the title is a picture and not stripes
+- pass W walks
+- pass the arrows turn
+- pass Ctrl shoots, there is less ammunition
+- pass Ctrl+Space belongs to the game too
+- pass a game is saved
+- pass it goes on when the window is in front again
+- pass F10 and Y end it
+- pass the settings are kept
+- pass and the saved game is loaded
+- pass the window can be enlarged
+- pass a map of somebody else
+- pass its saved games have a folder of their own
+- pass half.wad: a message
+- pass half.wad: and the end
+- pass text.wad: a message
+- pass text.wad: and the end
+- pass no crash was reported
+
+## ports_sound (36.3 s)
+
+- pass the title music plays for seconds
+- pass it is loud enough and not cut off
+- pass the first notes are those of the piece, C and G
+- pass it has no part that stands still
+- pass with the music off the shots can be heard and end
+- pass without a sound card the game runs
+- pass without a sound card it ends
+- pass without the permission the game runs
+- pass without the permission it ends
 

@@ -48,7 +48,7 @@ First Window/
     first-window    the program, once it has been built
 ```
 
-`xdev package` writes a `.xapp` file beside the folder of the project. A double-click on it shows what the application may do and installs it. Sources and tests are left out.
+`xdev package` writes a `.xvapp` file beside the folder of the project. A double-click on it shows what the application may do and installs it. Sources and tests are left out.
 
 ## The compiler
 

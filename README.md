@@ -111,6 +111,7 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 | **System Monitor** | Live graphs, processes, devices |
 | **Web Viewer** | Pages over plain HTTP, forms, bookmarks, history |
 | **Paint, Player, Calculator, Snake** | Pictures (PNG, JPEG, BMP), music (WAV), sums with functions, a game |
+| **Freedoom, Lua** | The shooter of 1993 with free levels, and a programming language. They come with the system as packages and are installed when you want them. |
 | **Install to Disk** | Puts Xevyron OS on a drive; only in the live system |
 
 ### Users and rights
@@ -121,7 +122,7 @@ At the first start Xevyron OS asks for a name and makes an account that is an ad
 
 ### Applications of others
 
-An application is a folder, and to pass it on a single `.xapp` file. A double-click shows what it may do: use the network, read all files, play sounds, start programs, control the system. The kernel refuses everything it has not asked for, and permissions can be taken away later in System Settings. There is no signature yet that proves who made it.
+An application is a folder, and to pass it on a single `.xvapp` file. A double-click on it shows what it may do and installs it. It may ask to use the network, read all files, play sounds, start programs, control the system. The kernel refuses everything it has not asked for, and permissions can be taken away later in System Settings. There is no signature yet that proves who made it.
 
 VLC, GIMP and Firefox do not run on Xevyron OS. They need C++, Rust, GTK or Qt and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
 
@@ -200,11 +201,16 @@ Two free typefaces are included, converted to the font format of Xevyron OS: **A
 
 ## Software of others
 
-The system uses four libraries of other projects, unchanged. Their sources, licences and exact versions are in [third_party](third_party/README.md), and every installation carries the licences in `/sys/licenses`:
+Four libraries of other projects are part of the system, unchanged. Their sources, licences and exact versions are in [third_party](third_party/README.md), and every installation carries the licences in `/sys/licenses`:
 
 - **zlib** 1.4 by Jean-loup Gailly and Mark Adler
 - **libpng** 1.6.59 by the PNG Reference Library Authors
 - **libjpeg-turbo** 3.2.2. This software is based in part on the work of the Independent JPEG Group.
 - **FreeType** 2.15.0. Portions of this software are copyright © 1996-2026 The FreeType Project (www.freetype.org). All rights reserved.
+
+Two packages in `/sys/packages` can be installed, and are not needed for anything:
+
+- **Freedoom** 0.13, levels, pictures and music by the Freedoom project, with the engine doomgeneric after the source of Doom by id Software. The program is under the GNU General Public License 2, see [third_party](third_party/README.md#the-package-freedoomxvapp).
+- **Lua** 5.5.1 by Lua.org, PUC-Rio
 
 Everything else, including logo, icons, wallpapers and sounds, was made for Xevyron OS.

@@ -544,7 +544,8 @@ int main(int argc, char **argv) {
     app_prepare(&app);
     if (getcwd(find, sizeof find) < 0 || !strcmp(find, "/")) chdir("/home"); /* started from the dock */
     find[0] = 0;
-    if (argc > 1 && !stat(argv[1], &st) && st.type == FT_DIR) { chdir(argv[1]); argc = 1; }
+    if (argc > 2 && !strcmp(argv[1], "-e")) argv[1] = argv[2]; /* a command, whatever it is called */
+    else if (argc > 1 && !stat(argv[1], &st) && st.type == FT_DIR) { chdir(argv[1]); argc = 1; }
     if (!open_tab(argc > 1 ? argv[1] : NULL)) die("terminal: cannot start the shell");
     return app_run(&app);
 }

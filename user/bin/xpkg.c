@@ -8,6 +8,7 @@ static void about(const struct appinfo *a) {
     if (*a->author) printf("  by       %s\n", a->author);
     if (*a->desc) printf("  about    %s\n", a->desc);
     if (*a->types) printf("  opens    %s\n", a->types);
+    if (*a->command) printf("  command  %s\n", a->command);
     for (int i = 0; (t = app_permission_text(i, &d)); i++) if (!(a->deny & d)) printf("  %s %s\n", any++ ? "       " : "may    ", t);
     if (!any) printf("  may      only use its own files\n");
 }
@@ -42,9 +43,9 @@ int main(int argc, char **argv) {
         if (!k) printf("No applications have been added.\n");
         return 0;
     }
-    if (!arg) die("usage: xpkg build FOLDER [FILE.xapp]   make a package from the folder of an application\n"
-                  "       xpkg check FILE.xapp            is it in order, what is in it, what may it do\n"
-                  "       xpkg install [-s] FILE.xapp     -s: for all users, needs sudo\n"
+    if (!arg) die("usage: xpkg build FOLDER [FILE.xvapp]   make a package from the folder of an application\n"
+                  "       xpkg check FILE.xvapp            is it in order, what is in it, what may it do\n"
+                  "       xpkg install [-s] FILE.xvapp     -s: for all users, needs sudo\n"
                   "       xpkg remove [-d] ID             -d: with its data\n"
                   "       xpkg run FOLDER|ID [ARGUMENT...] start it with its permissions, FOLDER with a / in it\n"
                   "       xpkg info ID\n       xpkg list");
@@ -52,7 +53,7 @@ int main(int argc, char **argv) {
         char out[PATH_MAX];
         struct appinfo a;
         if ((bad = app_read(arg, &a))) die("xpkg: %s: %s", arg, bad);
-        if (to) strlcpy(out, to, sizeof out); else snprintf(out, sizeof out, "%s-%s.xapp", a.id, a.version);
+        if (to) strlcpy(out, to, sizeof out); else snprintf(out, sizeof out, "%s-%s.xvapp", a.id, a.version);
         e = xapp_build(arg, out, &bad);
         if (e) die("xpkg: %s: %s", arg, bad ? bad : strerror(e));
         struct stat st = {0};

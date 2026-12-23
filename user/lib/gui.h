@@ -41,9 +41,10 @@ enum gui_msg {
     GUI_WINDOW,             /* d: id, pid, x, y, w, h, WS_* state; title from s + 28 */
 };
 enum { MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP, MOUSE_WHEEL, MOUSE_LEAVE };
-enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS };
+enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS, CUR_NONE }; /* CUR_NONE: for games, as long as the pointer is over their picture */
 enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8, WS_MOVES = 16 }; /* WS_MOVES: on its way to the place and size that are listed */
 #define WIN_FIXED 1         /* not resizable */
+#define WIN_KEYS 4          /* a game: Ctrl+Space, F10 and Ctrl+Alt+... go to the window and not to the desktop */
 #define WIN_WIDGET 2        /* a widget: lies on the desktop. Only for programs that the desktop has started as one, see widget_run() */
 
 #define READ_FILE "/tmp/.window"     /* made by the program that asks, which may belong to another user */
@@ -153,6 +154,7 @@ struct app {
     void (*on_fd)(int fd);
     bool (*on_close)(void); /* return false to stay open */
     void (*on_drop)(const char *paths); /* files were dropped on the window, one path per line; the pointer is up to date */
+    bool (*on_key)(int code, bool down, int ch); /* for games: every press, repetition and release of a key, before anything else gets it; true: that was all. When the window loses the focus (ui.focused), releases are no longer reported */
 };
 void app_prepare(struct app *a);                /* makes app_title() usable before app_run() */
 int  app_run(struct app *a);
@@ -171,7 +173,7 @@ int  admin_start(const char *reason, char *const argv[], const char *input); /* 
 #define MAX_APPS 96
 #define USER_APPS "/home/Applications"
 #define APP_DATA "/home/.apps"                  /* each application has a folder of its own in there; getenv("APP_DATA") names it */
-struct appinfo { char exec[128], name[32], icon[48], group[24], desc[96], id[40], dir[112], version[16], author[48], types[64], look[48]; u32 deny; }; /* from id on only for installed ones; look: their "icon=" */
+struct appinfo { char exec[128], name[32], icon[48], group[24], desc[96], id[40], dir[112], version[16], author[48], types[64], look[48], command[24]; u32 deny; }; /* from id on only for installed ones; look: their "icon="; command: it runs in the Terminal under this name */
 int  apps_load(struct appinfo *out, int max);
 void apps_forget(void);                                   /* look again at the next question */
 u32  apps_generation(void);                               /* another number after something was installed or removed */
@@ -201,6 +203,9 @@ void widget_ground(struct ui *u, u32 colour);             /* the usual tile on g
 void widget_open(const char *argument);                   /* starts the application the widget belongs to, NULL: without an argument */
 struct xapp { struct appinfo app; u8 *bytes; size_t len; u64 size; u32 files; }; /* a package; app.exec is only the name of the file */
 const char *xapp_open(const char *file, struct xapp *x);  /* NULL, or what is wrong with it */
+bool xapp_file(const char *name);                         /* does it end like a package? .xvapp, before version 0.8 .xapp */
+bool xapp_peek(const char *file, struct appinfo *a);      /* only what is at its beginning, without checking the rest: for lists */
+const u8 *xapp_data(const struct xapp *x, const char *name, u32 *size); /* a file in the opened package */
 void xapp_close(struct xapp *x);
 int  xapp_install(const struct xapp *x, bool everybody);
 int  xapp_build(const char *dir, const char *out, const char **why);

@@ -36,6 +36,8 @@ int setvbuf(FILE *f, char *b, int mode, size_t n);
 size_t fread(void *p, size_t size, size_t n, FILE *f), fwrite(const void *p, size_t size, size_t n, FILE *f);
 int fgetc(FILE *f), ungetc(int c, FILE *f), getchar(void), fputc(int c, FILE *f), putchar(int c), fputs(const char *s, FILE *f), puts(const char *s);
 #define getc(f) fgetc(f)
+void flockfile(FILE *f), funlockfile(FILE *f); /* one lock for all files; it counts for threads that ask for it, too */
+int ftrylockfile(FILE *f), getc_unlocked(FILE *f), getchar_unlocked(void), putc_unlocked(int c, FILE *f), putchar_unlocked(int c);
 #define putc(c, f) fputc(c, f)
 char *fgets(char *s, int n, FILE *f);
 long getline(char **s, size_t *cap, FILE *f), getdelim(char **s, size_t *cap, int end, FILE *f);

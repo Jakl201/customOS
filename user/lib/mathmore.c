@@ -106,8 +106,8 @@ double erf(double x) {
     double h = trunc(x * 1048576) / 1048576;
     return s * (exp(-h * h) * exp((h - x) * (h + x))) * M_2_SQRTPI;
 }
-#define F1(f) float f##f(float x) { return (float)f((double)x); }
-#define F2(f) float f##f(float x, float y) { return (float)f((double)x, (double)y); }
+#define F1(n) float n##f(float x) { return (float)n((double)x); }
+#define F2(n) float n##f(float x, float y) { return (float)n((double)x, (double)y); }
 F1(sqrt) F1(cbrt) F1(fabs) F1(floor) F1(ceil) F1(trunc) F1(round) F1(rint) F1(nearbyint) F1(sin) F1(cos) F1(tan) F1(asin) F1(acos) F1(atan) F1(sinh) F1(cosh) F1(tanh) F1(asinh) F1(acosh) F1(atanh)
 F1(exp) F1(exp2) F1(expm1) F1(log) F1(log2) F1(log10) F1(log1p) F1(logb) F1(tgamma) F1(lgamma) F1(erf) F1(erfc)
 F2(pow) F2(fmod) F2(remainder) F2(atan2) F2(hypot) F2(copysign) F2(fmin) F2(fmax) F2(fdim)

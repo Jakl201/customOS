@@ -30,6 +30,7 @@
 | Window management, menu bar, Dock, panels | `windows`, `menu_bar`, `menus`, `dock`, `panels`, `battery`, `desktop_tcg` |
 | Applications | `finder_*`, `terminal`, `editor`, `settings`, `monitor`, `web_viewer`, `paint`, `paint_shapes`, `calculator`, `snake`, `sound` |
 | Behaviour under wild input and after crashes | `monkey_*`, `robustness` |
+| The packages Freedoom and Lua | `ports_*` |
 | Faults that were fixed stay fixed | `old_faults` |
 
 ## Next

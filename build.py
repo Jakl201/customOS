@@ -107,6 +107,8 @@ def main():
             p = os.path.join(OUT, d)
             shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.path.exists(p) and os.remove(p)
         return
+    whole, step = map(int, re.search(r'XEV_VERSION "Xevyron OS (\d+)\.(\d+)', open('kernel/include/net.h').read()).groups()); number = int(re.search(r'XEV_VERSION_NUMBER (\d+)', open('user/lib/xev.h').read())[1])
+    if number != whole * 1000 + step: sys.exit('error: XEV_VERSION_NUMBER in user/lib/xev.h is %d, but the version in kernel/include/net.h is %d.%d' % (number, whole, step))
     t0 = time.time(); b = Build(); gen = os.path.join(OUT, 'gen'); root = os.path.join(OUT, 'root')
     for d in (gen, root + '/bin', root + '/apps', root + '/sys/fonts', root + '/sys/skel/Music'): os.makedirs(d, exist_ok=True)
 
@@ -137,6 +139,8 @@ def main():
             if srcs: progs.append((kind, os.path.basename(d.rstrip('/\\')), [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in srcs]))
     import libraries
     third = {n: [b.obj(s, 'third', libraries.FLAGS + fl) for s in src] for n, (_, _, src, fl) in libraries.LIBRARIES.items()} # of other projects; each becomes an archive, so programs take only what they call
+    import packages
+    ports = {n: [b.obj(s, 'ports', COMMON + USER + f if own else libraries.FLAGS + f) for s, own, f in packages.sources(p)] for n, p in packages.PACKAGES.items()} # applications of others, see ports/
     b.compile_all()
 
     efi = OUT + '/loader.efi'; kern = OUT + '/kernel.elf'
@@ -164,6 +168,14 @@ def main():
     os.makedirs(root + '/sys/licenses', exist_ok=True)
     for n, f in libraries.LICENSES.items(): shutil.copyfile(f, root + '/sys/licenses/' + n)
     sdk_files(root + '/sys/sdk')
+    os.makedirs(root + '/sys/packages', exist_ok=True)
+    for n, objs in ports.items():
+        dbg = '%s/obj/ports/%s.elf' % (OUT, n); exe = '%s/obj/ports/%s' % (OUT, n); out = '%s/sys/packages/%s.xvapp' % (root, n)
+        b.ld([b.lld, '-T', 'user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', dbg] + objs + ulib + ['--start-group'] + archives + ['--end-group'], dbg, objs + ulib + archives + ['user/user.ld'])
+        if b.stale(exe, [dbg]): b.run([tool('llvm-objcopy'), '--strip-all', dbg, exe])
+        if b.stale(out, [exe, 'tools/packages.py'] + packages.inputs(n)): packages.write(n, exe, out)
+    for f in os.listdir(root + '/sys/packages'):
+        if f[:-6] not in ports: os.remove(root + '/sys/packages/' + f)
     for kind in ('bin', 'apps'): # drop programs whose source is gone
         for f in os.listdir(root + '/' + kind):
             if f not in [p[1] for p in progs if p[0] == kind]: os.remove('%s/%s/%s' % (root, kind, f))

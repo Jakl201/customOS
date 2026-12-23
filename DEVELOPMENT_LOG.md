@@ -135,6 +135,18 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
      - The kernel took the oldest clock instead of the ACPI timer, because the timer seemed to stand still for 30 ms while it was measured. This is what the fallback is for, and the time was right. On a machine that had to wait for the processor for 53 ms the test of the scheduler failed. Both only happened with other machines running beside, and never in repetitions alone.
    - Not tested: TurboJPEG, which is not included, and fonts from outside the tests of FreeType except Aileron.
 
+### Version 0.8: two programs of others
+
+   - *Which ones.* Lua needs only standard C and therefore tests it. doomgeneric needs a picture, keys, time and sound, which is what every game needs. Neither had to be changed.
+   - *What the ports found.* `<math.h>` built the names of the functions for `float` with `f##f` in a macro whose parameter was also called `f`, so it declared `sinsin`. The definitions had the same mistake, so both fitted together and no test noticed. `posix.c` calls every one of them now, and my first version of this test contained the mistake a third time. The number behind `requires=` had stayed at 0.6 in version 0.7; the build compares it with the version now.
+   - *Sound.* The music comes from an own synthesizer with two operators for each voice, after the instruments in the WAD file. It imitates the chip of the time, but not exactly. Half waves have a constant part, which is filtered out. The level was too low at first (0.025 of full scale on average) and is about twice as high now. The test compares the first notes of the title with those in the file.
+   - *Pause.* The engine carries out a pause one step after it was asked for. Asking in every picture until it happens switches it on and off again. The port waits for the effect.
+   - *Settings.* doomgeneric has switched off its file of settings, so the port keeps the six values of the menu itself. They have to be written before the engine's own last function, which ends the program.
+   - *Size.* The package has 29 MB, nearly all of it the WAD file. It is not compressed, and is installed in less than half a second in QEMU. The ISO has grown by as much.
+   - *File names as commands.* Applications with `command=` are opened by typing a line into a Terminal. A file name with a line break in it ran what came after the break as a second command. Such names are refused now, and a test holds this: without the guard it finds the file that the second command creates.
+   - *The last full run* had 5519 of 5520 checks passed. The failure is the scheduler test under full emulation (`kernel_tcg`): a delay of 52 ms with 40 allowed, while four other machines were running. Alone, the group passed five times out of five, and the kernel differs from version 0.7 only in its version number. The same was seen with version 0.7.
+   - *Not tested:* the official test suite of Lua, whole foreign games in WAD files, and how the game feels on a real computer.
+
 ### Not explained yet
 
 - QEMU prints `Ignoring request for interrupt vector 0` once per start under WHPX. No effect was seen. It is not known whether the firmware or the kernel causes it.

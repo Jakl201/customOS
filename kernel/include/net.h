@@ -1,7 +1,7 @@
 #pragma once
 #include <vfs.h>
 
-#define XEV_VERSION "Xevyron OS 0.7.0"
+#define XEV_VERSION "Xevyron OS 0.8.0"
 
 /* Network interface drivers register one of these. */
 struct netdev {

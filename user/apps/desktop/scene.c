@@ -259,7 +259,7 @@ bool scene_tick(void) {
 }
 
 /* ---- the software cursor ---- */
-static struct { struct canvas c; int hx, hy; } cur[CUR_CROSS + 1];
+static struct { struct canvas c; int hx, hy; } cur[CUR_NONE + 1]; /* that of CUR_NONE stays empty */
 static int shape;
 static void outline_cursor(struct canvas *c) { /* the current path: black with a white edge and a soft shadow */
     struct paint white = solid(0xFFFFFFFF), black = solid(0xFF0B0B0D);
@@ -284,7 +284,7 @@ static void p_move(void) { p_h(); p_v(); }
 static void p_cross(void) { path_move(12, 4); path_line(12, 20); path_move(4, 12); path_line(20, 12); }
 static void cursors_make(void) {
     static void (*const lines[])(void) = {[CUR_TEXT] = p_text, [CUR_H] = p_h, [CUR_V] = p_v, [CUR_NWSE] = p_nwse, [CUR_NESW] = p_nesw, [CUR_MOVE] = p_move, [CUR_CROSS] = p_cross};
-    for (int i = 0; i <= CUR_CROSS; i++) {
+    for (int i = 0; i <= CUR_NONE; i++) {
         cur[i].c = canvas_new(26, 28);
         cur[i].hx = cur[i].hy = 12;
         if (i == CUR_ARROW) {
@@ -298,7 +298,7 @@ static void cursors_make(void) {
             path_quad(9, 20.6f, 8, 19.2f); path_line(4.2f, 14.2f); path_quad(3.2f, 12.6f, 4.6f, 11.8f); path_quad(5.8f, 11.2f, 6.8f, 12); path_close();
             outline_cursor(&cur[i].c);
             cur[i].hx = 11; cur[i].hy = 4;
-        } else bars(&cur[i].c, 3.6f, 1.7f, lines[i]);
+        } else if (i != CUR_NONE) bars(&cur[i].c, 3.6f, 1.7f, lines[i]);
     }
 }
 static struct rect cursor_rect(int x, int y) { return R(x - cur[shape].hx, y - cur[shape].hy, cur[shape].c.w, cur[shape].c.h); }

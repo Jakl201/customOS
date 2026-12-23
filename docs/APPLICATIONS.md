@@ -36,7 +36,8 @@ permissions=sound
 | `types` | Endings of files it opens, separated by commas. The Finder offers the application for such files, and opens them with it if the system has nothing for them. |
 | `permissions` | See below |
 | `widget` | See below; there may be several lines |
-| `requires` | The oldest version of Xevyron OS it works with, for example `0.6` |
+| `command` | For programs of the Terminal: the name of the command, up to 23 letters, digits, `-` and `_`. The shell finds it as soon as the application is installed; commands of the system come first. Opened from the desktop, it runs in a Terminal window. |
+| `requires` | The oldest version of Xevyron OS it works with, for example `0.8` |
 
 Empty lines and lines that begin with `#` are skipped. `xpkg check FILE` says what is wrong.
 
@@ -90,9 +91,11 @@ A widget is a process of its own. If it crashes, the desktop and the other widge
 
 ## Packages
 
-`xdev package`, or `xpkg build FOLDER FILE.xapp`, makes one file out of the folder. The folders `src` and `test` are left out.
+`xdev package`, or `xpkg build FOLDER FILE.xvapp`, makes one file out of the folder. The folders `src` and `test` are left out.
 
-The format of a `.xapp` file, all numbers with the lowest byte first:
+A double-click on the file shows the application and installs it, for one user or for all. Packages in `/sys/packages` are offered in **System Settings › Applications** under *Ready to Install*; the system comes with Freedoom and Lua there. Until version 0.7 the ending was `.xapp`. Such files are the same and still open.
+
+The format of a `.xvapp` file, all numbers with the lowest byte first:
 
 | Bytes | |
 |---|---|
@@ -102,5 +105,7 @@ The format of a `.xapp` file, all numbers with the lowest byte first:
 | 12 | 0 |
 | 16 | SHA-256 of everything from byte 48 on |
 | 48 | the files, one after the other: length of the name (2), flags (2, 1 = program), size (4), name, content |
+
+`xpkg build` puts `app.conf` first, so that a list of packages can be shown without reading them whole.
 
 The checksum detects damage. It does not say who made the package; there are no signatures yet. That is why permissions are shown and enforced.

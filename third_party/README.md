@@ -8,13 +8,22 @@ The files here are exactly those of the released archives. What Xevyron OS does 
 | [libpng](http://www.libpng.org/pub/png/libpng.html) | 1.6.59 | `libpng-1.6.59.tar.xz` | `d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389` | [PNG Reference Library License 2](libpng/LICENSE) |
 | [libjpeg-turbo](https://libjpeg-turbo.org) | 3.2.2 | `libjpeg-turbo-3.2.2.tar.gz` | `6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a` | [IJG](libjpeg-turbo/README.ijg) and [BSD](libjpeg-turbo/LICENSE.md) |
 | [FreeType](https://freetype.org) | 2.15.0 | `freetype-2.15.0.tar.xz` | `93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5` | [FreeType License](freetype/docs/FTL.TXT) |
+| [Lua](https://www.lua.org) | 5.5.1 | `lua-5.5.1.tar.gz` | `1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce` | [MIT](lua/doc/readme.html) |
+| [doomgeneric](https://github.com/ozkl/doomgeneric) | commit `e257a09` | archive of this commit from GitHub | `26f8f60daa6c6e4d3c01e5eac9fb700d592dede803d13ac848154ff356b2a2e7` | [GPL 2](doomgeneric/LICENSE) |
+| [Freedoom](https://freedoom.github.io) | 0.13.0 | `freedoom-0.13.0.zip` | `3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59` | [BSD](freedoom/COPYING.txt) |
 
-FreeType offers a choice between two licences; Xevyron OS uses the FreeType License. The checksums of the first three were compared with those the projects publish. For FreeType the archives of two official servers were the same; its signature was not checked.
+FreeType offers a choice between two licences; Xevyron OS uses the FreeType License. The checksums of zlib, libpng, libjpeg-turbo and Lua were compared with those the projects publish. For FreeType the archives of two official servers were the same; its signature was not checked. That of Freedoom is the one in the checksum file of the project; its signature was not checked either. doomgeneric has no releases and publishes no checksums.
+
+The first four are part of the system. Lua, doomgeneric and Freedoom are not: they are in the packages `Lua.xvapp` and `Freedoom.xvapp`, which the user installs or does not.
 
 `config` holds five small files that the build systems of the projects would generate: `pnglibconf.h` is the ready-made one of libpng, the three for libjpeg-turbo and `ftmodule.h` were written after the templates of the projects.
 
 The pictures and fonts in `libpng/contrib`, `libjpeg-turbo/testimages` and `freetype/tests` are only for the tests and do not get into the system.
 
+## The package Freedoom.xvapp
+
+doomgeneric is under the GNU General Public License, version 2, so the program in this package is as a whole. Its source is this repository: `third_party/doomgeneric`, `ports/freedoom`, `user/lib`, `include`, `sdk` and `tools/packages.py`. The parts of the library of Xevyron OS that are linked into it may be used under the GPL 2 as part of this program. This does not concern Xevyron OS itself or other programs. The licence texts are in the package.
+
 ## A new version
 
-Unpack the archive elsewhere, replace the files that are here, compare the files in `config` with the new templates, update this table, and run `python tools/test.py lib_zlib lib_png lib_png_valid lib_png_expand lib_png_simple lib_png_simple2 lib_jpeg lib_freetype pictures -j 6`.
+Unpack the archive elsewhere, replace the files that are here, compare the files in `config` with the new templates, update this table, and run `python tools/test.py lib_zlib lib_png lib_png_valid lib_png_expand lib_png_simple lib_png_simple2 lib_jpeg lib_freetype pictures -j 5` or, for Lua and the game, `ports_open ports_lua ports_game ports_sound -j 4`.

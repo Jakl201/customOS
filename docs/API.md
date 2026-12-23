@@ -90,6 +90,21 @@ g_path(&u->c, &p);
 
 Colours are `0xAARRGGBB`. To draw only inside a rectangle set `u->c.clip = r_and(u->c.clip, r)` and restore it afterwards. Symbols (`sym_draw`) and icons (`icon_draw`) have names; those in use are in `app.conf` files and in `user/lib/icons.c`.
 
+## Games
+
+A game needs keys that are held down, and all of them:
+
+```c
+static bool on_key(int code, bool down, int ch) { held[code & 255] = down; return true; }  /* true: nobody else gets it */
+static struct app a = {.title = "Game", .w = 640, .h = 480, .flags = WIN_KEYS, .frame = frame, .tick = tick, .tick_ms = 16, .on_key = on_key};
+```
+
+- `on_key` gets every press, repetition and release before the controls do. `code` is the place of the key (`KEY_W`), `ch` the letter in the layout of the user.
+- `WIN_KEYS`: `Ctrl+Space`, `F10` and `Ctrl+Alt` with another key go to the window instead of the desktop. `Super`, `Alt+Tab` and `Alt+F4` stay with the desktop, so the user can always leave.
+- When `u->focused` becomes false, forget all held keys: their release goes to another window. A good moment for a pause.
+- `u->cursor = CUR_NONE` hides the pointer over the window.
+- A game with a main loop of its own runs in a second thread and hands over finished pictures; `ports/freedoom/window.c` is an example.
+
 ## Work in the background
 
 ```c

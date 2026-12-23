@@ -535,12 +535,26 @@ static int about_page(struct ui *u, int y) {
 static struct appinfo added[MAX_APPS];
 static int nadded;
 static u32 apps_seen = ~0u;
+#define PACKAGES "/sys/packages"               /* those that come with the system, not installed yet */
+static struct { struct appinfo a; char file[96]; int state; } ready[8]; /* state 0: not installed, 1: another version is, 2: this one */
+static int nready;
 static int removing = -1;
 static void apps_look(void) {
     u32 g = apps_generation();
     if (g == apps_seen) return;
     apps_seen = g;
     nadded = apps_load(added, MAX_APPS);
+    struct dirent *l;
+    int n = dir_list(PACKAGES, &l, false);
+    nready = 0;
+    for (int i = 0; i < n && nready < (int)ARRAY_LEN(ready); i++) {
+        snprintf(ready[nready].file, sizeof ready->file, PACKAGES "/%s", l[i].name);
+        if (!xapp_file(l[i].name) || !xapp_peek(ready[nready].file, &ready[nready].a)) continue;
+        ready[nready].state = 0;
+        for (int k = 0; k < nadded; k++) if (!strcmp(added[k].id, ready[nready].a.id)) ready[nready].state = strcmp(added[k].version, ready[nready].a.version) ? 1 : 2;
+        nready++;
+    }
+    if (n >= 0) free(l);
     if (removing >= nadded) removing = -1;
 }
 static void remove_sheet(struct ui *u) {
@@ -585,8 +599,23 @@ static int apps_page(struct ui *u, int y) {
             if (toggle(u, text, NULL, &may)) { int e = app_refuse(a->id, may ? no & ~d : no | d); if (e) notify("The setting was not saved", error_text(e)); }
         }
     }
-    if (!own) { card(u, &y, 62); row(u, "None yet", "Open a package (.xapp) in the Finder to add an application"); }
+    if (!own) { card(u, &y, 62); row(u, "None yet", "Open a package (.xvapp) in the Finder to add an application"); }
     else { g_text_fit(&u->c, F_SMALL, R(X + 4, y - 14, W - 8, 17), "What is switched off here counts from the next start of the application.", T.muted, -1); y += 14; }
+    if (nready) {
+        heading(u, &y, "Ready to Install");
+        card(u, &y, nready * 62);
+        for (int i = 0; i < nready; i++) {
+            const struct appinfo *a = &ready[i].a;
+            if (!K.first) g_fill(&u->c, R(X + 16, K.y, W - 32, 1), T.line);
+            K.first = false;
+            icon_draw(&u->c, !strncmp(a->look, "tile:", 5) ? a->look : "tile:package:B07B45", (float)X + 14, (float)K.y + 11, 40);
+            g_text_fit(&u->c, F_BOLD, R(X + 66, K.y + 12, W - 190, 20), a->name, T.text, -1);
+            g_text_fit(&u->c, F_SMALL, R(X + 66, K.y + 32, W - 190, 17), a->desc, T.muted, -1);
+            if (ready[i].state == 2) g_text_fit(&u->c, F_UI, R(X + W - 124, K.y, 108, 62), "Installed", T.muted, 1);
+            else if (ui_button(u, R(X + W - 108, K.y + 16, 92, 30), ready[i].state ? "Update…" : "Install…")) { char *v[] = {ready[i].file, NULL}; app_start("/apps/package", v); }
+            K.y += 62;
+        }
+    }
     heading(u, &y, "Part of Xevyron OS");
     card(u, &y, (nadded - own) * 44);
     for (int i = 0; i < nadded; i++) {

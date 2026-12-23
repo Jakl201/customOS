@@ -1,11 +1,13 @@
-/* Opens a package (.xapp): shows what it is and what it may do, and installs it. */
+/* Opens a package (.xvapp): shows what it is and what it may do, and installs it. */
 #include <gui.h>
+#include <picture.h>
 
 static struct xapp x;
 static const char *bad;
 static char file[PATH_MAX], hint[120];
 static int who, pid;
 static bool done, update;
+static struct canvas look_of;                       /* its picture, before it is installed */
 
 static void finished(int e) {
     if (e) snprintf(hint, sizeof hint, "It was not installed: %s", e == -EEXIST ? "a program of the system has this name" : error_text(e)); else done = true;
@@ -30,7 +32,8 @@ static void frame(struct ui *u) {
     ui_glass(u, R(0, 0, u->w, u->h), WIN_RADIUS, GLASS_WINDOW);
     u->grip = 60;
     const char *look = !strncmp(x.app.look, "tile:", 5) ? x.app.look : "tile:package:B07B45";
-    icon_draw(&u->c, done ? x.app.icon : bad ? "warning" : look, 22, 46, 76);
+    if (look_of.px && !done) g_over_round(&u->c, R(28, 52, 64, 64), 15, 28, 52, &look_of, R(0, 0, 64, 64), 255);
+    else icon_draw(&u->c, done ? x.app.icon : bad ? "warning" : look, 22, 46, 76);
     if (bad) {
         g_text_fit(&u->c, F_TITLE, R(116, 50, u->w - 138, 26), "This cannot be installed", T.text, -1);
         snprintf(t, sizeof t, "%s: %s.", path_base(file), bad);
@@ -66,8 +69,13 @@ static void frame(struct ui *u) {
 }
 int main(int argc, char **argv) {
     static struct app a = {.title = "Install an Application", .icon = "tile:package:B07B45", .w = 460, .h = 400, .flags = WIN_FIXED, .frame = frame, .tick = tick, .tick_ms = 60};
-    if (argc < 2) die("usage: package FILE.xapp");
+    if (argc < 2) die("usage: package FILE.xvapp");
     strlcpy(file, argv[1], sizeof file);
     if (!(bad = xapp_open(file, &x))) update = app_find(x.app.id) != NULL; else a.h = 210;
+    u32 size;
+    const u8 *d = bad || !strncmp(x.app.look, "tile:", 5) ? NULL : xapp_data(&x, x.app.look, &size);
+    struct canvas c;
+    if (d && picture_decode(d, size, 128, &c)) { look_of = canvas_scaled(&c, 64, 64); canvas_free(&c); }
+    icon_picture = picture_load;
     return app_run(&a);
 }

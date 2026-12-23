@@ -292,7 +292,7 @@ static void menus(struct ui *u) {
         struct stat st;
         if (stat(proj.app.exec, &st)) strlcpy(failure, "Build the program first.", sizeof failure);
         else {
-            snprintf(n, sizeof n, "%s-%s.xapp", proj.app.id, proj.app.version);
+            snprintf(n, sizeof n, "%s-%s.xvapp", proj.app.id, proj.app.version);
             strlcpy(d, proj.dir, sizeof d);
             char *s = strrchr(d, '/');
             if (s) s[s == d] = 0;

@@ -124,3 +124,15 @@ int pthread_key_delete(pthread_key_t k) { if (k >= nkeys) return EINVAL; key_end
 int pthread_setspecific(pthread_key_t k, const void *v) { if (k >= nkeys) return EINVAL; pthread_self()->keys[k] = v; return 0; }
 void *pthread_getspecific(pthread_key_t k) { return k < nkeys ? (void *)pthread_self()->keys[k] : NULL; }
 int sched_yield(void) { SC(yield); return 0; }
+
+/* ---- <stdio.h>: a lock that threads take when they use the same file; there is one for all files ---- */
+struct xev_file;
+int fgetc(struct xev_file *f), fputc(int c, struct xev_file *f), getchar(void), putchar(int c);
+static pthread_mutex_t files = {.kind = PTHREAD_MUTEX_RECURSIVE};
+void flockfile(struct xev_file *f) { pthread_mutex_lock(&files); }
+void funlockfile(struct xev_file *f) { pthread_mutex_unlock(&files); }
+int ftrylockfile(struct xev_file *f) { return pthread_mutex_trylock(&files); }
+int getc_unlocked(struct xev_file *f) { return fgetc(f); }
+int getchar_unlocked(void) { return getchar(); }
+int putc_unlocked(int c, struct xev_file *f) { return fputc(c, f); }
+int putchar_unlocked(int c) { return putchar(c); }

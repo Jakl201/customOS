@@ -21,7 +21,7 @@ These things are different:
 | | |
 |---|---|
 | `fork` | returns `ENOSYS`. Use `posix_spawn`, `system` or `popen`. `execv` starts the program, waits for it and ends with its result. |
-| Signals | `raise` and handlers for it inside one program. `kill` ends another program; there are no handlers for that, no `SIGCHLD`, no `alarm`. |
+| Signals | `raise` and handlers for it inside one program. `kill` and `^C` end a program; there are no handlers for that, no `SIGCHLD`, no `alarm`. |
 | Links | there are neither symbolic nor hard ones; `link` and `symlink` fail |
 | `mmap` | not in the C library; memory comes from `malloc` |
 | Shared libraries | do not exist, and so there is no `dlopen`. Programs are linked statically for a fixed address. |
@@ -67,6 +67,23 @@ It accepts the options of clang and ignores `-l…`, so a Makefile can use it: `
 6. Make a package with `xpkg build`.
 
 Names and logos of other projects belong to them. Mozilla, for example, does not allow a changed Firefox to be called Firefox without permission. A port that is not official needs a name of its own.
+
+## Two examples
+
+The folder `ports` has two complete ports. The sources of the projects are unchanged in `third_party`; `tools/packages.py` says how they are compiled and packed.
+
+**Lua** needs nothing but standard C. The port is one `app.conf` with `command=lua` and the icon. Three functions were missing in the C library (`flockfile`, `funlockfile`, `getc_unlocked`); they are there now for everybody. `^C` ends Lua instead of interrupting the script, because there are no signals.
+
+**Freedoom** is the engine doomgeneric with a window, keys, sound and music of its own:
+
+| File | |
+|---|---|
+| `window.c` | `gui.h`: the window, the picture at 4:3, keys, messages. The game runs in a second thread, because it does not return from its main loop. |
+| `game.c` | POSIX: starts the engine, its time, pause without focus, settings, files of the user |
+| `sound.c` | Mixes effects and music and writes them to `/dev/audio` |
+| `music.c` | Reads MIDI and MUS and plays them with FM synthesis, with the instruments in the game's own file |
+
+It shows how to keep the two families of headers apart, how a game gets every key (`WIN_KEYS` and `on_key`), and how an application works with only one permission.
 
 ## VLC, GIMP and Firefox
 

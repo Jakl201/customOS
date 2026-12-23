@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.8 (2026-12-23)
+
+The first two programs of other projects can be installed, a game and a programming language.
+
+### Added
+
+- **Freedoom**, the shooter of 1993 with free levels: window of any size, sound effects, music, saved games, settings, maps of your own (`.wad`)
+- **Lua 5.5.1** with the command `lua`
+- **Ready to Install** in System Settings › Applications: packages that come with the system. They are also files of their own beside each release.
+- `command=` in `app.conf`: applications can add commands to the Terminal, with completion
+- For games: `on_key`, `WIN_KEYS` and an invisible pointer (`CUR_NONE`) in `gui.h`
+- C library: `flockfile`, `getc_unlocked` and their relatives
+- `terminal -e COMMAND`
+
+### Changed
+
+- Packages end with `.xvapp` now. Files that end with `.xapp` still open.
+- Before the installation the window shows the application's own picture.
+
+### Fixed
+
+- `<math.h>` declared `sinsin` instead of `sinf`, and the library had the same mistake: none of the functions for `float` could be used.
+- `requires=0.7` was refused by version 0.7, because the number of the version had stayed at 0.6. The build compares both numbers now.
+
 ## 0.7 (2026-12-23)
 
 The first libraries of other projects run on Xevyron OS, and with them PNG and JPEG pictures.

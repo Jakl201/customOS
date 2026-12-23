@@ -24,9 +24,9 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
 /* ---- kinds ---- */
 static const struct { const char *ext, *icon, *kind; } kinds[] = {
     {"txt", "text", "Plain Text"}, {"md", "text", "Markdown Document"}, {"log", "text", "Log File"}, {"csv", "text", "Table"},
-    {"c", "code", "C Source"}, {"h", "code", "C Header"}, {"asm", "code", "Assembly Source"}, {"py", "code", "Python Script"}, {"sh", "code", "Shell Script"}, {"json", "code", "JSON Data"},
+    {"c", "code", "C Source"}, {"h", "code", "C Header"}, {"asm", "code", "Assembly Source"}, {"py", "code", "Python Script"}, {"lua", "code", "Lua Script"}, {"sh", "code", "Shell Script"}, {"json", "code", "JSON Data"},
     {"html", "web", "Web Page"}, {"htm", "web", "Web Page"}, {"bmp", "picture", "Bitmap Image"}, {"png", "picture", "PNG Image"}, {"jpg", "picture", "JPEG Image"}, {"jpeg", "picture", "JPEG Image"}, {"wav", "tile:music:F2437F", "Sound"},
-    {"xapp", "tile:package:B07B45", "Application Package"}, {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
+    {"xvapp", "tile:package:B07B45", "Application Package"}, {"xapp", "tile:package:B07B45", "Application Package"}, {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
 };
 static int kind_of(const char *path) {
     const char *e = strrchr(path_base(path), '.');
@@ -62,13 +62,13 @@ void file_label(const char *p, char *o, size_t cap) {
 }
 void open_path(const char *p) {
     struct stat st;
-    const char *icon = file_icon(p, stat(p, &st) ? FT_FILE : st.type), *dot = strrchr(path_base(p), '.');
+    const char *icon = file_icon(p, stat(p, &st) ? FT_FILE : st.type);
     const struct appinfo *a = app_find(p);
     if (a) app_open(a->exec, NULL);
     else if (!stat(p, &st) && st.type == FT_DIR) app_open("/apps/files", p);
     else if (!strncmp(p, "/apps/", 6) && !strchr(p + 6, '/')) app_open(p, NULL);
     else if (!strncmp(p, "/bin/", 5)) app_open("/apps/terminal", p);
-    else if (dot && !strcasecmp(dot, ".xapp")) app_open("/apps/package", p);
+    else if (xapp_file(p)) app_open("/apps/package", p);
     else if (kind_of(p) < 0 && (a = app_for(p, 0))) app_open(a->exec, p);
     else app_open(!strcmp(icon, "picture") ? "/apps/paint" : !strcmp(icon, "web") ? "/apps/browser" : strstr(icon, "music") ? "/apps/player" : "/apps/editor", p);
 }

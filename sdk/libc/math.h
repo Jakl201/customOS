@@ -27,12 +27,12 @@ int __fpclass(double x), __signbit(double x);
 #define isinf(x) (__fpclass(x) == FP_INFINITE)
 #define isfinite(x) ((x) - (x) == 0)
 #define isnormal(x) (__fpclass(x) == FP_NORMAL)
-#define XEV_MATH(f) double f(double x); float f##f(float x)
+#define XEV_MATH(n) double n(double x); float n##f(float x)
 XEV_MATH(sqrt); XEV_MATH(cbrt); XEV_MATH(fabs); XEV_MATH(floor); XEV_MATH(ceil); XEV_MATH(trunc); XEV_MATH(round); XEV_MATH(rint); XEV_MATH(nearbyint);
 XEV_MATH(sin); XEV_MATH(cos); XEV_MATH(tan); XEV_MATH(asin); XEV_MATH(acos); XEV_MATH(atan); XEV_MATH(sinh); XEV_MATH(cosh); XEV_MATH(tanh); XEV_MATH(asinh); XEV_MATH(acosh); XEV_MATH(atanh);
 XEV_MATH(exp); XEV_MATH(exp2); XEV_MATH(expm1); XEV_MATH(log); XEV_MATH(log2); XEV_MATH(log10); XEV_MATH(log1p); XEV_MATH(logb); XEV_MATH(tgamma); XEV_MATH(lgamma); XEV_MATH(erf); XEV_MATH(erfc);
 #undef XEV_MATH
-#define XEV_MATH(f) double f(double x, double y); float f##f(float x, float y)
+#define XEV_MATH(n) double n(double x, double y); float n##f(float x, float y)
 XEV_MATH(pow); XEV_MATH(fmod); XEV_MATH(remainder); XEV_MATH(atan2); XEV_MATH(hypot); XEV_MATH(copysign); XEV_MATH(fmin); XEV_MATH(fmax); XEV_MATH(fdim); XEV_MATH(nextafter);
 #undef XEV_MATH
 double frexp(double x, int *e), ldexp(double x, int e), scalbn(double x, int e), modf(double x, double *whole), fma(double x, double y, double z);

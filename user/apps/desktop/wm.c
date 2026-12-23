@@ -468,7 +468,7 @@ void client(struct msg *m) {
     case GUI_PRESENT: present(w, R(m->d[1], m->d[2], m->d[3], m->d[4])); break;
     case GUI_DESTROY: if (!w->tile) win_destroy(w); break; /* a widget goes with its process */
     case GUI_CLOSE: w->kill_at = 0; break;
-    case GUI_CURSOR: w->cursor = CLAMP(m->d[1], 0, CUR_CROSS); if (hot == &w->l && !drag.w) cursor_set(w->cursor); break;
+    case GUI_CURSOR: w->cursor = CLAMP(m->d[1], 0, CUR_NONE); if (hot == &w->l && !drag.w) cursor_set(w->cursor); break;
     case GUI_LIGHTS: w->lx = CLAMP(m->d[1], 10, 200); w->ly = CLAMP(m->d[2], 10, 100); damage(w->l.r, w->l.z); break;
     case GUI_DRAG: drag_window(w); break;
     case GUI_ZOOM: win_maximize(w, !w->maximized); break;
@@ -735,6 +735,7 @@ static bool shortcut(const struct key_event *k) {
         return true;
     }
     if (!k->down) return false;
+    bool game = focus && focus->flags & WIN_KEYS;
     if (k->code == KEY_POWER) { power_button(); return true; }
     if (k->code == KEY_MUTE) { volume_change(0, true); return true; }
     if (k->code == KEY_VOLDOWN || k->code == KEY_VOLUP) { volume_change(k->code == KEY_VOLUP ? 6 : -6, false); return true; }
@@ -742,12 +743,12 @@ static bool shortcut(const struct key_event *k) {
         if (k->code == KEY_TAB) { switcher_step(k->mods & MOD_SHIFT ? -1 : 1); return true; }
         if (k->code == KEY_F4) { if (focus) win_close(focus); return true; }
     }
-    if ((k->mods & MOD_CTRL) && (k->mods & MOD_ALT)) {
+    if (!game && (k->mods & MOD_CTRL) && (k->mods & MOD_ALT)) {
         if (k->ch == 't' || k->code == KEY_T) { launch("/apps/terminal", NULL); return true; }
         if (k->code == KEY_DELETE) { launch("/apps/monitor", NULL); return true; }
     }
-    if ((k->mods & (MOD_CTRL | MOD_SUPER)) && k->code == KEY_SPACE) { apps_toggle(); return true; }
-    if (k->code == KEY_F10 && !k->mods) { menu_open_bar(); return true; }
+    if ((k->mods & (game ? MOD_SUPER : MOD_CTRL | MOD_SUPER)) && k->code == KEY_SPACE) { apps_toggle(); return true; }
+    if (!game && k->code == KEY_F10 && !k->mods) { menu_open_bar(); return true; }
     if (!(k->mods & MOD_SUPER)) return false;
     switch (k->code) {
     case KEY_LEFT: if (focus) win_snap(focus, -1); return true;

@@ -1,4 +1,4 @@
-/* Applications: which ones there are, what they may do, how they are started, and packages (.xapp).
+/* Applications: which ones there are, what they may do, how they are started, and packages (.xvapp).
  *
  * The programs of the system are listed in /sys/apps.list. Every other application is a folder with a file app.conf, see docs/APPLICATIONS.md:
  *   /apps/ID                 for all users
@@ -49,11 +49,12 @@ static const char *manifest(const char *text, struct appinfo *a) {
         if (!v) return "a line in app.conf has no \"=\"";
         *v++ = 0;
         const struct { const char *key; char *to; size_t cap; } f[] = {{"id", a->id, sizeof a->id}, {"name", a->name, sizeof a->name}, {"version", a->version, sizeof a->version}, {"author", a->author, sizeof a->author},
-            {"category", a->group, sizeof a->group}, {"description", a->desc, sizeof a->desc}, {"exec", exec, sizeof exec}, {"icon", icon, sizeof icon}, {"permissions", want, sizeof want}, {"types", a->types, sizeof a->types}, {"requires", minimum, sizeof minimum}};
+            {"category", a->group, sizeof a->group}, {"description", a->desc, sizeof a->desc}, {"exec", exec, sizeof exec}, {"icon", icon, sizeof icon}, {"permissions", want, sizeof want}, {"types", a->types, sizeof a->types}, {"requires", minimum, sizeof minimum}, {"command", a->command, sizeof a->command}};
         for (int i = 0; i < (int)ARRAY_LEN(f); i++) if (!strcmp(line, f[i].key)) { if (strlen(v) >= f[i].cap) return "a line in app.conf is too long"; strlcpy(f[i].to, v, f[i].cap); }
     }
     if (!plain_name(a->id, true) || strlen(a->id) < 3) return "\"id\" is missing or has other characters than letters, digits, . - _";
     if (!*a->name) return "\"name\" is missing";
+    if (*a->command && (!plain_name(a->command, true) || *a->command == '-')) return "\"command\" has to be a name such as \"lua\"";
     if (!plain_name(exec, true)) return "\"exec\" has to be the name of a file in the folder of the application";
     char w[24];
     for (const char *p = want; next_word(&p, w, sizeof w);) { u32 d = app_permission(w); if (!d) return "\"permissions\" names one that does not exist"; a->deny &= ~d; }
@@ -192,18 +193,34 @@ int app_environment(const struct appinfo *a, struct app_env *e) {
 }
 static int start(const struct appinfo *a, const char *exec, char *const args[], u32 flags, bool grant) { /* args: what follows the name, up to NULL; grant: the first is a file the user has chosen for it */
     struct stat st;
-    char *argv[16] = {(char *)(a ? a->exec : exec)};
+    char *argv[66] = {(char *)(a ? a->exec : exec)};
     struct app_env e;
     int k = 1, bad = app_environment(a, &e);
     if (bad) return bad;
-    for (; args && args[k - 1] && k < 15; k++) argv[k] = args[k - 1];
+    for (; args && args[k - 1] && k < 65; k++) argv[k] = args[k - 1];
     e.o.flags = flags;
     if (grant && k > 1 && !stat(argv[1], &st) && st.type == FT_FILE) e.o.grant = argv[1];
     return spawn_with(argv[0], argv, &e.o);
 }
-int app_start(const char *exec, char *const args[]) { return start(app_find(exec), exec, args, SPAWN_DETACH, false); }
-int app_spawn(const struct appinfo *a, char *const args[]) { return start(a, a->exec, args, 0, true); }
-int app_open(const char *exec, const char *file) { char *a[] = {(char *)(u64)file, NULL}; return start(app_find(exec), exec, a, SPAWN_DETACH, true); }
+/* What has a "command=" runs in a window of the Terminal, as if it had been typed there. */
+static int in_terminal(const struct appinfo *a, const char *file) {
+    char line[PATH_MAX * 2], *args[] = {"-e", line, NULL};
+    size_t n = strlcpy(line, a->command, sizeof line);
+    for (const char *c = file; c && *c; c++) if ((u8)*c < 32 || *c == 127) return -EINVAL; /* a line break in a name would begin another command */
+    if (file) {
+        n = strlcat(line, " '", sizeof line);
+        for (; *file && n < sizeof line - 8; file++) if (*file == '\'') n = strlcat(line, "'\\''", sizeof line); else { line[n++] = *file; line[n] = 0; }
+        strlcat(line, "'", sizeof line);
+    }
+    return start(app_find("/apps/terminal"), "/apps/terminal", args, SPAWN_DETACH, false);
+}
+int app_start(const char *exec, char *const args[]) { const struct appinfo *a = app_find(exec); return a && *a->command ? in_terminal(a, args ? args[0] : NULL) : start(a, exec, args, SPAWN_DETACH, false); }
+int app_spawn(const struct appinfo *a, char *const args[]) { return start(a, a->exec, args, isatty(0) ? SPAWN_FOREGROUND : 0, true); }
+int app_open(const char *exec, const char *file) {
+    const struct appinfo *a = app_find(exec);
+    char *args[] = {(char *)(u64)file, NULL};
+    return a && *a->command ? in_terminal(a, file) : start(a, exec, args, SPAWN_DETACH, true);
+}
 
 /* ---- widgets: /sys/widgets.list for the system, "widget=" lines in app.conf for the others. program|name|title|size|description ---- */
 static int widget_lines(const char *t, const char *key, const struct appinfo *a, struct widgetinfo *o, int n, int max) {
@@ -270,6 +287,27 @@ static bool next_file(const struct xapp *x, size_t *at, char *name, const u8 **d
     *at += 8 + nl + *size;
     return true;
 }
+bool xapp_file(const char *name) { const char *e = strrchr(path_base(name), '.'); return e && (!strcasecmp(e, ".xvapp") || !strcasecmp(e, ".xapp")); }
+bool xapp_peek(const char *file, struct appinfo *a) {
+    static u8 b[8192];
+    char name[256];
+    int fd = open(file, O_RDONLY);
+    if (fd < 0) return false;
+    ssize_t n = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (n < HEAD + 16 || memcmp(b, "XAPP\1\0\0", 8)) return false;
+    struct xapp x = {.bytes = b, .len = (size_t)n};
+    const u8 *d;
+    u32 size;
+    bool run;
+    size_t at = HEAD;
+    if (!next_file(&x, &at, name, &d, &size, &run) || strcmp(name, "app.conf")) return false;
+    char t[4096];
+    if (size >= sizeof t) return false;
+    memcpy(t, d, size);
+    t[size] = 0;
+    return !manifest(t, a);
+}
 const char *xapp_open(const char *file, struct xapp *x) { /* NULL: it is in order */
     u8 sum[32];
     char name[256];
@@ -300,6 +338,14 @@ const char *xapp_open(const char *file, struct xapp *x) { /* NULL: it is in orde
     at = HEAD;
     for (u32 i = 0; i < x->files && next_file(x, &at, name, &d, &size, &run); i++) program |= !strcmp(name, x->app.exec) && size > 64 && !memcmp(d, "\177ELF", 4);
     return program ? NULL : "the program that \"exec\" names is not in it";
+}
+const u8 *xapp_data(const struct xapp *x, const char *want, u32 *size) {
+    char name[256];
+    const u8 *d;
+    bool run;
+    size_t at = HEAD;
+    for (u32 i = 0; i < x->files && next_file(x, &at, name, &d, size, &run); i++) if (!strcmp(name, want)) return d;
+    return NULL;
 }
 void xapp_close(struct xapp *x) { free(x->bytes); x->bytes = NULL; }
 static int make_folders(const char *root, const char *name) {
@@ -347,29 +393,32 @@ int app_remove(const struct appinfo *a, bool data) {
     if (!e) { sync(); apps_forget(); desktop_send(GUI_RELOAD, 0, 0, 0); }
     return e;
 }
+static int pack_file(struct xapp *x, size_t *cap, const char *dir, const char *r, const char *exec) {
+    char p[PATH_MAX];
+    size_t size = 0;
+    path_join(p, sizeof p, dir, r);
+    u8 *d = read_file(p, &size);
+    if (!d) return -EIO;
+    size_t nl = strlen(r), need = 8 + nl + size;
+    if (x->len + need > *cap) { u8 *b = realloc(x->bytes, *cap = (x->len + need) * 3 / 2); if (!b) { free(d); return -ENOMEM; } x->bytes = b; }
+    u8 *q = x->bytes + x->len;
+    u32 s = (u32)size;
+    q[0] = (u8)nl; q[1] = (u8)(nl >> 8); q[2] = !strcmp(r, exec) || (size > 4 && !memcmp(d, "\177ELF", 4)); q[3] = 0;
+    memcpy(q + 4, &s, 4); memcpy(q + 8, r, nl); memcpy(q + 8 + nl, d, size);
+    x->len += need;
+    x->files++;
+    free(d);
+    return 0;
+}
 static int pack(struct xapp *x, size_t *cap, const char *dir, const char *rel, const char *exec) {
     struct dirent *l;
     char p[PATH_MAX], r[256];
     path_join(p, sizeof p, dir, rel);
     int n = dir_list(*rel ? p : dir, &l, false), e = n < 0 ? n : 0;
     for (int i = 0; i < n && !e; i++) {
-        size_t size = 0;
         if (snprintf(r, sizeof r, "%s%s%s", rel, *rel ? "/" : "", l[i].name) > 200) { e = -ENAMETOOLONG; break; }
-        if (!*rel && l[i].type == FT_DIR && (!strcmp(l[i].name, "src") || !strcmp(l[i].name, "test"))) continue;
-        if (l[i].type == FT_DIR) { e = pack(x, cap, dir, r, exec); continue; }
-        if (l[i].type != FT_FILE) continue;
-        path_join(p, sizeof p, dir, r);
-        u8 *d = read_file(p, &size);
-        size_t nl = strlen(r), need = 8 + nl + size;
-        if (!d) { e = -EIO; break; }
-        if (x->len + need > *cap) { u8 *b = realloc(x->bytes, *cap = (x->len + need) * 3 / 2); if (!b) { free(d); e = -ENOMEM; break; } x->bytes = b; }
-        u8 *q = x->bytes + x->len;
-        u32 s = (u32)size;
-        q[0] = (u8)nl; q[1] = (u8)(nl >> 8); q[2] = !strcmp(r, exec) || (size > 4 && !memcmp(d, "\177ELF", 4)); q[3] = 0;
-        memcpy(q + 4, &s, 4); memcpy(q + 8, r, nl); memcpy(q + 8 + nl, d, size);
-        x->len += need;
-        x->files++;
-        free(d);
+        if (!*rel && (l[i].type == FT_DIR ? !strcmp(l[i].name, "src") || !strcmp(l[i].name, "test") : !strcmp(l[i].name, "app.conf"))) continue;
+        if (l[i].type == FT_DIR) e = pack(x, cap, dir, r, exec); else if (l[i].type == FT_FILE) e = pack_file(x, cap, dir, r, exec);
     }
     free(l);
     return e;
@@ -381,7 +430,8 @@ int xapp_build(const char *dir, const char *out, const char **why) { /* everythi
     if ((*why = app_read(dir, &a))) return -EINVAL;
     if (!(x.bytes = calloc(1, cap))) return -ENOMEM;
     x.len = HEAD;
-    int e = pack(&x, &cap, dir, "", path_base(a.exec));
+    int e = pack_file(&x, &cap, dir, "app.conf", ""); /* comes first, see xapp_peek() */
+    if (!e) e = pack(&x, &cap, dir, "", path_base(a.exec));
     memcpy(x.bytes, "XAPP\1\0\0\0", 8);
     memcpy(x.bytes + 8, &x.files, 4);
     sha256(x.bytes + HEAD, x.len - HEAD, x.bytes + 16);
