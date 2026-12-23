@@ -41,7 +41,7 @@ static u8 *read_gpt(struct blockdev *d, u64 at, u32 *count) {
     u64 table = *(u64 *)(h + 72);
     if (len < 92 || len > unit || *(u64 *)(h + 24) != at || *(u32 *)(h + 84) != 128 || !n || n > 128 || table >= d->sectors / per) goto bad;
     *(u32 *)(h + 16) = 0;
-    if (crc32(0, h, len) != sum || blk_read(d, table * per, size / 512, t) || crc32(0, t, n * 128ul) != *(u32 *)(h + 88)) goto bad;
+    if (crc32_sum(0, h, len) != sum || blk_read(d, table * per, size / 512, t) || crc32_sum(0, t, n * 128ul) != *(u32 *)(h + 88)) goto bad;
     kfree(h);
     *count = n;
     return t;

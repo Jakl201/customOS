@@ -30,6 +30,7 @@ def shell(t):
     t.eq('echo and variables of the environment', sh('echo one two'), 'one two\n')
     t.eq('pipes', sh('seq 1 20 | grep 1 | wc -l').strip(), '11')
     t.eq('redirection', sh('echo a > /tmp/x; echo b >> /tmp/x; cat < /tmp/x'), 'a\nb\n')
+    t.eq('2>&1 sends the errors along', [sh('ls /none > /tmp/x 2>&1; cat /tmp/x').count('/none'), sh('ls /none 2>&1 | grep -c none').strip(), sh('ls /none 2> /tmp/x; ls /nada 2>> /tmp/x; wc -l < /tmp/x').strip(), sh('echo loud >&2 > /tmp/x; wc -c < /tmp/x').split()], [1, '1', '2', ['loud', '0']])
     t.eq('&& and ||', sh('true && echo yes; false || echo no; false && echo wrong'), 'yes\nno\n')
     t.ok('globbing', sh('ls /bin/s*').count('/bin/s') > 5 or 'sort' in sh('ls /bin/s*'))
     t.eq('sort', sh('seq 1 3 | sort -r'), '3\n2\n1\n')
@@ -197,5 +198,5 @@ def net_lease(t):
     r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
-    import test_desktop, test_live, test_install, test_users, test_apps, test_developer # they add their groups
+    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries # they add their groups
     main()

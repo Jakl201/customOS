@@ -104,7 +104,7 @@ static void t_disks(void) { /* nothing is claimed here: this test may run on a r
     struct diskstart start = {.key = DISK_KEY};
     guid_text(id, esp);
     CHECK(!strcmp(id, "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"));
-    CHECK(crc32(0, "123456789", 9) == 0xCBF43926 && crc32(crc32(0, "1234", 4), "56789", 5) == 0xCBF43926 && crc32(0, "", 0) == 0);
+    CHECK(crc32_sum(0, "123456789", 9) == 0xCBF43926 && crc32_sum(crc32_sum(0, "1234", 4), "56789", 5) == 0xCBF43926 && crc32_sum(0, "", 0) == 0);
     int n = (int)SC(disk, DISK_FIND, d, 32);
     CHECK(n >= 0 && SC(disk, DISK_FIND, d, 0) == 0 && (!n || SC(disk, DISK_FIND, (void *)main, 32) == -EFAULT));
     CHECK(SC(disk, 99, 0, 0) == (root() ? -EINVAL : -EPERM) && SC(disk, DISK_OPEN, "sata99") == (root() ? -ENODEV : -EPERM) && SC(disk, DISK_OPEN, 0x10) == (root() ? -EFAULT : -EPERM) && SC(disk, DISK_FLUSH, 63) == -EBADF && SC(disk, DISK_FLUSH, 1) == -EINVAL);
@@ -129,6 +129,11 @@ static void t_disks(void) { /* nothing is claimed here: this test may run on a r
         CHECK(!close(fd));
     }
 }
+static int next_msg(int fd, struct msg *m, u64 ms) { /* but not that some other program has ended meanwhile, which a port with PORT_EXITS is told as well */
+    int e;
+    while (!(e = port_recv(fd, m, ms)) && m->type == MSG_PROC_EXIT);
+    return e;
+}
 static void t_ipc(void) {
     int p[2];
     char b[16];
@@ -151,8 +156,8 @@ static void t_ipc(void) {
     CHECK(!port_open(&po, "utest", PORT_EXITS) && port_find("utest") == po.id);
     struct port dupe;
     CHECK(port_open(&dupe, "utest", 0) == -EEXIST);
-    CHECK(port_recv(po.fd, &r, 0) == -EAGAIN && port_recv(po.fd, &r, 10) == -ETIMEDOUT);
-    CHECK(!port_send(po.id, &m) && !port_recv(po.fd, &r, 100) && r.q[0] == 77 && r.pid == getpid());
+    CHECK(next_msg(po.fd, &r, 0) == -EAGAIN && next_msg(po.fd, &r, 10) == -ETIMEDOUT);
+    CHECK(!port_send(po.id, &m) && !next_msg(po.fd, &r, 100) && r.q[0] == 77 && r.pid == getpid());
     int id = (int)SC(shm_create, 100000);
     CHECK(id > 0);
     i64 a1 = SC(shm_map, id), a2 = SC(shm_map, id);
@@ -223,7 +228,7 @@ static int original(void) {
     if (fd < 0 || !sum) die("utest: this is not the live system");
     if (w >= 0) CHECK(write(w, b, 512) < 0);
     CHECK(write(fd, b, 512) < 0 && end > 1 << 20 && seek(fd, 0, SEEK_SET) == 0);
-    while ((n = read(fd, b, sizeof b)) > 0) { crc = crc32(crc, b, (size_t)n); size += n; }
+    while ((n = read(fd, b, sizeof b)) > 0) { crc = crc32_sum(crc, b, (size_t)n); size += n; }
     CHECK(size == end && seek(fd, end - 100, SEEK_SET) == end - 100 && read(fd, b, 4096) == 100 && read(fd, b, 4096) == 0);
     CHECK(seek(fd, 1024, SEEK_SET) == 1024 && read(fd, b, 8) == 8);
     CHECK(SC(mmap, 0) == -ENOMEM && crc == (u32)strtol(sum + 4, NULL, 16));

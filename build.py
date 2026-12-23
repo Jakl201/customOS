@@ -29,7 +29,7 @@ WARN = '-Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-sign-compare -Wno-miss
 COMMON = '-std=gnu17 -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing -O2 -g -Iinclude'.split() + WARN
 LOADER = '-target x86_64-unknown-windows -fshort-wchar -mno-red-zone -mno-stack-arg-probe -mgeneral-regs-only'.split()
 KERNEL = '-target x86_64-unknown-none-elf -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fno-pic -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -Ikernel/include -Ilib'.split()
-USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DXEV_USER -Iuser/lib -Isdk/libc -ffunction-sections -fdata-sections'.split()
+USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DXEV_USER -Iuser/lib -Iuser/lib/picture -Isdk/libc -ffunction-sections -fdata-sections'.split()
 
 class Build:
     def __init__(self):
@@ -90,6 +90,8 @@ def sdk_files(to):
     want = {'include/' + n: 'user/lib/' + n for n in ('xev.h', 'gfx.h', 'gui.h', 'code.h', 'debug.h', 'project.h')}
     want.update({'include/xevyron/' + os.path.basename(f): f for f in glob.glob('include/xevyron/*.h') if os.path.basename(f) not in ('boot.h', 'novafs.h', 'splash.h', 'init.h')})
     want.update({os.path.relpath(f, 'sdk').replace('\\', '/'): f for d in ('include', 'templates', 'examples') for f in glob.glob('sdk/%s/**/*' % d, recursive=True) if os.path.isfile(f)})
+    import libraries
+    want.update({'include/' + n: f for n, f in libraries.headers().items()})
     want.update({'include/' + os.path.relpath(f, 'sdk/libc').replace('\\', '/'): f for f in glob.glob('sdk/libc/**/*.h', recursive=True)})
     for name, src in want.items():
         out = to + '/' + name
@@ -97,7 +99,7 @@ def sdk_files(to):
     for d, _, files in os.walk(to):
         for f in files:
             name = os.path.relpath(os.path.join(d, f), to).replace('\\', '/')
-            if name not in want and name != 'lib/xev.lib': os.remove(os.path.join(d, f))
+            if name not in want and not name.startswith('lib/'): os.remove(os.path.join(d, f))
 
 def main():
     if '--clean' in sys.argv:
@@ -133,17 +135,34 @@ def main():
         for d in sorted(glob.glob('user/%s/*/' % kind)): # multi-file programs live in a directory
             srcs = sorted(glob.glob(d + '*.c'))
             if srcs: progs.append((kind, os.path.basename(d.rstrip('/\\')), [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in srcs]))
+    import libraries
+    third = {n: [b.obj(s, 'third', libraries.FLAGS + fl) for s in src] for n, (_, _, src, fl) in libraries.LIBRARIES.items()} # of other projects; each becomes an archive, so programs take only what they call
     b.compile_all()
 
     efi = OUT + '/loader.efi'; kern = OUT + '/kernel.elf'
     b.ld([b.link, '/subsystem:efi_application', '/entry:efi_main', '/nodefaultlib', '/out:' + efi] + loader, efi, loader)
     b.ld([b.lld, '-T', 'kernel/kernel.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', kern] + kobj, kern, kobj + ['kernel/kernel.ld'])
+    archives = []
+    for n, objs in third.items():
+        a = '%s/obj/third/lib%s.a' % (OUT, n); archives.append(a)
+        if b.stale(a, objs + ['tools/libraries.py']):
+            if os.path.exists(a): os.remove(a)
+            b.run([tool('llvm-ar'), 'rcs', a] + objs)
     for kind, name, objs in progs:
         out = '%s/%s/%s' % (root, kind, name); dbg = OUT + '/obj/user/' + name + '.elf'
-        b.ld([b.lld, '-T', 'user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', dbg] + objs + ulib, dbg, objs + ulib + ['user/user.ld'])
+        b.ld([b.lld, '-T', 'user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '-o', dbg] + objs + ulib + ['--start-group'] + archives + ['--end-group'], dbg, objs + ulib + archives + ['user/user.ld'])
         if b.stale(out, [dbg]): b.run([tool('llvm-objcopy'), '--strip-all', dbg, out])
     lib = root + '/sys/sdk/lib/xev.lib'; os.makedirs(os.path.dirname(lib), exist_ok=True) # what programs of xcc are linked with
     b.ld([b.lld, '-T', 'sdk/xev.ld', '-z', 'max-page-size=4096', '-static', '-nostdlib', '-o', lib] + ulib, lib, ulib + ['sdk/xev.ld'])
+    for n, (base, needs, _, _) in libraries.LIBRARIES.items(): # the same for these: each has its own place in memory
+        l = '%s/sys/sdk/lib/%s.lib' % (root, n); under = [root + '/sys/sdk/lib/%s.lib' % x for x in ['xev'] + needs]
+        script = '%s/obj/third/%s.ld' % (OUT, n); text = open('sdk/lib.ld').read().replace('BASE;', '%#x;' % base)
+        if not os.path.exists(script) or open(script).read() != text: open(script, 'w', newline='\n').write(text)
+        b.ld([b.lld, '-T', script, '-z', 'max-page-size=4096', '-static', '-nostdlib', '--strip-debug', '-o', l] + ['--just-symbols=' + x for x in under] + third[n], l, third[n] + under + [script])
+    text = '# name, then the others it needs. xcc takes what a program calls\n' + ''.join(' '.join([n] + l[1]) + '\n' for n, l in libraries.LIBRARIES.items())
+    open(root + '/sys/sdk/lib/libs.list', 'w', newline='\n').write(text)
+    os.makedirs(root + '/sys/licenses', exist_ok=True)
+    for n, f in libraries.LICENSES.items(): shutil.copyfile(f, root + '/sys/licenses/' + n)
     sdk_files(root + '/sys/sdk')
     for kind in ('bin', 'apps'): # drop programs whose source is gone
         for f in os.listdir(root + '/' + kind):

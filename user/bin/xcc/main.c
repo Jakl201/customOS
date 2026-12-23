@@ -2,7 +2,7 @@
 #include "xcc.h"
 
 int main(int argc, char **argv) {
-    const char *out = NULL, *files[256], *lib = "/sys/sdk/lib/xev.lib", *sys = "/sys/sdk/include";
+    const char *out = NULL, *files[256], *lib = LIBRARIES "/xev.lib", *sys = "/sys/sdk/include";
     char name[PATH_MAX];
     int n = 0;
     bool debug = true, quiet = true, check = false;
@@ -18,6 +18,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "-s")) debug = false;
         else if (!strcmp(a, "-v")) quiet = false;
         else if (!strcmp(a, "-c")) check = true;
+        else if (!strncmp(a, "-l", 2) || !strncmp(a, "-L", 2) || !strncmp(a, "-O", 2) || !strncmp(a, "-W", 2) || !strcmp(a, "-g") || !strncmp(a, "-std=", 5) || !strcmp(a, "-pthread")) continue; /* Makefiles of others say this; libraries are found without it */
         else die("xcc: unknown option %s", a);
     }
     if (!n) die("usage: xcc [-o PROGRAM] [-I FOLDER] [-D NAME[=VALUE]] [-s] [-c] [-v] FILE.c...\n"

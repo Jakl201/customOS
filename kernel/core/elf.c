@@ -7,7 +7,7 @@ int elf_load(struct vmspace *vm, const u8 *img, size_t size, u64 *entry) {
     const struct elf64_ehdr *eh = (const void *)img;
     if (size < sizeof *eh || *(const u32 *)img != ELF_MAGIC || eh->ident[4] != 2 ||
         eh->machine != EM_X86_64 || eh->type != ET_EXEC || eh->phentsize != sizeof(struct elf64_phdr) ||
-        eh->phoff > size || eh->phnum > 16 || eh->phnum * sizeof(struct elf64_phdr) > size - eh->phoff)
+        eh->phoff > size || eh->phnum > 40 || eh->phnum * sizeof(struct elf64_phdr) > size - eh->phoff)
         return -ENOEXEC;
     const struct elf64_phdr *ph = (const void *)(img + eh->phoff);
     for (int i = 0; i < eh->phnum; i++) {

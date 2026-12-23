@@ -122,6 +122,18 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *Three checks failed in one full run* and never when repeated: twice the double click on the emulated machine, once the load of the processor. The computer was compiling at the same time. They depend on real time and are only reliable when nothing else is running.
    - *A test that was wrong for a long time:* a file that never stops growing should keep the installer from copying. It was written with `yes`, which fills the disk within seconds and then stands still. On a busy computer the installer came after that, and rightly succeeded.
    - Not tested in any way: a physical computer; source code of other projects with the C library or the compiler.
+16. **Libraries of others, version 0.7.** Goal: bring the first software of other projects to the system, and with it PNG and JPEG.
+   - *The C library was good enough.* zlib, libpng, libjpeg-turbo and FreeType, together about 160 source files, compiled at the first attempt, without a changed line. Their own test programs were the harder question, and they pass: checksums that the projects state for their results, thousands of conversions that libpng calculates twice, damaged files. FreeType draws the same letters, point for point, as the FreeType inside Python's Pillow.
+   - *What was missing* was elsewhere. The shell did not know `2>&1`, which every test script uses. Both zlib and the library of the system had a function `crc32`; the one of the system has a new name. And `xcc` could link one library only.
+   - *A test that proved nothing.* One check looked for the colour of a photo on a web page and passed, although the page was not there yet: the wallpaper had the same colour. It was found by looking at the screenshot. The check now asks where the picture lies on the page, and compares it with what is beside it.
+   - *A limit that was wrong.* The loss of a written JPEG was above the limit of the test. Pillow loses exactly the same with the same quality, so the test compares with Pillow now, not with a number that was guessed.
+   - *Screenshots became slow.* Packing one as PNG took 160 ms, and in a full run of the tests the notification came too late once. It is written in its own thread, and with libpng's quick setting it takes 23 ms.
+   - *Failures that came once.* Each of the first three full runs had one to three failures, every time others. Looked at one by one:
+     - The notification of a screenshot came late, see above.
+     - `utest` waited for "no message" at a port that is also told when any program ends. If one ended in these 10 ms, it failed, rightly. It leaves these messages out now.
+     - QEMU got no memory for one machine, because eight ran at once.
+     - The kernel took the oldest clock instead of the ACPI timer, because the timer seemed to stand still for 30 ms while it was measured. This is what the fallback is for, and the time was right. On a machine that had to wait for the processor for 53 ms the test of the scheduler failed. Both only happened with other machines running beside, and never in repetitions alone.
+   - Not tested: TurboJPEG, which is not included, and fonts from outside the tests of FreeType except Aileron.
 
 ### Not explained yet
 

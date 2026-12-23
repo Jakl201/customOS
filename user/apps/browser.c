@@ -1,5 +1,6 @@
 /* Web Viewer: reads pages over HTTP or from the disk and lays out basic HTML: text, lists, tables, forms, bitmaps. */
 #include <gui.h>
+#include <picture.h>
 
 enum kind { WORD, FIELD, BUTTON, PICTURE, BULLET, BREAK, PARA, RULE, IN, OUT, PRE, PRE_END, QUOTE, QUOTE_END, CENTER, CENTER_END, TABLE, ROW, CELL, CELL_END, TABLE_END };
 enum { S_BOLD = 1, S_ITALIC = 2, S_MONO = 4, S_CODE = 8, S_KEY = 16, S_SMALL = 32, S_MUTED = 64, S_DATA = 128 };
@@ -11,7 +12,8 @@ static int nlinks, sel_a = -1, sel_b = -1;
 static struct { char name[40]; int item; } anchors[128];
 static struct form { char action[512]; bool post; } forms[16];
 static struct input { int form; bool hidden; char name[48], value[160]; } inputs[64];
-static struct pic { char url[512]; struct canvas c; bool asked; } pics[24];
+static struct pic { char url[512]; struct canvas c, fit; bool asked; } pics[24]; /* fit: the copy that is as wide as the page allows */
+static int widest = 720;                                 /* no picture is wider than the text */
 static int nanchors, nforms, ninputs, npics;
 
 /* ---- reading HTML ---- */
@@ -117,7 +119,7 @@ static void parse(const char *p, size_t len, bool html, char *title, size_t tcap
     bool body = !html, in_title = false;
     size_t tl = 0;
     for (int i = 0; i < nlinks; i++) free(links[i]);
-    for (int i = 0; i < npics; i++) canvas_free(&pics[i].c);
+    for (int i = 0; i < npics; i++) { canvas_free(&pics[i].c); canvas_free(&pics[i].fit); }
     memset(pics, 0, sizeof pics);
     n = nlinks = nanchors = nforms = ninputs = npics = ntab = 0;
     laid_w = sel_a = sel_b = -1;
@@ -239,8 +241,8 @@ static void parse(const char *p, size_t len, bool html, char *title, size_t tcap
             }
             else if (T_("img") && !close) {
                 char src[512];
-                size_t k = attr(rest, g, "src", src, sizeof src) ? strlen(src) : 0;
-                if (k > 4 && !strcasecmp(src + k - 4, ".bmp") && npics < (int)ARRAY_LEN(pics)) { strlcpy(pics[npics].url, src, sizeof pics->url); struct item *i = inl(PICTURE); i->end = npics++; }
+                if (!attr(rest, g, "src", src, sizeof src)) *src = 0;
+                if (picture_name(src) && npics < (int)ARRAY_LEN(pics)) { strlcpy(pics[npics].url, src, sizeof pics->url); struct item *i = inl(PICTURE); i->end = npics++; }
                 else if (attr(rest, g, "alt", v, sizeof v) && *v) { S.small++; S.italic++; end_word(); for (const char *c = v; *c;) { u32 ch = utf8_next(&c); if (ch == ' ') { end_word(); S.sp = 1; } else put(ch); } S.small--; S.italic--; end_word(); }
             }
             else if (one_of(t, l, "section article header footer nav main aside figure figcaption details summary fieldset legend tbody thead")) { if (!ntab) block(BREAK); }
@@ -284,7 +286,7 @@ static void extent(const struct item *t, int *up, int *down) {
 static void measure(struct item *t) {
     if (t->kind == WORD) t->w = text_wn(font_of(t), t->s, t->len) + (t->style & S_KEY ? 12 : 0);
     else if (t->kind == BUTTON) t->w = text_w(F_MED, inputs[t->link].value) + 34;
-    else if (t->kind == PICTURE) { const struct canvas *c = &pics[t->end].c; t->w = c->px ? c->w : 32; t->h = c->px ? c->h : 32; }
+    else if (t->kind == PICTURE) { const struct canvas *c = &pics[t->end].c; t->w = c->px ? MIN(c->w, widest) : 32; t->h = c->px ? MAX(1, (int)((i64)c->h * t->w / c->w)) : 32; }
 }
 static int space(const struct item *t) { struct item plain = {.style = 0}; return t->sp ? t->kind == WORD ? t->sp * text_w(font_of(t->style & (S_CODE | S_KEY) && t->sp == 1 ? &plain : t), " ") : Z(6) : 0; }
 static int line(int a, int b, int y, int shift) { /* places what stands in one line; returns where the next one starts */
@@ -423,9 +425,7 @@ static void worker(void *arg) {
     if (!strncmp(j->url, "file://", 7)) { j->body = read_file(j->url + 7, &j->len); j->code = j->body ? 200 : -ENOENT; }
     else j->code = http_get(j->url, sizeof j->url, &j->body, &j->len);
     if (j->pic >= 0 && j->code == 200) { /* pictures are decoded here too */
-        char tmp[40];
-        snprintf(tmp, sizeof tmp, "/tmp/.web%d.%d", getpid(), j->gen);
-        if (!write_file(tmp, j->body, j->len)) { if (!bmp_load(tmp, &j->c)) j->c.px = NULL; unlink(tmp); }
+        if (!picture_decode(j->body, j->len, 1600, &j->c)) j->c.px = NULL;
     }
 }
 static struct job *request(const char *u, int pic) {
@@ -498,7 +498,7 @@ static void navigate(const char *u, bool push) {
 }
 static void go(int d) { if (hi + d < 0 || hi + d >= nh) return; if (hi >= 0) hist[hi].off = off; hi += d; int o = hist[hi].off; char u[1024]; strlcpy(u, hist[hi].url, sizeof u); navigate(u, false); hist[hi].off = o; want_off = o; }
 static void finish(struct job *j) {
-    if (j->pic >= 0) { if (j->gen == gen && j->c.px) { canvas_free(&pics[j->pic].c); pics[j->pic].c = j->c; j->c.px = NULL; laid_w = -1; } canvas_free(&j->c); free(j->body); app_redraw(); return; }
+    if (j->pic >= 0) { if (j->gen == gen && j->c.px) { canvas_free(&pics[j->pic].c); canvas_free(&pics[j->pic].fit); pics[j->pic].c = j->c; j->c.px = NULL; laid_w = -1; } canvas_free(&j->c); free(j->body); app_redraw(); return; }
     if (j->gen != gen) { free(j->body); return; }
     loading = at_start = false;
     strlcpy(url, j->url, sizeof url);
@@ -617,7 +617,7 @@ static void draw(struct ui *u, struct rect v) {
             if (!t->len) g_disc(&u->c, (float)x - (float)Z(13), (float)y - (float)Z(5), (float)Z(25) / 10, T.muted);
             else { char b[12]; int f = FT(REGULAR, 150 * zoom / 100), w; snprintf(b, sizeof b, "%d.", t->len); w = text_w(f, b); g_text(&u->c, f, x - w - Z(8), y - font_get(f)->ascent, b, T.muted); }
             break;
-        case PICTURE: g_note(&u->c, R(x, y, t->w, t->h), ":picture", -1); if (y + t->h > 0) { if (pics[t->end].c.px) g_over_round(&u->c, R(x, y, t->w, t->h), 8, x, y, &pics[t->end].c, R(0, 0, t->w, t->h), 255); else sym_draw(&u->c, "photo", (float)x + 16, (float)y + 16, 22, T.faint); } break;
+        case PICTURE: g_note(&u->c, R(x, y, t->w, t->h), ":picture", -1); if (y + t->h > 0) { struct pic *p = &pics[t->end]; const struct canvas *c = &p->c; if (c->px && c->w != t->w) { if (p->fit.w != t->w) { canvas_free(&p->fit); p->fit = canvas_scaled(c, t->w, t->h); } c = &p->fit; } if (c->px) g_over_round(&u->c, R(x, y, t->w, t->h), 8, x, y, c, R(0, 0, t->w, t->h), 255); else sym_draw(&u->c, "photo", (float)x + 16, (float)y + 16, 22, T.faint); } break;
         case FIELD: if (y > TOOL_H - 30 && ui_field(u, R(x, y, t->w, 30), inputs[t->link].value, sizeof inputs->value, NULL) == 2) { submit(t->link); return; } break;
         case BUTTON: if (y > TOOL_H - 30 && ui_button(u, R(x, y, t->w, 30), inputs[t->link].value)) { submit(t->link); return; } break;
         case WORD: {
@@ -756,6 +756,7 @@ static void frame(struct ui *u) {
     struct rect v = R(0, TOOL_H, u->w, u->h - TOOL_H), old = u->c.clip;
     int col = MIN(v.w - 64, Z(740));
     if (page && laid_w != col) {
+        widest = MAX(col, 40);
         int keep = nearest(0, off + 30), was = keep >= 0 ? it[keep].y - off : 0;
         S.pre = n && it[0].style & S_MONO && !(it[0].style & S_CODE); /* plain text: empty lines have the height of the text */
         height = lay(0, n, 0, col, 24, 0) + 40;

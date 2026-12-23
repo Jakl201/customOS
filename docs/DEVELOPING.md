@@ -63,7 +63,7 @@ It has these limits:
 
 `__XCC__` and `__xevyron__` are defined. C++ and Rust cannot be compiled.
 
-Every program contains the library, which makes the smallest one about 300 KB.
+Every program contains the library, which makes the smallest one about 300 KB. zlib, libpng, libjpeg-turbo, FreeType and `<picture.h>` are added when a program calls them; no option is needed.
 
 ## The debugger
 

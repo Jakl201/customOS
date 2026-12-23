@@ -32,7 +32,7 @@ permissions=sound
 | `version` | Shown, and compared by eye. Without it: 1.0 |
 | `author`, `description` | Shown before the installation |
 | `category` | `Productivity`, `Creativity`, `Utilities`, `Games`, `System` or `Other`; another word makes a category of its own |
-| `icon` | `tile:SYMBOL:RRGGBB`, a white symbol on a coloured tile, or the name of a BMP file in the folder, best with 256 × 256 pixels |
+| `icon` | `tile:SYMBOL:RRGGBB`, a white symbol on a coloured tile, or the name of a PNG, JPEG or BMP file in the folder, best with 256 × 256 pixels |
 | `types` | Endings of files it opens, separated by commas. The Finder offers the application for such files, and opens them with it if the system has nothing for them. |
 | `permissions` | See below |
 | `widget` | See below; there may be several lines |

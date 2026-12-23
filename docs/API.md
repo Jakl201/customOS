@@ -8,6 +8,8 @@ Every program contains the same library. The headers in `/sys/sdk/include` are t
 | `<xev.h>` | The system itself: files, processes, threads, memory, settings, messages, sound, network |
 | `<gfx.h>` | Drawing: shapes, paths, text, pictures, glass |
 | `<gui.h>` | Windows, controls, menus, widgets, applications; includes the two above |
+| `<picture.h>` | Pictures in files: PNG, JPEG, BMP |
+| `<zlib.h>`, `<png.h>`, `<jpeglib.h>`, `<ft2build.h>` | Libraries of other projects: zlib 1.4, libpng 1.6.59, libjpeg-turbo 3.2.2, FreeType 2.15.0 |
 | `<code.h>` | A field for long texts and program code |
 | `<debug.h>` | A debugger as a library |
 | `<project.h>` | Projects of Studio and `xdev` |
@@ -15,6 +17,22 @@ Every program contains the same library. The headers in `/sys/sdk/include` are t
 ## Errors
 
 Functions of `<xev.h>` return a negative error number: `-ENOENT`, `-EACCES`. There is no `errno` for them. `strerror(e)` gives the short text, `error_text(e)` a sentence for people. The POSIX headers follow POSIX: `-1` and `errno`.
+
+## Pictures
+
+```c
+#include <gui.h>
+#include <picture.h>
+
+struct canvas c;
+if (picture_load("/home/Pictures/photo.jpg", &c)) {
+    g_over(&u->c, 20, 60, &c, R(0, 0, c.w, c.h), 255);
+    picture_save("/home/Pictures/photo.png", &c);
+    canvas_free(&c);
+}
+```
+
+`picture_small(path, 256, &c)` is made for thumbnails, `picture_decode` takes data from memory, for example from the network. The libraries below can be used directly as well; their documentation applies unchanged. `xcc` finds all of them without an option.
 
 ## A window
 

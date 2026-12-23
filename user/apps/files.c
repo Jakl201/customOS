@@ -1,5 +1,6 @@
 /* Finder: folders as icons or as a list, search, Recents, Trash, drag and drop, previews and the information window. */
 #include <gui.h>
+#include <picture.h>
 
 #define SIDE 188
 #define LEFT (SIDE_INSET + SIDE + 8)    /* the content starts here */
@@ -347,7 +348,7 @@ static void thumb_load(u64 now) { /* one per frame */
     free(t->path);
     canvas_free(&t->c);
     *t = (struct thumb){strdup(want->path), want->mtime, now, {0}};
-    if (bmp_load(want->path, &full)) {
+    if (picture_small(want->path, 128, &full)) {
         float k = 64.f / (float)MAX(full.w, full.h);
         t->c = canvas_scaled(&full, k < 1 ? (int)((float)full.w * k + .5f) : full.w, k < 1 ? (int)((float)full.h * k + .5f) : full.h);
         canvas_free(&full);
@@ -756,7 +757,7 @@ static void quick_look(struct ui *u) {
         canvas_free(&pic);
         strlcpy(shown, i->path, sizeof shown);
         struct canvas full;
-        if (!strcmp(ic, "picture") && bmp_load(i->path, &full)) {
+        if (!strcmp(ic, "picture") && picture_small(i->path, MAX(u->w, u->h), &full)) {
             float k = MIN((float)(u->w - 120) / (float)full.w, (float)(u->h - 150) / (float)full.h);
             if (k < 1) { pic = canvas_scaled(&full, (int)((float)full.w * k), (int)((float)full.h * k)); canvas_free(&full); } else pic = full;
         } else if (i->type == FT_FILE && strcmp(ic, "program") && strncmp(i->path, "/apps/", 6) && i->size < 1 << 20) {
@@ -958,6 +959,7 @@ static void latest_widget(struct ui *u) {
 }
 
 int main(int argc, char **argv) {
+    icon_picture = picture_load;
     static const struct widget widgets[] = {{"recent", latest_widget, latest_tick, 5000}};
     int shown = widget_run(widgets, 1, argc, argv);
     if (shown >= 0) return shown;

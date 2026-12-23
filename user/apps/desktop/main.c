@@ -1,5 +1,6 @@
 /* The desktop process: start, session, settings, main loop. */
 #include "desktop.h"
+#include <picture.h>
 #include <xevyron/init.h>
 
 struct appinfo apps[MAX_APPS];
@@ -110,14 +111,32 @@ void session_end(int how) {
     for (int i = 0; i < nz; i++) win_close(z[i]);
 }
 void log_out(void) { session_end(SESSION_LOGOUT); }
+static struct { struct thread th; struct canvas c; char path[64]; int result; bool busy; } shot;
+static void shot_save(void *arg) { /* its own thread: packing a large screen takes longer than a frame */
+    (void)arg;
+    for (int i = 0; i < shot.c.stride * shot.c.h; i++) shot.c.px[i] |= 0xFF000000;
+    shot.result = picture_save_quick(shot.path, &shot.c);
+}
+static bool shot_tick(void) {
+    if (!shot.busy) return false;
+    if (!shot.th.done) return true;
+    thread_join(&shot.th);
+    canvas_free(&shot.c);
+    shot.busy = false;
+    toast_from("tile:photo:3FA9F5", shot.result ? "The screenshot was not saved" : "Screenshot saved", shot.result ? error_text(shot.result) : path_base(shot.path));
+    return false;
+}
 void screenshot(void) {
-    char p[64];
+    if (shot.busy) return;
     struct date m;
     time_split(time_now() + timezone_offset(), &m);
     mkdir("/home/Pictures");
-    snprintf(p, sizeof p, "/home/Pictures/Screenshot %04d-%02d-%02d %02d.%02d.%02d.bmp", m.year, m.mon, m.day, m.hour, m.min, m.sec);
-    int e = bmp_save(p, &scr);
-    toast_from("tile:photo:3FA9F5", e ? "The screenshot was not saved" : "Screenshot saved", e ? error_text(e) : path_base(p));
+    snprintf(shot.path, sizeof shot.path, "/home/Pictures/Screenshot %04d-%02d-%02d %02d.%02d.%02d.png", m.year, m.mon, m.day, m.hour, m.min, m.sec);
+    shot.c = canvas_new(scr.w, scr.h);
+    if (!shot.c.px) return;
+    g_blit(&shot.c, 0, 0, &scr, R(0, 0, scr.w, scr.h));
+    shot.busy = true;
+    if (thread_start(&shot.th, shot_save, NULL) < 0) { shot_save(NULL); shot.th.done = 1; shot.th.stack = NULL; }
 }
 static void start_mode(void) { /* apply the resolution chosen in the settings */
     char v[32], *x;
@@ -162,6 +181,7 @@ static int session_tick(void) {
 }
 
 int main(int argc, char **argv) {
+    icon_picture = picture_load;
     login_only = argc > 1 && !strcmp(argv[1], "--login");
     int e = port_open(&P, "desktop", PORT_EXITS | PORT_RIGHTS);
     if (e) die("desktop: %s", e == -EEXIST ? "already running" : strerror(e));
@@ -194,6 +214,7 @@ int main(int argc, char **argv) {
         wait = MIN(wait, windows_tick());
         if (!login_only) wait = MIN(wait, overlay_tick());
         busy |= scene_tick();
+        if (shot_tick()) wait = MIN(wait, 50);
         wait = MIN(wait, panels_run());
         if (hit_dirty) pointer_refresh();
         scene_frame();

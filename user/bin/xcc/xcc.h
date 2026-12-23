@@ -75,6 +75,7 @@ void type_text(const struct type *y, char *out, size_t cap);
 struct reloc { struct reloc *next; int at; struct obj *to; i64 add; };
 struct ref { struct ref *next; struct obj *to; };
 struct obj { /* a variable or a function */
+    int from;                               /* number of the library it is in */
     struct obj *next;
     struct name *name;
     struct type *ty;
@@ -147,5 +148,6 @@ void gen_function(struct obj *f);
 void code_fix(void);                        /* once everything has an address */
 struct linemark { int at, line; struct source *src; };
 extern struct linemark *marks; extern int nmarks;
+#define LIBRARIES "/sys/sdk/lib"
 void library_open(const char *path);        /* all names it offers become known */
 int  link_program(const char *out, bool debug); /* -> size of the file */

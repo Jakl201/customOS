@@ -110,7 +110,7 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 | **System Settings** | Users, applications and their permissions, network, sound, display, appearance, wallpaper, Dock, keyboard and mouse, time, storage |
 | **System Monitor** | Live graphs, processes, devices |
 | **Web Viewer** | Pages over plain HTTP, forms, bookmarks, history |
-| **Paint, Player, Calculator, Snake** | Pictures (BMP), music (WAV), sums with functions, a game |
+| **Paint, Player, Calculator, Snake** | Pictures (PNG, JPEG, BMP), music (WAV), sums with functions, a game |
 | **Install to Disk** | Puts Xevyron OS on a drive; only in the live system |
 
 ### Users and rights
@@ -160,7 +160,7 @@ cd "First Window"
 xdev run
 ```
 
-Part of the system are the C compiler `xcc`, which also compiles the system's own programs and itself, the debugger `xdb`, the project tool `xdev`, the package tool `xpkg`, headers, templates and examples. The library has the interface of Xevyron OS for windows, drawing, sound and network, and standard C with a part of POSIX for programs from other systems. For large or fast C programs `tools/xevcc.py` runs clang on another computer.
+Part of the system are the C compiler `xcc`, which also compiles the system's own programs and itself, the debugger `xdb`, the project tool `xdev`, the package tool `xpkg`, headers, templates and examples. The library has the interface of Xevyron OS for windows, drawing, sound and network, and standard C with a part of POSIX for programs from other systems. zlib, libpng, libjpeg-turbo and FreeType are there too; `xcc` links them by itself when a program calls them. For large or fast C programs `tools/xevcc.py` runs clang on another computer.
 
 Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
@@ -180,7 +180,7 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 - Files on the drive are not encrypted, and packages are not signed.
 - `xcc` compiles C only and optimises little.
 - No encryption. The Web Viewer opens `http` pages only, without scripts or style sheets. Most of today's web needs `https`; for those pages it offers a simplified version through [FrogFind](http://frogfind.com), a service that reads them and passes them on without encryption.
-- Pictures are BMP only, sounds WAV only.
+- Pictures: PNG, JPEG and BMP; no GIF, WebP or SVG. Sounds are WAV only.
 
 The full list is in [TODO.md](TODO.md).
 
@@ -196,4 +196,15 @@ The full list is in [TODO.md](TODO.md).
 
 ## Typefaces
 
-Two free typefaces are included, converted to the font format of Xevyron OS: **Aileron** by Sora Sagano (CC0, no rights reserved) and **JetBrains Mono** (Copyright 2020 The JetBrains Mono Project Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt)). Everything else, including logo, icons, wallpapers and sounds, was made for Xevyron OS.
+Two free typefaces are included, converted to the font format of Xevyron OS: **Aileron** by Sora Sagano (CC0, no rights reserved) and **JetBrains Mono** (Copyright 2020 The JetBrains Mono Project Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt)).
+
+## Software of others
+
+The system uses four libraries of other projects, unchanged. Their sources, licences and exact versions are in [third_party](third_party/README.md), and every installation carries the licences in `/sys/licenses`:
+
+- **zlib** 1.4 by Jean-loup Gailly and Mark Adler
+- **libpng** 1.6.59 by the PNG Reference Library Authors
+- **libjpeg-turbo** 3.2.2. This software is based in part on the work of the Independent JPEG Group.
+- **FreeType** 2.15.0. Portions of this software are copyright © 1996-2026 The FreeType Project (www.freetype.org). All rights reserved.
+
+Everything else, including logo, icons, wallpapers and sounds, was made for Xevyron OS.

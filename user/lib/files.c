@@ -25,7 +25,7 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
 static const struct { const char *ext, *icon, *kind; } kinds[] = {
     {"txt", "text", "Plain Text"}, {"md", "text", "Markdown Document"}, {"log", "text", "Log File"}, {"csv", "text", "Table"},
     {"c", "code", "C Source"}, {"h", "code", "C Header"}, {"asm", "code", "Assembly Source"}, {"py", "code", "Python Script"}, {"sh", "code", "Shell Script"}, {"json", "code", "JSON Data"},
-    {"html", "web", "Web Page"}, {"htm", "web", "Web Page"}, {"bmp", "picture", "Bitmap Image"}, {"wav", "tile:music:F2437F", "Sound"},
+    {"html", "web", "Web Page"}, {"htm", "web", "Web Page"}, {"bmp", "picture", "Bitmap Image"}, {"png", "picture", "PNG Image"}, {"jpg", "picture", "JPEG Image"}, {"jpeg", "picture", "JPEG Image"}, {"wav", "tile:music:F2437F", "Sound"},
     {"xapp", "tile:package:B07B45", "Application Package"}, {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
 };
 static int kind_of(const char *path) {
@@ -115,10 +115,7 @@ void date_label(char *out, size_t cap, i64 t) {
 }
 
 /* ---- pictures (24/32-bit uncompressed BMP) ---- */
-bool bmp_load(const char *path, struct canvas *c) {
-    size_t n;
-    u8 *d = read_file(path, &n);
-    if (!d) return false;
+bool bmp_decode(const u8 *d, size_t n, struct canvas *c) {
     bool ok = false;
     if (n > 54 && d[0] == 'B' && d[1] == 'M') {
         u32 off; i32 w, h; u16 bpp; u32 comp;
@@ -135,6 +132,12 @@ bool bmp_load(const char *path, struct canvas *c) {
             ok = c->px != NULL;
         }
     }
+    return ok;
+}
+bool bmp_load(const char *path, struct canvas *c) {
+    size_t n;
+    u8 *d = read_file(path, &n);
+    bool ok = d && bmp_decode(d, n, c);
     free(d);
     return ok;
 }

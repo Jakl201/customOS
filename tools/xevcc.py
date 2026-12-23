@@ -16,7 +16,7 @@ import build                                    # goes to ROOT
 os.chdir(HERE)
 
 FLAGS = ['-target', 'x86_64-unknown-none-elf', '-nostdlibinc', '-fno-pic', '-fno-stack-protector', '-fno-asynchronous-unwind-tables', '-fno-math-errno', '-ffp-contract=off', '-ffunction-sections', '-fdata-sections',
-         '-D__xevyron__=1', '-DXEV_USER', '-I' + ROOT + '/sdk/libc', '-I' + ROOT + '/user/lib', '-I' + ROOT + '/include']
+         '-D__xevyron__=1', '-DXEV_USER', '-I' + ROOT + '/sdk/libc', '-I' + ROOT + '/user/lib', '-I' + ROOT + '/include'] + [x for d in ('user/lib/picture', 'third_party/config', 'third_party/zlib', 'third_party/libpng', 'third_party/libjpeg-turbo/src', 'third_party/freetype/include') for x in ('-idirafter', ROOT + '/' + d)] # the last ones: a project may bring its own
 TAKES = {'-I', '-D', '-U', '-include', '-isystem', '-x', '-MF', '-MT', '-MQ', '-Xclang'}  # options whose value may be the next word
 
 def library():
@@ -45,7 +45,7 @@ def compile_link(args):
             o = '%s.%d.tmp.o' % (out or 'a.out', n); r = subprocess.call(cc + ['-c', s, '-o', o])
             if r: return r
             made.append(o)
-        return subprocess.call([build.tool('ld.lld'), '-T', ROOT + '/user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '--strip-debug', '-o', out or 'a.out'] + made + objects + library())
+        return subprocess.call([build.tool('ld.lld'), '-T', ROOT + '/user/user.ld', '-z', 'max-page-size=4096', '--gc-sections', '-static', '-nostdlib', '--strip-debug', '-o', out or 'a.out'] + made + objects + library() + ['--start-group'] + sorted(glob.glob(build.OUT + '/obj/third/lib*.a')) + ['--end-group'])
     finally:
         for o in made: os.remove(o)
 

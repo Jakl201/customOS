@@ -211,7 +211,9 @@ const char *file_icon(const char *path, u32 type);
 const char *file_kind(const char *path, u32 type);
 void file_label(const char *path, char *out, size_t cap);    /* name to show: applications without path */
 void open_path(const char *path);               /* with the matching application */
-bool bmp_load(const char *path, struct canvas *c);
+bool bmp_load(const char *path, struct canvas *c);   /* only BMP; <picture.h> reads PNG and JPEG as well */
+extern bool (*icon_picture)(const char *path, struct canvas *c); /* reads the pictures of applications: bmp_load, or picture_load for PNG as well */
+bool bmp_decode(const u8 *data, size_t n, struct canvas *c);
 int  bmp_save(const char *path, const struct canvas *c);
 
 bool next_path(const char **list, char *out, size_t cap); /* takes one line from a list of paths */

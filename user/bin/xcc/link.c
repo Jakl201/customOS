@@ -1,33 +1,68 @@
 /* Everything that is used gets an address; then the program is written: its own parts, the system library as it is, and what a debugger needs. */
 #include "xcc.h"
 #include <xevyron/elf.h>
+#include <string.h>
 
 #define PAGE 4096ull
 struct section { u32 name, type; u64 flags, addr, offset, size; u32 link, info; u64 align, entsize; } PACKED;
 struct symbol { u32 name; u8 info, other; u16 index; u64 value, size; } PACKED;
-static u8 *lib;
-static size_t lib_size;
 
-void library_open(const char *path) {
-    lib = read_file(path, &lib_size);
-    if (!lib) die("xcc: the system library %s is missing", path);
-    const struct elf64_ehdr *h = (const void *)lib;
-    if (lib_size < sizeof *h || *(const u32 *)(const void *)lib != ELF_MAGIC) die("xcc: %s is not a library", path);
-    const struct section *s = (const void *)(lib + h->shoff);
+/* ---- libraries: each is linked to a place of its own already and copied as a whole. Number 0 is the system, the others are in libs.list ---- */
+struct library { char name[24], needs[96]; u8 *p; size_t size; bool used; };
+static struct library libs[16];
+static int nlibs;
+static const struct section *sections(const struct library *l) { return (const void *)(l->p + ((const struct elf64_ehdr *)(const void *)l->p)->shoff); }
+static void load(int number, const char *path) {
+    struct library *l = &libs[number];
+    l->p = read_file(path, &l->size);
+    if (!l->p) die("xcc: the library %s is missing", path);
+    const struct elf64_ehdr *h = (const void *)l->p;
+    if (l->size < sizeof *h || *(const u32 *)(const void *)l->p != ELF_MAGIC) die("xcc: %s is not a library", path);
+    const struct section *s = sections(l);
     for (int i = 0; i < h->shnum; i++) {
         if (s[i].type != 2) continue; /* the table of names */
-        const struct symbol *y = (const void *)(lib + s[i].offset);
-        const char *names = (const char *)lib + s[s[i].link].offset;
+        const struct symbol *y = (const void *)(l->p + s[i].offset);
+        const char *names = (const char *)l->p + s[s[i].link].offset;
         for (u64 k = 1; k < s[i].size / sizeof *y; k++) {
-            if (y[k].info >> 4 != 1 || !y[k].index || !*(names + y[k].name)) continue; /* only the public ones */
+            if (y[k].info >> 4 != 1 || !y[k].index || y[k].index >= 0xFF00 || y[k].other & 3 || !*(names + y[k].name)) continue; /* only the public ones, and none that belong to another library */
+            struct name *n = name_of(names + y[k].name, (int)strlen(names + y[k].name));
+            if (n->lib) continue;
             struct obj *o = zalloc(sizeof *o);
-            o->name = name_of(names + y[k].name, (int)strlen(names + y[k].name));
+            o->name = n;
             o->in_lib = o->defined = true;
             o->func = (y[k].info & 15) == 2;
-            o->addr = y[k].value; o->size = (int)y[k].size;
-            o->name->lib = o;
+            o->addr = y[k].value; o->size = (int)y[k].size; o->from = number;
+            n->lib = o;
         }
     }
+}
+void library_open(const char *path) { nlibs = 1; libs[0].used = true; load(0, path); }
+static void link_with(int i) { /* with everything it needs */
+    char w[24];
+    if (libs[i].used) return;
+    libs[i].used = true;
+    for (const char *p = libs[i].needs; *p;) {
+        p += strspn(p, " ");
+        size_t n = strcspn(p, " ");
+        strlcpy(w, p, MIN(n + 1, sizeof w));
+        p += n;
+        for (int k = 1; k < nlibs; k++) if (!strcmp(libs[k].name, w)) link_with(k);
+    }
+}
+static void more_libraries(void) { /* only when the system does not have a name; reading them takes time */
+    char line[128], path[PATH_MAX];
+    struct reader r = {.fd = open(LIBRARIES "/libs.list", O_RDONLY)};
+    if (r.fd < 0) return;
+    while (read_line(&r, line, sizeof line) && nlibs < (int)ARRAY_LEN(libs)) {
+        if (*line == '#' || !*line) continue;
+        struct library *l = &libs[nlibs];
+        size_t n = strcspn(line, " ");
+        strlcpy(l->name, line, MIN(n + 1, sizeof l->name));
+        strlcpy(l->needs, line + n, sizeof l->needs);
+        snprintf(path, sizeof path, LIBRARIES "/%s.lib", l->name);
+        load(nlibs++, path);
+    }
+    close(r.fd);
 }
 
 /* ---- what is used ---- */
@@ -75,7 +110,8 @@ int link_program(const char *out, bool debug) {
     find_used(mn->ext);
     bool missing = false;
     for (struct obj *o = globals; o; o = o->next) if (o->live && !o->defined) {
-        if (o->name && o->name->lib) { o->addr = o->name->lib->addr; continue; }
+        if (o->name && !o->name->lib && nlibs == 1) more_libraries();
+        if (o->name && o->name->lib) { o->addr = o->name->lib->addr; link_with(o->name->lib->from); continue; }
         warn_at(o->at, "'%s' is used, but nobody defines it", o->name ? o->name->s : "?");
         missing = true;
     }
@@ -107,9 +143,8 @@ int link_program(const char *out, bool debug) {
     code_fix();
 
     struct buffer f = {0}, syms = {0}, names = {0};
-    const struct elf64_ehdr *lh = (const void *)lib;
-    const struct elf64_phdr *lp = (const void *)(lib + lh->phoff);
-    struct elf64_phdr ph[16];
+    const struct elf64_ehdr *lh = (const void *)libs[0].p;
+    struct elf64_phdr ph[40];
     int n = 0;
     add(&f, NULL, PAGE);
     #define SEGMENT(fl, va, data, size, mem) do { if ((mem) > 0) { \
@@ -118,7 +153,11 @@ int link_program(const char *out, bool debug) {
     SEGMENT(PF_R | PF_X, BASE + PAGE, code, (size_t)ncode, (u64)ncode);
     SEGMENT(PF_R, at[0], part[0].p, part[0].n, part[0].n);
     SEGMENT(PF_R | PF_W, at[1], part[1].p, part[1].n, bss_end - at[1]);
-    for (int i = 0; i < lh->phnum && n < 15; i++) if (lp[i].type == PT_LOAD) SEGMENT(lp[i].flags, lp[i].vaddr, lib + lp[i].offset, lp[i].filesz, lp[i].memsz);
+    for (int k = 0; k < nlibs; k++) {
+        const struct elf64_phdr *lp = (const void *)(libs[k].p + ((const struct elf64_ehdr *)(const void *)libs[k].p)->phoff);
+        for (int i = 0; libs[k].used && i < ((const struct elf64_ehdr *)(const void *)libs[k].p)->phnum && n < (int)ARRAY_LEN(ph); i++)
+            if (lp[i].type == PT_LOAD) SEGMENT(lp[i].flags, lp[i].vaddr, libs[k].p + lp[i].offset, lp[i].filesz, lp[i].memsz);
+    }
 
     if (debug) {
         static struct source *files[512];
@@ -146,13 +185,16 @@ int link_program(const char *out, bool debug) {
             struct symbol y = {label(&names, o->name->s), (u8)(16 | (o->func ? 2 : 1)), 0, 0xFFF1, o->addr, (u64)o->size};
             add(&syms, &y, sizeof y);
         }
-        const struct section *ls = (const void *)(lib + lh->shoff);
-        for (int i = 0; i < lh->shnum; i++) if (ls[i].type == 2) for (u64 k = 1; k < ls[i].size / sizeof(struct symbol); k++) { /* the functions of the library: for lists of calls */
-            struct symbol y = ((const struct symbol *)(const void *)(lib + ls[i].offset))[k];
-            if ((y.info & 15) != 2) continue;
-            y.name = label(&names, (const char *)lib + ls[ls[i].link].offset + y.name);
-            y.index = 0xFFF1; y.info = 16 | 2;
-            add(&syms, &y, sizeof y);
+        for (int m = 0; m < nlibs; m++) if (libs[m].used) { /* the functions of the libraries: for lists of calls */
+            const struct section *ls = sections(&libs[m]);
+            int count = ((const struct elf64_ehdr *)(const void *)libs[m].p)->shnum;
+            for (int i = 0; i < count; i++) if (ls[i].type == 2) for (u64 k = 1; k < ls[i].size / sizeof(struct symbol); k++) {
+                struct symbol y = ((const struct symbol *)(const void *)(libs[m].p + ls[i].offset))[k];
+                if ((y.info & 15) != 2 || y.index >= 0xFF00) continue;
+                y.name = label(&names, (const char *)libs[m].p + ls[ls[i].link].offset + y.name);
+                y.index = 0xFFF1; y.info = 16 | 2;
+                add(&syms, &y, sizeof y);
+            }
         }
         struct buffer sn = {0};
         struct section s[5] = {{0}};

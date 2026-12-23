@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7 (2026-12-23)
+
+The first libraries of other projects run on Xevyron OS, and with them PNG and JPEG pictures.
+
+### Added
+
+- **PNG and JPEG** in the Finder, Quick Look, Paint, the wallpaper, the picture widget and the Web Viewer. Photos appear the way the camera was held, transparent parts stay transparent.
+- **zlib 1.4, libpng 1.6.59, libjpeg-turbo 3.2.2 and FreeType 2.15.0** for programs, unchanged, with headers in the SDK. `xcc` links them by itself when a program calls them. Nothing in the system uses FreeType yet.
+- `<picture.h>`: reads and writes pictures with one call
+- Shell: `2>&1`, `2>>` and `>&2`
+- The tests these projects bring along run in the system, 308 checks
+
+### Changed
+
+- Screenshots are PNG files. The desktop goes on while they are written.
+- Paint suggests PNG for new pictures, and asks for a name before it replaces a picture with transparent parts, because it draws on white.
+- Web Viewer: pictures that are wider than the page are made smaller.
+- Pictures of applications (`icon` in `app.conf`) can be PNG.
+- `crc32` of `<xev.h>` is called `crc32_sum` now, because zlib has a function of that name.
+- `xcc` accepts `-l`, `-L`, `-O`, `-W`, `-g`, `-std=` and `-pthread` and ignores them, so Makefiles work.
+
 ## 0.6 (2026-12-23)
 
 NovaOS is called Xevyron OS now. The star stays its logo. The system has users with rights, applications of others with permissions, widgets of any program, and everything needed to write programs on it.

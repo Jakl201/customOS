@@ -1,3 +1,7 @@
 # The same line ends on every computer: the files under rootfs/ go into the disk image as they are.
 * text=auto eol=lf
 *.bat text eol=crlf
+# Files of other projects stay as they were released.
+third_party/** -text linguist-vendored
+third_party/README.md text
+third_party/config/* text

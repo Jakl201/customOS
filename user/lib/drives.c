@@ -168,9 +168,9 @@ static bool look_gpt(struct src *s, struct drive *d, u64 at) {
     u64 table = le64(h + 72);
     if (len < 92 || len > 512 || le64(h + 24) != at || size != 128 || n > 1024 || table > s->size / unit) return false;
     memset(h + 16, 0, 4);
-    if (crc32(0, h, len) != sum) return false;
+    if (crc32_sum(0, h, len) != sum) return false;
     sum = 0;
-    for (u32 i = 0; i < n; i++) if (!(p = get(s, table * unit + i * 128, 128))) return false; else sum = crc32(sum, p, 128);
+    for (u32 i = 0; i < n; i++) if (!(p = get(s, table * unit + i * 128, 128))) return false; else sum = crc32_sum(sum, p, 128);
     if (sum != le32(h + 88)) return false;
     d->used = true;
     for (u32 i = 0; i < n; i++) {

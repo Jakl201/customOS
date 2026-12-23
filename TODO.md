@@ -42,12 +42,15 @@
 
 **Desktop**
 - The typefaces contain Latin letters, common symbols and box drawing. Other writing systems show as boxes.
-- Pictures are read and written as BMP, sounds as WAV (PCM with 8, 16 or 24 bit).
+- Pictures: PNG, JPEG and BMP, at most 64 million pixels. No GIF, WebP, TIFF or SVG. Colour profiles are ignored, and Exif data other than the direction is not kept when Paint saves. Sounds: WAV (PCM with 8, 16 or 24 bit).
+- The text of the system does not use FreeType yet; typefaces have to be in its own format.
 - Web Viewer: no scripts, no style sheets, no `https`, only forms that use GET.
 - One workspace. The language of the interface is English.
 
 **Development**
 - `xcc`: C only; no inline assembly, variable-length arrays, `<stdatomic.h>`, `_Complex` or thread-local variables. Hardly any optimisation. It stops at the first mistake.
+- libjpeg-turbo runs without its parts in assembly, so photos take several times longer to unpack than on other systems. Its second interface, TurboJPEG, is not included.
+- A program that `xcc` links contains the libraries it calls as a whole: about 0.25 MB more for libpng, 0.8 MB for pictures of all kinds, 0.9 MB for FreeType. With `tools/xevcc.py` it is only what is used.
 - C library: no `fork`, no signals from other programs, no links, no `mmap`, no shared libraries, no wide characters, IPv4 only.
 - VLC, GIMP and Firefox do not run, see [docs/PORTING.md](docs/PORTING.md).
 

@@ -81,7 +81,7 @@ int atoi(const char *s) { return (int)strtol(s, NULL, 10); }
 #endif
 
 /* The checksum of zip files and partition tables. Start with 0, or go on with the result of what came before. */
-u32 crc32(u32 crc, const void *p, size_t n) {
+u32 crc32_sum(u32 crc, const void *p, size_t n) {
     static u32 tab[256];
     if (!tab[255])
         for (u32 i = 0; i < 256; i++) {

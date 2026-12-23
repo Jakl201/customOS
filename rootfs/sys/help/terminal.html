@@ -17,6 +17,7 @@ touch list.txt    create an empty file</pre>
 <tr><th>Form</th><th>Meaning</th></tr>
 <tr><td><code>a | b</code></td><td>The output of <code>a</code> becomes the input of <code>b</code></td></tr>
 <tr><td><code>a &gt; file</code></td><td>Write the output to a file, <code>&gt;&gt;</code> appends</td></tr>
+<tr><td><code>a 2&gt; file</code></td><td>Write the error messages to a file; <code>2&gt;&amp;1</code> sends them where the output goes</td></tr>
 <tr><td><code>a &lt; file</code></td><td>Read the input from a file</td></tr>
 <tr><td><code>a &amp;&amp; b</code></td><td>Run <code>b</code> only when <code>a</code> succeeded, <code>||</code> only when it failed</td></tr>
 <tr><td><code>a ; b</code></td><td>One after the other</td></tr>

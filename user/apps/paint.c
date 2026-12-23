@@ -1,5 +1,6 @@
 /* Paint: brushes, shapes, text, fill, selections, zoom, undo. Pictures are bitmaps (BMP); every picture has its own window. */
 #include <gui.h>
+#include <picture.h>
 
 enum { SELECT, BRUSH, ERASER, FILL, LINE, BOX, OVAL, TEXT, PICK, TOOLS };
 static const struct { const char *name, *sym, *key; } tools[TOOLS] = {{"Select", "select", "S"}, {"Brush", "brush", "B"}, {"Eraser", "eraser", "E"}, {"Fill", "bucket", "F"}, {"Line", "line", "L"}, {"Rectangle", "rect", "R"}, {"Oval", "oval", "O"}, {"Text", "text", "T"}, {"Pick a Colour", "picker", "I"}};
@@ -47,9 +48,13 @@ static void step(struct step *from, int *a, struct step *to, int *b) {
 }
 static void blank(int w, int h) { canvas_free(&pic); pic = canvas_new(w, h); if (!pic.px) die("out of memory"); g_fill(&pic, R(0, 0, w, h), 0xFFFFFFFF); path[0] = 0; dirty = false; zoom = 0; }
 static void fail(const char *name, const char *what, const char *why) { snprintf(err, sizeof err, "“%s” %s %s", name, what, why); dlg = D_ERROR; }
+static bool flat; /* transparent parts have become white: the file is not replaced without a question */
 static bool load(const char *p) {
     struct canvas c;
-    if (!bmp_load(p, &c)) { fail(path_base(p), "could not be opened.", "It is not a bitmap with 24 or 32 bit."); return false; }
+    if (!picture_load(p, &c)) { fail(path_base(p), "could not be opened.", "It is not a PNG, JPEG or BMP picture."); return false; }
+    flat = false;
+    for (int i = 0; i < c.stride * c.h && !flat; i++) flat = c.px[i] >> 24 != 255;
+    if (flat) picture_ground(&c, 0xFFFFFFFF); /* Paint draws on white paper */
     canvas_free(&pic);
     pic = c; zoom = 0;
     drop_steps(undo_, &nun); drop_steps(redo_, &nre);
@@ -61,8 +66,8 @@ static bool load(const char *p) {
 static void open_file(const char *p) { if (dirty || *path || nun) spawn_simple("/apps/paint", p); else load(p); }
 static bool save(void) {
     put_text(); settle();
-    if (!*path) { dlg = D_SAVE; return false; }
-    int e = bmp_save(path, &pic);
+    if (!*path || flat) { dlg = D_SAVE; return false; }
+    int e = picture_save(path, &pic);
     if (e) { fail(path_base(path), "could not be saved.", error_text(e)); return false; }
     dirty = false;
     app_title(name());
@@ -169,7 +174,7 @@ static void paste(void) {
     const char *q = l;
     if (l) next_path(&q, p, sizeof p);
     free(l);
-    if (!bmp_load(p, &c)) return;
+    if (!picture_load(p, &c)) return;
     put_text(); deselect(); snapshot();
     lifted = c; tool = SELECT;
     sel = R(MAX(0, (int)cx - c.w / 2), MAX(0, (int)cy - c.h / 2), c.w, c.h);
@@ -431,7 +436,7 @@ static void frame(struct ui *u) {
     static char fp[PATH_MAX], a[128], sw[8], sh[8];
     static int was, mode;
     bool opened = dlg != was;
-    if (opened) { strlcpy(fp, dlg == D_SAVE ? *path ? path : "/home/Pictures/Untitled.bmp" : "/home/Pictures/", sizeof fp); snprintf(sw, sizeof sw, "%d", pic.w); snprintf(sh, sizeof sh, "%d", pic.h); }
+    if (opened) { strlcpy(fp, dlg == D_SAVE ? *path ? path : "/home/Pictures/Untitled.png" : "/home/Pictures/", sizeof fp); snprintf(sw, sizeof sw, "%d", pic.w); snprintf(sh, sizeof sh, "%d", pic.h); }
     was = dlg;
     if (dlg == D_ERROR) { if (ui_dialog(u, "paint", "That did not work", err, ok, 1) >= 0) dlg = closing = 0; }
     else if (dlg == D_UNSAVED) {
@@ -444,7 +449,7 @@ static void frame(struct ui *u) {
     else if (dlg == D_SAVE) {
         int r = ui_filedialog(u, "Save Picture", fp, sizeof fp, true);
         if (r >= 0) dlg = 0;
-        if (r == 1) { size_t l = strlen(fp); if (l < 4 || strcasecmp(fp + l - 4, ".bmp")) strlcpy(fp + l, ".bmp", sizeof fp - l); strlcpy(path, fp, sizeof path); if (save() && closing) app_quit(); }
+        if (r == 1) { if (strcmp(file_icon(fp, FT_FILE), "picture")) strlcat(fp, ".png", sizeof fp); flat = false; strlcpy(path, fp, sizeof path); if (save() && closing) app_quit(); }
         if (r == 0) closing = false;
     }
     else if (dlg == D_SIZE) {
@@ -481,7 +486,7 @@ static void next_picture(void) {
     for (; tried < n && !shown_pic.px; tried++, at++) {
         struct canvas c;
         path_join(p, sizeof p, PICTURES, l[at % n].name);
-        if (l[at % n].type != FT_FILE || !bmp_load(p, &c)) continue;
+        if (l[at % n].type != FT_FILE || !picture_small(p, 800, &c)) continue;
         struct rect r = widget_size(WIDGET_WIDE);
         float k = MAX((float)r.w / (float)c.w, (float)r.h / (float)c.h); /* fills the tile, the rest is cut off */
         int w = MAX(r.w, (int)((float)c.w * k + .5f)), h = MAX(r.h, (int)((float)c.h * k + .5f));
@@ -498,7 +503,7 @@ static void picture_widget(struct ui *u) {
     widget_ground(u, 0);
     struct rect all = R(0, 0, u->w, u->h);
     if (shown_pic.px) g_over_round(&u->c, all, WIDGET_RADIUS, (u->w - shown_pic.w) / 2, (u->h - shown_pic.h) / 2, &shown_pic, R(0, 0, shown_pic.w, shown_pic.h), 255);
-    else g_text_fit(&u->c, F_UI, all, "No bitmaps in Pictures", T.muted, 0);
+    else g_text_fit(&u->c, F_UI, all, "No files in Pictures", T.muted, 0);
     if (ui_click(u, all)) widget_open(*shown_name ? shown_name : NULL);
 }
 

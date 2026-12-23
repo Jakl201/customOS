@@ -1,5 +1,6 @@
 /* The scene: layers from the wallpaper up to the cursor, their glass, shadows and animations, and the copy to the screen. */
 #include "desktop.h"
+#include <picture.h>
 
 struct canvas scr, wall;
 u64 now;
@@ -369,7 +370,8 @@ void wallpaper_make(void) {
     char v[PATH_MAX] = "flow";
     struct canvas p;
     config_get("wallpaper", v, sizeof v);
-    if (v[0] == '/' && bmp_load(v, &p)) { /* fill the screen, keep the proportions */
+    if (v[0] == '/' && picture_small(v, 2 * MAX(wall.w, wall.h), &p)) { /* fill the screen, keep the proportions */
+        g_fill(&wall, R(0, 0, wall.w, wall.h), 0xFF000000); /* below what is transparent */
         float k = MAX((float)wall.w / (float)p.w, (float)wall.h / (float)p.h), w = (float)p.w * k, h = (float)p.h * k;
         g_scaled(&wall, ((float)wall.w - w) / 2, ((float)wall.h - h) / 2, w, h, &p, 255);
         canvas_free(&p);

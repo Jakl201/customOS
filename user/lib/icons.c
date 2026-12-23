@@ -267,7 +267,7 @@ static void i_text(void) { page(NULL, 0); lines(6, 34); }
 static void i_code(void) { page("CODE", 0xFF7A8296); np(); path_move(41, 40); path_line(31, 50); path_line(41, 60); path_move(59, 40); path_line(69, 50); path_line(59, 60); line(4.4f, solid(0xFF3B9BFF)); }
 static void i_web(void) { page("HTML", 0xFF7A8296); sym("globe", 50, 50, 38, 0xFF2F8BFF); }
 static void i_config(void) { page("CONF", 0xFF7A8296); sym("gear", 50, 50, 38, 0xFF8A93A5); }
-static void i_picture(void) { page("BMP", 0xFF7A8296); rr(29, 34, 42, 31, 4, down(0xFF7CC9FF, 0xFFBFE6FF, 34, 60)); np(); path_move(29, 61); path_line(42, 47); path_line(52, 57); path_line(59, 51); path_line(71, 62); path_quad(71, 65, 67, 65); path_line(33, 65); path_quad(29, 65, 29, 61); path_close(); fill(solid(0xFF2FA36B)); dot(61, 42, 3.6f, solid(0xFFFFD34D)); }
+static void i_picture(void) { page("IMAGE", 0xFF7A8296); rr(29, 34, 42, 31, 4, down(0xFF7CC9FF, 0xFFBFE6FF, 34, 60)); np(); path_move(29, 61); path_line(42, 47); path_line(52, 57); path_line(59, 51); path_line(71, 62); path_quad(71, 65, 67, 65); path_line(33, 65); path_quad(29, 65, 29, 61); path_close(); fill(solid(0xFF2FA36B)); dot(61, 42, 3.6f, solid(0xFFFFD34D)); }
 static void i_program(void) { tile(0xFFE9ECF2, 0xFFBEC5D1); rr(19, 22, 62, 54, 7, down(0xFF343843, 0xFF1C1E25, 22, 76)); rr(19, 22, 62, 11, 5, solid(0xFF4B505D)); np(); path_move(28, 44); path_line(36, 51); path_line(28, 58); line(4, solid(W_)); seg(41, 60, 53, 60, 4, 0xFFA9B2C3); }
 static void i_drive(void) {
     np(); path_rrect(9, 26, 82, 50, 9); fill(down(0xFFD9DDE4, 0xFF9AA2AF, 26, 76));
@@ -320,6 +320,7 @@ static const struct { const char *n; void (*f)(void); } icons[] = {
     {"program", i_program}, {"drive", i_drive}, {"trash", i_trash}, {"trash.full", i_trash_full}, {"computer", i_computer},
     {"installer", i_installer}, {"warning", i_warning},
 };
+bool (*icon_picture)(const char *path, struct canvas *c) = bmp_load; /* programs that link the library of pictures put picture_load here */
 static void render(const char *name) {
     if (!strncmp(name, "folder", 6)) { folder(name[6] == '.' ? name + 7 : NULL); return; }
     if (!strncmp(name, "app:", 4)) { /* an installed application: its picture, or the tile named in its app.conf */
@@ -329,7 +330,7 @@ static void render(const char *name) {
         struct canvas pic;
         if (*v && strncmp(v, "tile:", 5)) {
             path_join(p, sizeof p, a->dir, v);
-            if (bmp_load(p, &pic)) {
+            if (icon_picture(p, &pic)) {
                 struct canvas s = canvas_scaled(&pic, C->w, C->h);
                 tile(W_, W_);
                 for (int i = 0; i < C->w * C->h && s.px; i++) { u32 al = C->px[i] >> 24, c = s.px[i]; C->px[i] = al << 24 | ((c >> 16 & 255) * al / 255) << 16 | ((c >> 8 & 255) * al / 255) << 8 | (c & 255) * al / 255; }

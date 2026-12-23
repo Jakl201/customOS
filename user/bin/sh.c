@@ -176,7 +176,7 @@ static bool edit_line(const char *prompt, char *b, size_t cap) {
 }
 
 /* ---- parsing ---- */
-struct cmd { char *argv[MAXARG + 1]; int argc; char *in, *out, *err; bool append; };
+struct cmd { char *argv[MAXARG + 1]; int argc; char *in, *out, *err; bool append, err_append; char join; }; /* join: 2>&1 before ('b') or after ('a') the output went to a file; 'o': >&2 */
 
 static bool match(const char *p, const char *s) {
     for (; *p; p++, s++) {
@@ -204,7 +204,7 @@ static void add_arg(struct cmd *c, const char *w, bool globbing) {
     }
     if (c->argc < MAXARG) c->argv[c->argc++] = strdup(w);
 }
-/* Next word or operator; returns 0 at the end, 'w' for a word, otherwise the operator ('&&' = 'A', '||' = 'O', '>>' = 'a', '2>' = 'e'). */
+/* Next word or operator; returns 0 at the end, 'w' for a word, otherwise the operator ('&&' = 'A', '||' = 'O', '>>' = 'a', '2>' = 'e', '2>>' = 'E', '2>&1' = 'j', '>&2' = 'J'). */
 static int token(const char **sp, char *w, size_t cap, bool *globbing) {
     const char *s = *sp;
     size_t n = 0;
@@ -212,7 +212,7 @@ static int token(const char **sp, char *w, size_t cap, bool *globbing) {
     *globbing = false;
     while (*s == ' ' || *s == '\t') s++;
     if (!*s || *s == '#') { *sp = s; return 0; }
-    static const struct { const char *t; int r; } ops[] = {{"&&", 'A'}, {"||", 'O'}, {">>", 'a'}, {"2>", 'e'}, {"|", '|'}, {"&", '&'}, {";", ';'}, {"<", '<'}, {">", '>'}};
+    static const struct { const char *t; int r; } ops[] = {{"&&", 'A'}, {"||", 'O'}, {"2>&1", 'j'}, {">&2", 'J'}, {">>", 'a'}, {"2>>", 'E'}, {"2>", 'e'}, {"|", '|'}, {"&", '&'}, {";", ';'}, {"<", '<'}, {">", '>'}};
     for (u32 i = 0; i < ARRAY_LEN(ops); i++)
         if (!strncmp(s, ops[i].t, strlen(ops[i].t))) { *sp = s + strlen(ops[i].t); return ops[i].r; }
     char q = 0;
@@ -273,7 +273,7 @@ static int help(const char *what) {
         if (all) printf("  \033[1m%-11s\033[0m%s\n", f[0], f[3]);
         else { if (x + l + 1 > w) { printf("\n%-10s", ""); x = 10; } printf("%s ", f[0]); x += l + 1; }
     }
-    if (!what) printf("\n\n\033[1;36m%-10s\033[0m| > >> 2> < ; && || &   * ?   ~   NAME=value $NAME $?\n\033[1;36m%-10s\033[0mTab completes, arrows recall, Ctrl+C stops, Ctrl+L clears\n\033[1;36m%-10s\033[0m\"fastfetch\" shows this computer, \"open .\" the folder in the Finder\n", "Operators", "Keys", "Try");
+    if (!what) printf("\n\n\033[1;36m%-10s\033[0m| > >> 2> 2>&1 < ; && || &   * ?   ~   NAME=value $NAME $?\n\033[1;36m%-10s\033[0mTab completes, arrows recall, Ctrl+C stops, Ctrl+L clears\n\033[1;36m%-10s\033[0m\"fastfetch\" shows this computer, \"open .\" the folder in the Finder\n", "Operators", "Keys", "Try");
     free(text);
     if (what && !all && !found) { fdprintf(2, "help: nothing is known about %s\n", what); return 1; }
     return 0;
@@ -313,7 +313,8 @@ static int launch(struct cmd *c, int in, int out, u32 flags, bool *window) {
     int fds[3] = {in, out, 2}, extra[3] = {-1, -1, -1}, e = 0;
     if (c->in && (extra[0] = fds[0] = open(c->in, O_RDONLY)) < 0) { e = fds[0]; fdprintf(2, "sh: %s: %s\n", c->in, strerror(e)); }
     if (!e && c->out && (extra[1] = fds[1] = open(c->out, O_WRONLY | O_CREAT | (c->append ? O_APPEND : O_TRUNC))) < 0) { e = fds[1]; fdprintf(2, "sh: %s: %s\n", c->out, strerror(e)); }
-    if (!e && c->err && (extra[2] = fds[2] = open(c->err, O_WRONLY | O_CREAT | O_TRUNC)) < 0) { e = fds[2]; fdprintf(2, "sh: %s: %s\n", c->err, strerror(e)); }
+    if (!e && c->err && (extra[2] = fds[2] = open(c->err, O_WRONLY | O_CREAT | (c->err_append ? O_APPEND : O_TRUNC))) < 0) { e = fds[2]; fdprintf(2, "sh: %s: %s\n", c->err, strerror(e)); }
+    if (c->join == 'o') fds[1] = fds[2]; else if (c->join) fds[2] = c->join == 'a' ? fds[1] : out;
     int pid = -1;
     if (!e) {
         char path[PATH_MAX];
@@ -349,18 +350,19 @@ static void run_line(const char *s) {
             op = token(&s, w, sizeof w, &globbing);
             if (op < 0) { last_status = 2; return; }
             if (op == 'w') { add_arg(c, w, globbing); continue; }
-            if (op == '<' || op == '>' || op == 'a' || op == 'e') {
+            if (op == 'j' || op == 'J') { c->join = op == 'J' ? 'o' : c->out ? 'a' : 'b'; continue; }
+            if (op == '<' || op == '>' || op == 'a' || op == 'e' || op == 'E') {
                 int kind = op;
                 if (token(&s, w, sizeof w, &globbing) != 'w') { fdprintf(2, "sh: missing file name\n"); last_status = 2; return; }
                 char *f = strdup(w);
-                if (kind == '<') c->in = f; else if (kind == 'e') c->err = f; else { c->out = f; c->append = kind == 'a'; }
+                if (kind == '<') c->in = f; else if (kind == 'e' || kind == 'E') { c->err = f; c->err_append = kind == 'E'; } else { c->out = f; c->append = kind == 'a'; }
                 continue;
             }
             if (op == '|' && c->argc && n < 7) { c = &cmds[++n]; continue; }
             break;
         }
         n += c->argc > 0;
-        if (n && !skip && !(n == 1 && !c->out && builtin(c))) {
+        if (n && !skip && !(n == 1 && !c->out && !c->join && builtin(c))) {
             int in = 0, k = 0;
             bool bg = op == '&', window = false;
             for (int i = 0; i < n; i++) {

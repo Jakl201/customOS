@@ -20,6 +20,8 @@
 | Widgets of any application | `apps_widgets` |
 | Compiler, debugger, projects, Studio, examples | `compiler*`, `debugger`, `projects`, `studio`, `examples` |
 | Standard C and POSIX, exact numbers | `standard_c`, `numbers` |
+| zlib, libpng, libjpeg-turbo, FreeType | `lib_*` |
+| PNG and JPEG everywhere | `pictures`, `pictures_desktop` |
 | Installation on a drive | `install`, `install_nvme`, `install_faults`, `install_source`, `install_files`, `installer_window`, `program_model` |
 | Computers that differ from the usual virtual machine | `computers`, `clocks`, `own_clock`, `other_screens`, `power_button`, `messages` |
 | Network, address from the router, cable in and out | `net_*` |
@@ -35,10 +37,9 @@
 In this order, because each step makes the later ones safer or possible:
 
 1. **Real hardware:** reports from physical computers come first. Then more network adapters (Intel I225, Realtek), USB sticks and disks, and an installation that leaves other systems on the drive alone.
-2. **Libraries of others in C:** zlib, libpng, libjpeg, FreeType. They try out the C library and bring PNG and JPEG. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
+2. **For large ports:** files in memory, thread-local variables, then C++ with its library, then FFmpeg. The small libraries in C are done. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
 3. **TLS:** opens most of the web to `wget` and the Web Viewer, and allows signed packages.
 4. **Several processor cores:** the kernel relies on running on one core without preemption. This needs a locking design first.
 5. **Notebooks:** an interpreter for ACPI's byte code to read the battery, then Wi-Fi.
-6. **For large ports:** files in memory, thread-local variables, C++ with its library.
-7. **Desktop:** more writing systems, several workspaces, a screen reader on top of `windows -l`.
-8. **Security:** encrypted drives, programs at random addresses.
+6. **Desktop:** text through FreeType, more writing systems, several workspaces, a screen reader on top of `windows -l`.
+7. **Security:** encrypted drives, programs at random addresses.

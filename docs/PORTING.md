@@ -30,6 +30,8 @@ These things are different:
 | IPv6, local sockets | missing |
 | Encryption (TLS) | missing |
 
+These libraries of other projects are ready to use, with their usual headers: **zlib** 1.4, **libpng** 1.6.59, **libjpeg-turbo** 3.2.2 (the interface of libjpeg 6b, no TurboJPEG, no assembly) and **FreeType** 2.15.0 (TrueType, OpenType, Type 1, PCF and BDF; no WOFF2, no HarfBuzz). `-lz -lpng -ljpeg -lfreetype` may be said, but need not.
+
 A source file includes either `<xev.h>`, `<gui.h>` or the POSIX headers such as `<unistd.h>`, because some names mean slightly different things. Standard C goes with both. A program that needs both has one file for the window and others for the rest.
 
 ## Two compilers
@@ -60,6 +62,7 @@ It accepts the options of clang and ignores `-l…`, so a Makefile can use it: `
 2. Switch off what the system lacks: shared libraries, translations, `fork`, IPv6. Most projects have options for that.
 3. Compile the tests of the project as well and run them here. A program that starts is not yet a program that works.
 4. Write an `app.conf` ([APPLICATIONS.md](APPLICATIONS.md)) that asks for as few permissions as possible.
+   The groups `lib_*` in `tools/test_libraries.py` show how: they compile the test programs of four projects, run them in the system and take the expected results from the files of the projects.
 5. Keep changes as patches against a named version, together with the licence. Offer them to the project if they are useful to others.
 6. Make a package with `xpkg build`.
 
@@ -82,7 +85,7 @@ What they need, and whether it is there:
 | Shared libraries or everything linked in | plugins | plug-ins are programs | large parts | only linked in |
 | Local sockets that pass descriptors | no | no | between its processes | missing |
 | Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
-| Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | BMP and WAV only |
+| Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | PNG, JPEG, BMP and WAV |
 | Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
 | Several processor cores | useful | useful | nearly necessary | one core is used |
 | Size of the volume and number of files | some 100 MB | some 100 MB | some 100 MB | 256 MB in the image for QEMU, 32,768 files |
@@ -93,7 +96,7 @@ Even with all of that they would be compiled on another computer: their build ne
 
 Each step is useful by itself, and each can be tested.
 
-1. **Small libraries in C**, unchanged except for their configuration: zlib, libpng, libjpeg-turbo without assembly, FreeType. They show what the C library still lacks, and give the system PNG and JPEG.
+1. **Small libraries in C** – done in version 0.7: zlib, libpng, libjpeg-turbo without assembly, FreeType. Not one line of their sources had to be changed, and their own tests pass.
 2. **Kernel:** files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables (the register `FS` for every thread), local sockets, larger volumes.
 3. **C++:** `libunwind`, `libc++abi` and `libc++` from LLVM, compiled with `tools/xevcc.py` extended by C++. Exceptions need `.eh_frame`, which the linker script drops today.
 4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.

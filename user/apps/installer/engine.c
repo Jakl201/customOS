@@ -228,7 +228,7 @@ static int push(void) {
     int e = write_all(out.fd, out.buf, out.used);
     if (e) return fail(F_WRITE, "");
     J->drive = ERASED;
-    x->crc = crc32(x->crc, out.buf, out.used);
+    x->crc = crc32_sum(x->crc, out.buf, out.used);
     x->size += out.used;
     out.done += out.used;
     out.used = 0;
@@ -435,7 +435,7 @@ static int check(void) {
         for (u64 at = 0; at < x->size;) {
             ssize_t r = read(out.fd, out.buf, MIN(x->size - at, (u64)BUF));
             if (r <= 0) return fail(F_READ, "");
-            crc = crc32(crc, out.buf, (size_t)r);
+            crc = crc32_sum(crc, out.buf, (size_t)r);
             at += (u64)r;
             out.done += (u64)r;
             if (out.total) J->percent = (int)MIN(out.done * 100 / out.total, 100ul);
@@ -454,7 +454,7 @@ static void header(u8 *h, u64 me, u64 other, u64 table, u64 last, u32 sec, u32 c
     memcpy(h, "EFI PART", 8);
     memcpy(h + 8, &rev, 4); memcpy(h + 12, &len, 4); memcpy(h + 24, &me, 8); memcpy(h + 32, &other, 8); memcpy(h + 40, &first, 8); memcpy(h + 48, &last, 8);
     memcpy(h + 56, id.disk, 16); memcpy(h + 72, &table, 8); memcpy(h + 80, &n, 4); memcpy(h + 84, &n, 4); memcpy(h + 88, &crc, 4);
-    crc = crc32(0, h, 92);
+    crc = crc32_sum(0, h, 92);
     memcpy(h + 16, &crc, 4);
 }
 static void partition(u8 *e, const u8 *type, const u8 *guid, u64 at, u64 size, u32 sec, const char *name) {
@@ -469,7 +469,7 @@ static int write_table(u32 sec, u64 sectors, u64 root_size) {
     memset(t, 0, sizeof t);
     partition(t, esp, id.esp, ESP_AT, ESP_SIZE, sec, "EFI");
     partition(t + 128, nova, id.root, ROOT_AT, root_size, sec, "Xevyron OS");
-    u32 crc = crc32(0, t, sizeof t), v = (u32)MIN(sectors - 1, 0xFFFFFFFFull);
+    u32 crc = crc32_sum(0, t, sizeof t), v = (u32)MIN(sectors - 1, 0xFFFFFFFFull);
     int e = go((sectors - 1 - n) * sec); /* the copy at the end first */
     if (!e) e = put(t, sizeof t);
     header(b, sectors - 1, 1, sectors - 1 - n, last, sec, crc);

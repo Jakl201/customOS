@@ -1,5 +1,6 @@
 /* System Settings. What belongs to the user is stored in /home/.config/xevyron.conf and applied at once; what concerns everybody needs an administrator. */
 #include <gui.h>
+#include <picture.h>
 
 #define SIDE 200
 #define LEFT (SIDE + 2 * SIDE_INSET)
@@ -368,7 +369,7 @@ static int wallpaper_page(struct ui *u, int y) {
     y += (i + cols - 1) / cols * (h + 38) + 8;
     heading(u, &y, "Your Pictures");
     card(u, &y, 54);
-    struct rect r = row(u, wall[0] == '/' ? path_base(wall) : "Use a picture of your own", wall[0] == '/' ? "This picture is shown on the desktop" : "Bitmap files with 24 or 32 bit, for example a screenshot or a painting");
+    struct rect r = row(u, wall[0] == '/' ? path_base(wall) : "Use a picture of your own", wall[0] == '/' ? "This picture is shown on the desktop" : "PNG, JPEG and BMP, for example a photo or a screenshot");
     if (ui_button(u, R(r.x + r.w - 92, r.y + 12, 92, 30), "Choose…")) choosing = true;
     return y;
 }
@@ -654,7 +655,7 @@ static void frame(struct ui *u) {
         if (r >= 0) choosing = false;
         if (r == 1) {
             struct canvas c;
-            if (!bmp_load(p, &c)) notify("Wallpaper", "This is not a bitmap with 24 or 32 bit.");
+            if (!picture_small(p, 64, &c)) notify("Wallpaper", "This is not a PNG, JPEG or BMP picture.");
             else { canvas_free(&c); strlcpy(wall, p, sizeof wall); apply("wallpaper", p); }
         }
     }
@@ -703,6 +704,7 @@ static void net_widget(struct ui *u) {
 }
 
 int main(int argc, char **argv) {
+    icon_picture = picture_load;
     static const struct widget widgets[] = {{"network", net_widget, net_tick, 2000}};
     int shown = widget_run(widgets, 1, argc, argv);
     if (shown >= 0) return shown;

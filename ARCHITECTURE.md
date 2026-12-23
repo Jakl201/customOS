@@ -12,6 +12,7 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 | `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
 | `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system, drives and partitions; network stack |
 | `user/lib` | C library and POSIX, maths, HTTP and DNS, sound, accounts, applications and packages, debugger, projects, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
+| `third_party` | Libraries of other projects, unchanged, with their licences; `config` holds what was set for Xevyron OS |
 | `user/bin`, `user/apps` | Commands, among them the compiler `xcc`; desktop, applications, Studio and installer |
 | `sdk/` | What developers get: headers of the C library, templates, examples |
 | `docs/` | Documentation for developers, pictures |
@@ -173,9 +174,15 @@ The drivers `ahci.c` and `nvme.c` work with one command at a time. What lies in 
 
 The library is not compiled again for every program. The build links it once for the fixed address `0x10000000` (`sdk/xev.ld`); `xcc` copies it into the program and takes the addresses of its functions from its table of symbols. This is why a program is ready in a few milliseconds, and why the smallest has more than 300 KB.
 
+The libraries of other projects work the same way, each at an address of its own (`tools/libraries.py`, `sdk/lib.ld`). `xcc` opens them only when a program calls something the system library does not have; `/sys/sdk/lib/libs.list` says which of them need others. Programs of the system are linked by `lld` and contain only the functions they use.
+
 Whether `xcc` is right is tested in two ways: a list of features whose results clang agrees with, and the whole system. All programs are compiled with `xcc`, the compiler included; the compiler made that way has to write the same bytes again.
 
 The debugger uses the system call `SYS_debug`: attach, wait for an event, read and write memory and registers, single steps. Breakpoints are the instruction `int3`. The rules are strict: only processes of the same user, none that has other rights. `user/lib/debug.c` turns this into lines and variables with the help of [the information from the compiler](docs/DEBUG_FORMAT.md); `xdb` and Studio share it.
+
+## Pictures
+
+`<picture.h>` (`user/lib/picture`) stands between the programs and libpng and libjpeg-turbo. A file is recognised by its first bytes, not by its name. Sizes are checked before memory is taken, and both libraries return to one place after an error, so a damaged file ends as "no picture". It is a library of its own: programs that need no pictures do not contain it. Photographs are unpacked at an eighth, a quarter or half of their size when a small picture is wanted, which makes thumbnails fast. In memory every picture has four bytes for a pixel, colours multiplied by the transparency, as the whole drawing library expects them.
 
 ## Files
 

@@ -49,7 +49,7 @@ struct blockdev *ramdisk_create(phys_t at, u64 size) {
     const struct nfs_super *s = phys_to_virt(at);
     u64 used = size / NFS_BLOCK;
     char sum[16];
-    if (cmdline_get("sum", sum, sizeof sum) && (u32)strtol(sum, NULL, 16) != crc32(0, s, size)) {
+    if (cmdline_get("sum", sum, sizeof sum) && (u32)strtol(sum, NULL, 16) != crc32_sum(0, s, size)) {
         klog("ramdisk: the image of the live system is damaged, its checksum should be %s\n", sum);
         original.damaged = true;
     }
