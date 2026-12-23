@@ -1,4 +1,4 @@
-/* Virtual filesystem: mounts, path resolution, open files and the block device layer. */
+/* Virtual filesystem: mounts, path resolution and open files. */
 #include <vfs.h>
 #include <irq.h>
 #include <klog.h>
@@ -183,8 +183,9 @@ ssize_t file_write(struct file *f, const void *buf, size_t n) {
     return r;
 }
 i64 file_seek(struct file *f, i64 off, int whence) {
-    if (!f->inode || (f->type != FT_FILE && f->type != FT_DIR)) return -ESPIPE;
-    i64 base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (i64)f->pos : whence == SEEK_END ? (i64)f->inode->size : -1;
+    bool sized = f->ops && f->ops->size;
+    if (!sized && (!f->inode || (f->type != FT_FILE && f->type != FT_DIR))) return -ESPIPE;
+    i64 base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (i64)f->pos : whence == SEEK_END ? (i64)(sized ? f->ops->size(f) : f->inode->size) : -1;
     if (base < 0 || base + off < 0) return -EINVAL;
     f->pos = (u64)(base + off);
     return (i64)f->pos;
@@ -319,56 +320,4 @@ int vfs_read_all(const char *path, u8 **data, size_t *size) {
     *data = buf;
     *size = got;
     return 0;
-}
-
-/* ---- block devices ---- */
-u64 disk_read_sectors, disk_write_sectors;
-struct blockdev *blockdevs;
-
-static int part_rw(struct blockdev *d, u64 lba, u32 n, void *buf, bool w) {
-    if (lba + n > d->sectors) return -EIO;
-    return d->parent->rw(d->parent, d->start + lba, n, buf, w);
-}
-static int part_flush(struct blockdev *d) { return d->parent->flush ? d->parent->flush(d->parent) : 0; }
-
-int blk_read(struct blockdev *d, u64 lba, u32 n, void *buf) {
-    if (lba + n > d->sectors) return -EIO;
-    disk_read_sectors += n;
-    return d->rw(d, lba, n, buf, false);
-}
-int blk_write(struct blockdev *d, u64 lba, u32 n, const void *buf) {
-    if (lba + n > d->sectors) return -EIO;
-    disk_write_sectors += n;
-    return d->rw(d, lba, n, (void *)buf, true);
-}
-int blk_flush(struct blockdev *d) { return d->flush ? d->flush(d) : 0; }
-
-static void scan_gpt(struct blockdev *d) {
-    u8 *s = kmalloc(512 * 33);
-    if (!s || blk_read(d, 1, 33, s) || memcmp(s, "EFI PART", 8)) { kfree(s); return; }
-    u32 count = *(u32 *)(s + 80), esz = *(u32 *)(s + 84);
-    for (u32 i = 0; i < count && esz == 128 && i < 128; i++) {
-        u8 *e = s + 512 + i * 128;
-        u64 first = *(u64 *)(e + 32), last = *(u64 *)(e + 40);
-        if (!first || last < first || last >= d->sectors) continue;
-        struct blockdev *p = kzalloc(sizeof *p);
-        if (!p) break;
-        snprintf(p->name, sizeof p->name, "%sp%u", d->name, i + 1);
-        p->start = first;
-        p->sectors = last - first + 1;
-        p->parent = d;
-        p->rw = part_rw;
-        p->flush = part_flush;
-        memcpy(p->type_guid, e, 16);
-        p->next = blockdevs;
-        blockdevs = p;
-        klog("disk: %s: %lu MiB at sector %lu\n", p->name, p->sectors >> 11, first);
-    }
-    kfree(s);
-}
-void blockdev_register(struct blockdev *d) {
-    d->next = blockdevs;
-    blockdevs = d;
-    klog("disk: %s: %lu MiB\n", d->name, d->sectors >> 11);
-    scan_gpt(d);
 }

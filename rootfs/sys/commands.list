@@ -23,6 +23,7 @@ find|Files|find [PATH] [TEXT]|List everything below a folder whose path contains
 stat|Files|stat PATH...|Show type, size and dates of a file.
 open|Files|open PATH, ADDRESS or APPLICATION [FILE]|Open a file, a folder, a web address or an application on the desktop. "open ." shows this folder in the Finder.
 df|Files|df|Show how full the file systems are.
+disks|Files|disks|List the drives of the computer and what is on them. Nothing is changed.
 sync|Files|sync|Write everything that is still in memory to the disk.
 cat|Text|cat [FILE...]|Print files.
 head|Text|head [-n LINES] [FILE]|Print the first lines.

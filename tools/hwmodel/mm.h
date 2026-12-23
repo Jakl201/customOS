@@ -9,6 +9,8 @@ phys_t pmm_alloc(void);
 phys_t pmm_alloc_zero(void);
 phys_t pmm_alloc_run(size_t pages, size_t align);
 void   pmm_free(phys_t p);
+u64    pmm_end(void);
+phys_t virt_to_phys(const void *p);
 #define PTE_UC 0
 void *vmm_map_mmio(phys_t pa, size_t size, u64 cache);
 void *kmalloc(size_t n);

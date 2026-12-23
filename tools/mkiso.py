@@ -4,7 +4,7 @@ Everything lies in one FAT volume that UEFI firmware can read. It is there once 
 image of a CD, as a partition in the GPT at the beginning of the image, and as files of an ISO 9660 volume, whose directory
 points into the FAT volume. The root volume of NovaOS is a file that the boot loader copies to memory.
 """
-import io, os, struct, time
+import binascii, io, os, struct, time
 import mkimage, novafs
 
 LIVE_MB = 1024                  # size of the root volume in memory; only what is used takes memory
@@ -17,7 +17,12 @@ README = b"""NovaOS live system\r
 \r
 The computer needs UEFI, and Secure Boot must be off.\r
 NovaOS then runs from memory. It does not touch the disks of the computer,\r
-and everything you save in it is gone when you switch it off.\r
+and everything you save or install in it is gone when you switch it off.\r
+The stick itself is never changed.\r
+\r
+To keep NovaOS, open "Install to Disk" on the desktop. It puts the system\r
+on a drive of the computer. ALL DATA ON THAT DRIVE IS DELETED. The program\r
+shows what is on the drive and asks before it begins.\r
 \r
 Keys to press several times right after choosing the stick, if something\r
 goes wrong:\r
@@ -25,13 +30,14 @@ goes wrong:\r
   S  starts without the drivers for network and sound\r
 """
 
-def live_volume(root, conf):
-    """The root volume, cut off behind its last used block."""
+def live_volume(root, conf, boot={}):
+    """The root volume, cut off behind its last used block. boot: what the installer has to put where the firmware finds it."""
     f = io.BytesIO(); fs = novafs.NovaFS(f, 0, LIVE_MB << 20, fmt=True)
     for d in mkimage.FOLDERS: fs.mkdir(d)
     for base in (root, 'rootfs'):
         for dp, _, fn in sorted(os.walk(base)):
             for x in sorted(fn): p = os.path.join(dp, x); fs.write(os.path.relpath(p, base).replace('\\', '/'), open(p, 'rb').read())
+    for name, data in boot.items(): fs.write('sys/boot/' + name, data)
     have = fs.find('etc/nova.conf'); text = fs.read(have).decode() if have else ''
     fs.write('etc/nova.conf', (text + ''.join('%s=%s\n' % x for x in conf.items())).encode()); fs.close()
     used = next(i for i in range(fs.sb['blocks'] - 1, 0, -1) if fs.bm[i >> 3] >> (i & 7) & 1) + 1
@@ -92,8 +98,10 @@ def iso9660(fat, at, sizes, label='NOVAOS'):
     f = io.BytesIO(bytes(img)); first = base * CD // SEC
     mkimage.gpt(f, total * CD // SEC, [(mkimage.ESP_GUID, 'NovaOS Live', first, first + count - 1)], disk='live.novaos'); return f.getvalue()
 
-def build(path, efi, kern, root, conf, cfg=b'resolution=auto live\n'):
-    files = {'/EFI/BOOT/BOOTX64.EFI': open(efi, 'rb').read(), '/NOVA/KERNEL.ELF': mkimage.stripped(kern), '/NOVA/BOOT.CFG': cfg, '/NOVA/ROOT.IMG': live_volume(root, conf), '/README.TXT': README}
+LIVE = 'resolution=auto live'
+def build(path, efi, kern, root, conf, words=LIVE):
+    loader = open(efi, 'rb').read(); kernel = mkimage.stripped(kern); vol = live_volume(root, conf, {'BOOTX64.EFI': loader, 'KERNEL.ELF': kernel}); cfg = ('%s sum=%08x\n' % (words, binascii.crc32(vol))).encode() # so that a damaged stick is noticed
+    files = {'/EFI/BOOT/BOOTX64.EFI': loader, '/NOVA/KERNEL.ELF': kernel, '/NOVA/BOOT.CFG': cfg, '/NOVA/ROOT.IMG': vol, '/README.TXT': README}
     fat, at = fat16(files); data = iso9660(fat, at, {p: len(d) for p, d in files.items()}); tmp = path + '.new'
     with open(tmp, 'wb') as f: f.write(data)
     os.replace(tmp, path); return files

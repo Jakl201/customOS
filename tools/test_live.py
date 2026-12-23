@@ -10,7 +10,7 @@ def words(s): return s.split()
 def digest(path):
     with open(path, 'rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()
 
-# ---------------------------------------------------------------- drivers in models of strict hardware
+# ---------------------------------------------------------------- drivers in models of strict hardware, the installer with modelled drives
 def scenes(t, kind):
     script = os.path.join(ROOT, 'tools/hwmodel/%s_scenes.py' % kind); names = subprocess.run([sys.executable, script], capture_output=True, text=True).stdout.split()
     t.ok('scenes', len(names) > 10, names)
@@ -25,6 +25,10 @@ def scenes(t, kind):
 def usb_model(t): scenes(t, 'usb')
 @group()
 def nic_model(t): scenes(t, 'nic')
+@group()
+def disk_model(t): scenes(t, 'disk')
+@group()
+def program_model(t): scenes(t, 'program')
 
 # ---------------------------------------------------------------- the image
 def iso_files(d, sector, size, path=''):
@@ -162,7 +166,7 @@ def other_screens(t):
 def own_clock(t):
     """A computer that keeps local time, as Windows does."""
     args = lambda **c: vm.live_args(live_iso(**c), rtc='2026-07-01T12:00:00') + words('-device virtio-tablet-pci')
-    v = t.desktop(args=args(timezone='CET', clock='local')); v.sees('NovaOS is running*', part='note'); body = v.texts(part='note')[1:]; t.ok('the notification is shown completely', 0 < len(body) < 3 and body[-1].endswith('off.'), body); hour = lambda: v.sh('date')[:19]; t.ok('summer time, the clock is right', hour().startswith('Wed 2026-07-01 12:0') and 'UTC+2' in v.sh('date'), v.sh('date'))
+    v = t.desktop(args=args(timezone='CET', clock='local')); v.sees('NovaOS is running*', part='note'); body = v.texts(part='note')[1:]; t.ok('the notification is shown completely', 0 < len(body) < 3 and body[-1].endswith('keeps them.'), body); hour = lambda: v.sh('date')[:19]; t.ok('summer time, the clock is right', hour().startswith('Wed 2026-07-01 12:0') and 'UTC+2' in v.sh('date'), v.sh('date'))
     v.sh('settings time &'); v.window('System Settings'); v.press('New York'); t.ok('another zone: still the time of this computer', wait(lambda: 'UTC-4' in v.sh('date')) and hour().startswith('Wed 2026-07-01 12:0'), v.sh('date')); v.press('Berlin')
     v.wheel(False, 30); r = v.find(':switch*'); v.click(r[0] + r[2] // 2, r[1] + r[3] // 2); t.ok('switched to UTC: two hours later', wait(lambda: hour().startswith('Wed 2026-07-01 14:0')), v.sh('date')); t.shot(v, 'clock'); v.click(r[0] + r[2] // 2, r[1] + r[3] // 2); t.ok('and back', wait(lambda: hour().startswith('Wed 2026-07-01 12:0')), v.sh('date'))
 

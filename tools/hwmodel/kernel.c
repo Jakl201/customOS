@@ -9,24 +9,30 @@ u64 shim_offset;
 API u64 shim_now;
 API u8 shim_used[8192];                     /* pages: 1 = in use */
 API int shim_msi = 1, shim_heap, shim_pages, shim_ended;
+API int shim_fail;                          /* so many requests for memory from now one is not fulfilled */
 API u64 shim_longest;                       /* for how long the driver has kept the processor to itself */
+API u64 shim_dark;                          /* and for how long interrupts were off */
 irq_fn handler;
 void *handler_arg;
 u64 (*others)(void);
 static u64 base, npages, next_page = 1;
 static bool irqs = true, pending, woken;
-static u64 resumed;
+static u64 resumed, off_at;
 static struct waitq *waiting;
 static void *thread_arg;
 static void (*thread_fn)(void *);
-static __attribute__((aligned(16))) u8 heap[8 << 20];
+API __attribute__((aligned(4096))) u8 heap[8 << 20];
+API u64 shim_heap_phys = 0x200000000;       /* what kmalloc() gives seems to be there in physical memory */
+API u64 shim_scattered[1024];               /* physical pages of a stretch of addresses that belongs to the buffers of a scene */
 static u64 heap_at;
 
 /* ---- interrupts and time ---- */
-static void deliver(void) { while (pending && irqs && handler) { pending = false; irqs = false; handler(handler_arg); irqs = true; } }
+static void off(void) { if (irqs) off_at = shim_now; irqs = false; }
+static void on(void) { if (!irqs) shim_dark = MAX(shim_dark, shim_now - off_at); irqs = true; }
+static void deliver(void) { while (pending && irqs && handler) { pending = false; off(); handler(handler_arg); on(); } }
 API void shim_raise(void) { pending = true; }
-u64 irq_save(void) { u64 f = irqs; irqs = false; return f; }
-void irq_restore(u64 f) { if (f) { irqs = true; deliver(); } }
+u64 irq_save(void) { u64 f = irqs; off(); return f; }
+void irq_restore(u64 f) { if (f) { on(); deliver(); } }
 u32 mmio_read(const volatile void *p) { u32 v = model.read((u64)p - REGS); deliver(); return v; }
 void mmio_write(volatile void *p, u32 v) { model.write((u64)p - REGS, v); deliver(); }
 u64 now_ns(void) { shim_now += 30; deliver(); return shim_now; }
@@ -37,24 +43,32 @@ static int wait(struct waitq *q, u64 until) { /* other threads run meanwhile, wi
     if (until != FOREVER) until = (until + TICK - 1) / TICK * TICK; /* the timer looks at sleepers 250 times a second */
     waiting = q;
     woken = false;
-    irqs = true;
+    on();
     deliver();
     u64 other = others ? others() : FOREVER;
     while (!woken && shim_now < until) { model.step(MIN(until, other)); deliver(); if (others) other = others(); }
-    irqs = f;
+    if (!f) off();
     waiting = NULL;
     resumed = shim_now;
     return woken ? 0 : -ETIMEDOUT;
 }
 int wq_wait_io(struct waitq *q, u64 deadline) { return now_ns() >= deadline ? -ETIMEDOUT : wait(q, deadline); }
 void sleep_ns(u64 ns) { if (!irqs) model.wrong("it sleeps although interrupts are off"); wait(NULL, now_ns() + ns); }
+void io_pause(u64 since) {
+    if (now_ns() - since > 2000000) { wq_wait_io(NULL, now_ns() + 1000000); return; }
+    for (u64 end = shim_now + 200; shim_now < end;) model.step(end); /* others get their turn whenever they need it */
+    deliver();
+    resumed = shim_now;
+}
 void wq_wake_all(struct waitq *q) { if (q == waiting) woken = true; }
 struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg) { thread_fn = fn; thread_arg = arg; return NULL; }
 NORETURN void thread_exit(void) { shim_ended = 1; irqs = true; for (;;) wait(NULL, shim_now + 1000000000); } /* the others go on */
 void drive(void) { if (thread_fn) thread_fn(thread_arg); thread_exit(); }
 
 /* ---- memory: scattered pages full of garbage ---- */
+static bool refused(void) { return shim_fail && !--shim_fail; }
 phys_t pmm_alloc_run(size_t n, size_t align) {
+    if (refused()) return 0;
     for (u64 tries = 0; tries < npages; tries++) {
         u64 p = (next_page + tries) % npages, i = 0;
         if (p % align || p + n > npages) continue;
@@ -78,6 +92,7 @@ void pmm_free(phys_t a) {
     memset(phys_to_virt(a), 0xDD, PAGE_SIZE);
 }
 void *kmalloc(size_t n) {
+    if (refused()) return NULL;
     u64 *h = (void *)(heap + heap_at);
     if (heap_at + n + 64 > sizeof heap) heap_at = 0, h = (void *)heap; /* long given back */
     heap_at += ALIGN_UP(n, 16) + 32;
@@ -96,6 +111,15 @@ void kfree(void *p) {
     h[1] = 0;
     memset(p, 0xDD, h[0]);
     shim_heap--;
+}
+
+phys_t virt_to_phys(const void *p) {
+    u64 a = (u64)p;
+    if (a - SCATTERED < sizeof shim_scattered / 8 * PAGE_SIZE) { u64 page = shim_scattered[(a - SCATTERED) / PAGE_SIZE]; if (page) return page + a % PAGE_SIZE; }
+    if (a - (u64)heap < sizeof heap) return shim_heap_phys + (a - (u64)heap);
+    if (a - shim_offset - base < npages * PAGE_SIZE) return a - shim_offset;
+    model.wrong("an address belongs to nothing");
+    return 0;
 }
 
 void klog(const char *fmt, ...) {

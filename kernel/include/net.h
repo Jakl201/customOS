@@ -1,7 +1,7 @@
 #pragma once
 #include <vfs.h>
 
-#define NOVA_VERSION "NovaOS 0.4.0"
+#define NOVA_VERSION "NovaOS 0.5.0"
 
 /* Network interface drivers register one of these. */
 struct netdev {

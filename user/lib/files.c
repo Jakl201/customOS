@@ -25,12 +25,14 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
 int apps_load(struct appinfo *o, int max) {
     char *f = (char *)read_file("/sys/apps.list", NULL), *p = f;
     int n = 0;
+    struct hwinfo hw;
+    bool live = !SC(hwinfo, &hw) && hw.live;
     while (p && *p && n < max) {
         char *e = strchr(p, '\n'), *fld[5] = {p};
         if (e) *e = 0;
         int k = 1;
         for (char *q = p; k < 5 && (q = strchr(q, '|')); k++) { *q++ = 0; fld[k] = q; }
-        if (k == 5 && *p != '#') {
+        if (k == 5 && *p != '#' && (live || strcmp(p, "/apps/installer"))) { /* it has nothing to do once NovaOS is installed */
             strlcpy(o[n].exec, fld[0], sizeof o->exec); strlcpy(o[n].name, fld[1], sizeof o->name); strlcpy(o[n].icon, fld[2], sizeof o->icon);
             strlcpy(o[n].group, fld[3], sizeof o->group); strlcpy(o[n].desc, fld[4], sizeof o->desc);
             n++;

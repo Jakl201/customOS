@@ -136,7 +136,7 @@ static int sound_page(struct ui *u, int y) {
     return y;
 }
 static int display_page(struct ui *u, int y) {
-    static const int m[][2] = {{1024, 768}, {1280, 720}, {1280, 800}, {1366, 768}, {1440, 900}, {1600, 900}, {1680, 1050}, {1920, 1080}, {2560, 1440}};
+    static const int m[][2] = {{1024, 768}, {1280, 720}, {1280, 800}, {1360, 768}, {1440, 900}, {1600, 900}, {1680, 1050}, {1920, 1080}, {2560, 1440}};
     static int light, loaded;
     static bool night;
     char t[32], r[32];
@@ -348,6 +348,11 @@ static int storage_page(struct ui *u, int y) {
     format_size(a, sizeof a, total - used);
     snprintf(t, sizeof t, "%s available", a);
     if (bar.x + bar.w - x > text_w(F_SMALL, t) + 20) g_text_fit(&u->c, F_SMALL, R(x, bar.y, bar.x + bar.w - x - 10, bar.h), t, T.muted, 1);
+    if (hw.live) {
+        card(u, &y, 54);
+        struct rect q = row(u, "Install NovaOS on a drive", "Files and settings then stay when the computer is switched off");
+        if (ui_button(u, R(q.x + q.w - 92, q.y + 12, 92, 30), "Install…")) spawn_simple("/apps/installer", NULL);
+    }
     card(u, &y, S_COUNT * 44);
     for (int i = 0; i < S_COUNT; i++) {
         struct rect q = row(u, "", NULL);

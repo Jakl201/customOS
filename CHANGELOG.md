@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5 (2026-12-23)
+
+The system on the USB stick never changes, everything done in a session is kept in memory, and "Install to Disk" puts NovaOS on a drive for good.
+
+### Added
+
+- "Install to Disk" on the desktop of the live system and in System Settings › Storage. It shows what is on every drive, warns that everything on the chosen one will be deleted, and starts only after the word `ERASE` has been typed. Files, settings and programs of the session can come along.
+- Driver for NVMe drives
+- Drives behind Intel's VMD controller, as many computers with Intel processors have it
+- `disks`, a command that lists the drives, their partitions and the systems on them
+- The installed system appears in the boot menu of the computer
+- A notice when the USB stick or disc is damaged
+- Strict models of drives and their controllers, and of the kernel around the installer, in which every fault can be played
+
+### Changed
+
+- The disk of the live system is a copy in memory. The original stays as it was read from the stick, and the kernel itself cannot change it.
+- A drive can only be written to by a program that has named it with its model, serial number and size
+- The driver for SATA was written anew: it wakes drives, waits for slow ones, tries again after errors and notices when a drive is exchanged
+- The live system leaves the drives of the computer alone until a program asks for them
+- When the system cannot start, it says in plain words why
+
+### Fixed
+
+- Programs with several threads could crash, depending on what the compiler had made of them
+- Notifications did not go away while the pointer was at the right edge of the screen
+- Ctrl+W did nothing in the Finder
+- System Settings offered a screen size of 1366 × 768, which NovaOS cannot set. It is 1360 × 768 now.
+- Text that was not valid UTF-8 could get through to programs
+
 ## 0.4 (2026-12-23)
 
 NovaOS has a driver for the network adapter in Intel's chipsets and copes with cables and routers as they are at home.

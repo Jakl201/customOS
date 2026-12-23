@@ -34,4 +34,11 @@ In the Terminal
 
 Help > NovaOS Help in the menu bar explains the rest.
 
-Your files live in /home and stay there after a restart.
+Your files
+----------
+They live in /home. On a computer where NovaOS is installed they stay
+there. Started from a USB stick or a disc, NovaOS keeps everything in
+memory: files, settings and programs are gone after a restart, and the
+stick itself never changes. "Install to Disk" on the desktop puts
+NovaOS on a drive of the computer, with everything you have made since
+the start. All that was on that drive before is deleted.

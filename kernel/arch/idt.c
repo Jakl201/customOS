@@ -47,6 +47,7 @@ extern void user_memcpy_fail(void);
 
 static void exception(struct regs *r) {
     const char *name = r->vec < 32 && exc_names[r->vec] ? exc_names[r->vec] : "exception";
+    if (efi_failed(r)) return;
     if (r->vec == 14) {
         u64 addr = read_cr2();
         /* Demand paging: user faults and kernel copies touching lazily allocated user memory. */

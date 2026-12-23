@@ -105,4 +105,5 @@ void pmm_free_run(phys_t a, size_t pages) {
 }
 void pmm_free(phys_t p) { pmm_free_run(p, 1); }
 u64 pmm_total(void) { return total_pages << 12; }
+u64 pmm_end(void) { return nwords << 18; }
 u64 pmm_free_bytes(void) { return free_pages << 12; }

@@ -484,6 +484,8 @@ static void menus(struct ui *u) {
     if (ui_command(u, "New Text File", NULL, dir ? 0 : CMD_OFF)) create(false);
     ui_separator(u);
     item_commands(u, false);
+    ui_separator(u);
+    if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
     if (u->focus) ui_edit_menu(u);
     else {
         ui_menu(u, "Edit");
@@ -888,6 +890,8 @@ static void info_line(struct ui *u, int *y, const char *k, const char *v) {
 static void info_frame(struct ui *u) {
     char t[128], a[32], d[PATH_MAX];
     int y = 128;
+    ui_menu(u, "File");
+    if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
     ui_glass(u, R(0, 0, u->w, u->h), WIN_RADIUS, GLASS_WINDOW);
     ui_titlebar(u, "Info");
     icon_draw(&u->c, file_icon(inf.path, inf.st.type), 20, 46, 64);

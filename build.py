@@ -80,10 +80,10 @@ def test_image(path):
     import mkimage
     mkimage.build(OUT, OUT + "/loader.efi", OUT + "/kernel.elf", OUT + "/root", fresh=True, image=path, conf={"keymap": "us", "timezone": "0", "theme": "dark"})
 
-def live_iso(path, conf=None):
-    """The live system as an ISO image. conf: settings for it, instead of those of this computer."""
+def live_iso(path, conf=None, words=None):
+    """The live system as an ISO image. conf: settings for it, instead of those of this computer. words: for boot.cfg"""
     import mkimage, mkiso
-    mkiso.build(path, OUT + '/loader.efi', OUT + '/kernel.elf', OUT + '/root', conf or {'keymap': mkimage.host_keymap(), 'timezone': mkimage.host_timezone(), 'clock': mkimage.host_clock()})
+    mkiso.build(path, OUT + '/loader.efi', OUT + '/kernel.elf', OUT + '/root', conf or {'keymap': mkimage.host_keymap(), 'timezone': mkimage.host_timezone(), 'clock': mkimage.host_clock()}, words or mkiso.LIVE)
 
 def main():
     if '--clean' in sys.argv:

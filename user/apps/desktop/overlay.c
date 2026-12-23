@@ -385,7 +385,8 @@ static void note_frame(struct ui *u) {
     g_text_fit(&u->c, F_BOLD, R(66, 12, u->w - 104, 20), n->title, T.text, -1);
     ui_text(u, F_UI, R(66, 33, u->w - 82, 0), n->body, T.muted, true);
     if (h) sym_draw(&u->c, "xmark", (float)x.x + 12, (float)x.y + 12, 13, T.muted);
-    if (ui_click(u, R(0, 0, u->w, u->h))) n->born = 1; /* dismissed */
+    bool away = ui_click(u, x);
+    if (away || ui_click(u, R(0, 0, u->w, u->h))) { n->born = 1; if (!away && !strcmp(n->icon, "installer")) launch(INSTALLER, NULL); } /* dismissed */
 }
 static bool beside(void) { return panel_shown(&pop_p) && pop_p.l.r.x + pop_p.l.r.w > scr.w - NW - 12; } /* a panel has the corner: notifications stand next to it */
 static struct rect note_at(int slot, int h) { return R((beside() ? pop_p.l.r.x - 10 : scr.w - 12) - NW, BAR_H + 8 + slot * 92, NW, h); }

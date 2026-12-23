@@ -21,6 +21,7 @@ void *memcpy(void *d, const void *s, size_t n) { u8 *p = d; const u8 *q = s; whi
 
 static const efi_guid GUID_LOADED_IMAGE = {0x5B1B31A1, 0x9562, 0x11d2, {0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 static const efi_guid GUID_SIMPLE_FS    = {0x964e5b22, 0x6459, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
+static const efi_guid GUID_DEVICE_PATH  = {0x09576e91, 0x6d3f, 0x11d2, {0x8e,0x39,0x00,0xa0,0xc9,0x69,0x72,0x3b}};
 static const efi_guid GUID_GOP          = {0x9042a9de, 0x23dc, 0x4a38, {0x96,0xfb,0x7a,0xde,0xd0,0x80,0x51,0x6a}};
 static const efi_guid GUID_CONSOLE_OUT  = {0xd3b36f2c, 0xd551, 0x11d4, {0x9a,0x46,0x00,0x90,0x27,0x3f,0xc1,0x4d}};
 static const efi_guid GUID_EDID_ACTIVE  = {0xbd8c1056, 0x9f36, 0x44ec, {0x92,0xa8,0xa6,0x33,0x7f,0x81,0x79,0x86}};
@@ -217,6 +218,27 @@ static void check_keys(struct boot_info *bi) {
     if (s) add_word(bi, " safe");
 }
 
+/* Which partition this loader comes from, so that a live system never offers to install itself over its own medium. */
+static void read_origin(struct boot_info *bi, efi_handle device) {
+    struct efi_device_path *p;
+    bool usb = false;
+    if (EFI_ERR(BS->handle_protocol(device, &GUID_DEVICE_PATH, (void **)&p))) return;
+    for (int i = 0; i < 64 && p->type != 0x7F; i++) {
+        const u8 *b = (const u8 *)p;
+        u32 len = p->len[0] | (u32)p->len[1] << 8;
+        if (len < 4) return;
+        usb |= p->type == 3 && (p->sub == 5 || p->sub == 15 || p->sub == 16);
+        if (p->type == 4 && p->sub == 1 && len >= 42) { /* a partition of a disk */
+            bi->part_kind = b[41] <= 2 ? b[41] : 0;
+            memcpy(bi->part_id, b + 24, 16);
+            memcpy(&bi->part_start, b + 8, 8);
+            memcpy(&bi->part_size, b + 16, 8);
+        }
+        p = (void *)(b + len);
+    }
+    if (usb) bi->part_kind = 0; /* NovaOS finds no drives at USB. One that looks the same can only be a copy. */
+}
+
 /* Name of the machine and of its firmware from the SMBIOS tables. */
 static void copy_string(char *out, u64 cap, const u8 *strings, u8 index) {
     u64 n = 0;
@@ -307,6 +329,8 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
         if (v3 || guid_eq(&st->config[i].guid, &GUID_SMBIOS)) read_smbios(bi, st->config[i].table, v3);
     }
     check_keys(bi);
+    read_origin(bi, li->device);
+    bi->runtime = (u64)st->runtime;
 
     /* Memory map buffer first: size it generously, the map grows as we allocate. */
     u64 map_cap = 32 * PAGE_SIZE, map_size = map_cap, key, dsize;
@@ -345,9 +369,11 @@ efi_status efi_main(efi_handle image, struct efi_system_table *st) {
         case EFI_LOADER_CODE: case EFI_LOADER_DATA: case EFI_BS_CODE: case EFI_BS_DATA: t = BMEM_RECLAIM; break;
         case EFI_ACPI_RECLAIM: case EFI_ACPI_NVS: t = BMEM_ACPI; break;
         }
+        bool device = d->type == EFI_MMIO || d->type == EFI_MMIO_PORTS || (d->attr & (EFI_MEM_WB | EFI_MEM_UC)) == EFI_MEM_UC;
+        u32 flags = !(d->attr & EFI_MEM_RUNTIME) ? 0 : device ? BOOT_MEM_RUNTIME | BOOT_MEM_DEVICE : BOOT_MEM_RUNTIME;
         struct boot_mem *last = bi->mem_count ? &bi->mem[bi->mem_count - 1] : NULL;
-        if (last && last->type == t && last->base + last->pages * PAGE_SIZE == d->phys) last->pages += d->pages;
-        else bi->mem[bi->mem_count++] = (struct boot_mem){d->phys, d->pages, t, 0};
+        if (last && last->type == t && last->flags == flags && last->base + last->pages * PAGE_SIZE == d->phys) last->pages += d->pages;
+        else bi->mem[bi->mem_count++] = (struct boot_mem){d->phys, d->pages, t, flags};
     }
 
     __asm__ volatile("cli");

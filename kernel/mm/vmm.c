@@ -66,8 +66,9 @@ void vmm_init(struct boot_info *bi) {
     for (int i = 256; i < 512; i++) top[i] = pmm_alloc_zero() | PTE_P | PTE_W;
 
     /* Direct map of all RAM, never executable. What the firmware keeps for itself and the registers of devices stay out of it:
-     * a large page over memory of different kinds, or a cached view of a device, has no defined behaviour. */
-    u64 nx = cpu.nx ? PTE_NX : 0, mapped = 0;
+     * a large page over memory of different kinds, or a cached view of a device, has no defined behaviour.
+     * The image of a live system can only be read: it is the original, and nothing that happens may change it. */
+    u64 nx = cpu.nx ? PTE_NX : 0, mapped = 0, img = bi->root_phys, img_end = ALIGN_UP(img + bi->root_size, PAGE_SIZE);
     for (u32 i = 0; i < bi->mem_count; i++) {
         if (bi->mem[i].type > BMEM_ACPI) continue;
         u64 pa = bi->mem[i].base, end = pa + bi->mem[i].pages * PAGE_SIZE;
@@ -75,7 +76,11 @@ void vmm_init(struct boot_info *bi) {
         mapped += end - pa;
         while (pa < end) {
             u64 va = HHDM_BASE + pa, *t = phys_to_virt(top[(va >> 39) & 511] & PTE_ADDR), *e = &t[(va >> 30) & 511];
-            if (pa & ((1ull << 21) - 1) || end - pa < 1ull << 21) { vmm_map(kernel_pml4, va, pa, PTE_W | PTE_G | nx); pa += PAGE_SIZE; continue; }
+            if (pa & ((1ull << 21) - 1) || end - pa < 1ull << 21 || (pa < img_end && pa + (1ull << 21) > img)) {
+                vmm_map(kernel_pml4, va, pa, (pa >= img && pa < img_end ? 0 : PTE_W) | PTE_G | nx);
+                pa += PAGE_SIZE;
+                continue;
+            }
             if (!(*e & PTE_P)) *e = pmm_alloc_zero() | PTE_P | PTE_W;
             t = phys_to_virt(*e & PTE_ADDR);
             t[(va >> 21) & 511] = pa | PTE_P | PTE_W | PTE_PS | PTE_G | nx;

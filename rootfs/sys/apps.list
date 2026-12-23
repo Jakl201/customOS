@@ -9,4 +9,5 @@
 /apps/paint|Paint|paint|Creativity|Draw pictures and view images.
 /apps/player|Player|player|Creativity|Listen to sound files.
 /apps/snake|Snake|snake|Games|The classic game.
+/apps/installer|Install to Disk|installer|System|Put NovaOS on a drive of this computer for good.
 /apps/about|About NovaOS|about|System|Version and hardware of this computer.

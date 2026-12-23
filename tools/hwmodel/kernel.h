@@ -11,6 +11,7 @@
 #define API __attribute__((visibility("default")))
 #endif
 #define REGS 0x500000000000ull              /* where the registers of the device seem to be */
+#define SCATTERED 0x600000000000ull         /* and buffers whose pages lie anywhere */
 
 struct model { /* everything the hardware does is decided in Python */
     u32 (*read)(u64 off);

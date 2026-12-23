@@ -4,6 +4,9 @@
 #include <nova/string.h>
 
 /* ---- raw system calls ---- */
+#ifdef NOVA_MODEL /* the program runs on the computer it was compiled on, and the tests play the kernel: tools/hwmodel/program.c */
+i64 syscall(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e);
+#else
 static inline i64 syscall(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e) {
     register u64 r10 __asm__("r10") = d;
     register u64 r8 __asm__("r8") = e;
@@ -11,6 +14,7 @@ static inline i64 syscall(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e) {
     __asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8) : "rcx", "r11", "memory");
     return r;
 }
+#endif
 #define SC(n, ...) SC_(n, ##__VA_ARGS__, 0, 0, 0, 0, 0)
 #define SC_(n, a, b, c, d, e, ...) syscall(SYS_##n, (u64)(a), (u64)(b), (u64)(c), (u64)(d), (u64)(e))
 #define FOREVER (~0ull)

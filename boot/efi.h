@@ -35,8 +35,11 @@ struct efi_mem_desc {
 enum { EFI_ALLOC_ANY = 0, EFI_ALLOC_MAX = 1, EFI_ALLOC_ADDR = 2 };
 enum {
     EFI_LOADER_CODE = 1, EFI_LOADER_DATA = 2, EFI_BS_CODE = 3, EFI_BS_DATA = 4,
-    EFI_CONVENTIONAL = 7, EFI_ACPI_RECLAIM = 9, EFI_ACPI_NVS = 10,
+    EFI_CONVENTIONAL = 7, EFI_ACPI_RECLAIM = 9, EFI_ACPI_NVS = 10, EFI_MMIO = 11, EFI_MMIO_PORTS = 12,
 };
+#define EFI_MEM_UC 1ull             /* attributes of memory: what it can be mapped as */
+#define EFI_MEM_WB 8ull
+#define EFI_MEM_RUNTIME (1ull << 63)
 
 struct efi_boot_services {
     struct efi_table_header hdr;
@@ -80,6 +83,8 @@ struct efi_loaded_image {
     u32 rev; efi_handle parent; struct efi_system_table *st;
     efi_handle device;
 };
+
+struct efi_device_path { u8 type, sub, len[2]; }; /* one step on the way to a device; the end has type 0x7F */
 
 struct efi_file {
     u64 rev;

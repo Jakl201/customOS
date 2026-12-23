@@ -6,21 +6,21 @@ Time is the model's own, so a scene of ten minutes takes a moment. A scene is a 
 import ctypes, heapq, json, os, struct, subprocess, sys, threading, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
-PHYS = 0x4_8000_0000; PAGES = 4096; MS = 1_000_000; S = 1000 * MS
+PHYS = 0x4_8000_0000; PAGES = 4096; HEAP = 0x2_0000_0000; HEAP_SIZE = 8 << 20; MS = 1_000_000; S = 1000 * MS
 
-def library(name, drivers):
-    """Compile the driver together with the stand-in kernel."""
+def library(name, drivers, around=None, flags=(), folders=(('kernel', 'include'),), target='x86_64-pc-windows-msvc'):
+    """Compile the driver together with the stand-in kernel. around: other files to put around the source instead"""
     sys.path.insert(0, ROOT); import build
     out_dir = os.environ.get('HWMODEL_DIR') or os.path.join(build.OUT, 'hwmodel'); os.makedirs(out_dir, exist_ok=True); out = os.path.join(out_dir, name + ('.dll' if os.name == 'nt' else '.so'))
-    src = [os.path.join(ROOT, *p.split('/')) for p in (*drivers, 'lib/string.c', 'tools/hwmodel/kernel.c', 'tools/hwmodel/kernel_%s.c' % name)]
-    dep = src + [__file__] + [os.path.join(d, f) for d in (HERE, os.path.join(ROOT, 'kernel', 'include'), os.path.join(ROOT, 'include', 'nova')) for f in os.listdir(d) if f.endswith('.h')]
+    src = [os.path.join(ROOT, *p.split('/')) for p in (*drivers, 'lib/string.c', *(around or ('tools/hwmodel/kernel.c', 'tools/hwmodel/kernel_%s.c' % name)))]
+    dep = src + [__file__] + [os.path.join(d, f) for d in (HERE, os.path.join(ROOT, 'include', 'nova'), *(os.path.join(ROOT, *p) for p in folders)) for f in os.listdir(d) if f.endswith('.h')]
     if os.path.exists(out) and all(os.path.getmtime(d) < os.path.getmtime(out) for d in dep): return out
-    cc = [build.tool('clang'), '-std=gnu17', '-O1', '-g', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fno-strict-aliasing', '-fsanitize=undefined', '-fno-sanitize=alignment', '-fsanitize-trap=undefined', '-Wall', '-Wno-unused-parameter', *('-I' + os.path.join(ROOT, *p) for p in (('tools', 'hwmodel'), ('kernel', 'include'), ('include',), ('lib',)))]
+    cc = [build.tool('clang'), '-std=gnu17', '-O1', '-g', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fno-strict-aliasing', '-fsanitize=undefined', '-fno-sanitize=alignment', '-fsanitize-trap=undefined', '-Wall', '-Wno-unused-parameter', '-Wno-format', *flags, *('-I' + os.path.join(ROOT, *p) for p in (('tools', 'hwmodel'), *folders, ('include',), ('lib',)))]
     if os.name == 'nt':
         obj = [os.path.join(out_dir, name + '-' + os.path.basename(s) + '.obj') for s in src]
         for s, o in zip(src, obj):
             if os.path.exists(o) and all(os.path.getmtime(d) < os.path.getmtime(o) for d in [s] + dep[len(src):]): continue
-            subprocess.run(cc + ['-target', 'x86_64-pc-windows-msvc', '-mno-stack-arg-probe', '-c', s, '-o', o], check=True)
+            subprocess.run(cc + ['-target', target, '-mno-stack-arg-probe', '-c', s, '-o', o], check=True)
         subprocess.run([build.tool('lld-link'), '/dll', '/noentry', '/nodefaultlib', '/debug', '/ignore:4217', '/out:' + out] + obj, check=True)
     else: subprocess.run(cc + ['-fPIC', '-shared', '-nostdlib', *src, '-o', out], check=True)
     return out
@@ -30,7 +30,7 @@ class Machine:
     def __init__(s, name, drivers, extra=()):
         """extra: more functions for the driver to call, as pairs of a ctypes signature and a function"""
         s.lib = ctypes.CDLL(library(name, drivers)); s.raw = (ctypes.c_ubyte * (PAGES * 4096 + 4096))(); at = ctypes.addressof(s.raw); s.shift = -at % 4096; s.mem = memoryview(s.raw).cast('B')[s.shift:]
-        s.now_ = ctypes.c_uint64.in_dll(s.lib, 'shim_now'); s.used = memoryview((ctypes.c_ubyte * 8192).in_dll(s.lib, 'shim_used')).cast('B')
+        s.heap = memoryview((ctypes.c_ubyte * HEAP_SIZE).in_dll(s.lib, 'heap')).cast('B'); s.now_ = ctypes.c_uint64.in_dll(s.lib, 'shim_now'); s.used = memoryview((ctypes.c_ubyte * 8192).in_dll(s.lib, 'shim_used')).cast('B')
         s.bugs = []; s.lines = []; s.q = []; s.n = 0; u32, u64, text = ctypes.c_uint32, ctypes.c_uint64, ctypes.c_char_p; s.keep = []
         s.lib.shim_setup.argtypes = [ctypes.c_void_p, ctypes.c_void_p, u64, u64]
         s.lib.shim_setup(s.table(((u32, u64), s.read), ((None, u64, u32), s.write), ((None, u64), s.step), ((None, text), lambda t: s.log(t.decode())), ((None, text), lambda t: s.bad(t.decode()))), at + s.shift, PHYS, PAGES)
@@ -61,8 +61,11 @@ class Machine:
         if pa < PHYS or pa + n > PHYS + PAGES * 4096: s.bad('%s: address %x is no memory' % (what, pa)); return False
         if not all(s.used[p] for p in range((pa - PHYS) >> 12, (pa - PHYS + n + 4095) >> 12)): s.bad('%s: address %x is not in use' % (what, pa)); return False
         return True
-    def rb(s, pa, n, what='memory'): return bytes(s.mem[pa - PHYS:pa - PHYS + n]) if s.own(pa, n, what) else bytes(n)
+    def rb(s, pa, n, what='memory'):
+        if HEAP <= pa and pa + n <= HEAP + HEAP_SIZE: return bytes(s.heap[pa - HEAP:pa - HEAP + n])
+        return bytes(s.mem[pa - PHYS:pa - PHYS + n]) if s.own(pa, n, what) else bytes(n)
     def wb(s, pa, d, what='memory'):
+        if HEAP <= pa and pa + len(d) <= HEAP + HEAP_SIZE: s.heap[pa - HEAP:pa - HEAP + len(d)] = d; return
         if s.own(pa, len(d), what): s.mem[pa - PHYS:pa - PHYS + len(d)] = d
     def r32(s, pa, what='memory'): return struct.unpack('<I', s.rb(pa, 4, what))[0]
     def r64(s, pa, what='memory'): return struct.unpack('<Q', s.rb(pa, 8, what))[0]
@@ -82,7 +85,8 @@ def do(m, start, gap, *steps):
     return int(start + len(steps) * gap)
 
 def main(kind):
-    """Without a name: list the scenes. With one: play it and print one line of JSON for each check; -v shows what the driver says."""
+    """Without a name: list the scenes. With one: play it and print one line of JSON for each check; -v shows what the driver says.
+    A scene returns the time when it is over, or None when it calls m.over() itself."""
     if len(sys.argv) < 2: return print(*SCENES)
     sys.stdout.reconfigure(encoding='utf-8'); f, options = SCENES[sys.argv[1]]; m = kind(**options); end = f(m)
     dog = threading.Timer(50, lambda: (print(json.dumps(['the scene comes to an end', False, 'stopped at %.3f s; %s %s' % (m.now / 1e9, m.lines[-3:], m.bugs[-3:])]), flush=True), os._exit(1))); dog.daemon = True; dog.start()
@@ -91,4 +95,6 @@ def main(kind):
         if '-v' in sys.argv: [print('%8.3f  %s' % l) for l in m.lines]
         for c in checks: print(json.dumps(c))
         sys.stdout.flush(); os._exit(0)
-    m.at(end + 100 * MS, finish); m.lib.shim_run()
+    m.over = finish
+    if end is not None: m.at(end + 100 * MS, finish)
+    m.lib.shim_run()

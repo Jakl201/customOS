@@ -5,6 +5,7 @@
 #define BAR_H 28
 #define GAP 8                   /* between tiled windows and the edges of the work area */
 #define MAX_WINS 64
+#define INSTALLER "/apps/installer"
 #define MAX_GLASS 12
 
 /* ---- scene ---- */
@@ -129,6 +130,7 @@ void wm_init(void);
 /* ---- session (main.c) ---- */
 void launch(const char *exec, const char *arg);
 void session_end(int how);
+bool installing(void);                      /* a drive is being written: the computer has to stay on */
 void reload(void);                          /* the configuration changed */
 void appearance(bool dark);
 int  setting(const char *key, int fallback);

@@ -2,6 +2,7 @@
 #pragma once
 #include <nova/types.h>
 struct regs { u64 rsp; };
+extern struct cpu_info { bool hypervisor; } cpu;
 u32  mmio_read(const volatile void *p);
 void mmio_write(volatile void *p, u32 v);
 u32  inl(u16 port);

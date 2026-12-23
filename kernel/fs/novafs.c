@@ -626,6 +626,8 @@ void novafs_shutdown(void) {
 int novafs_mount(struct blockdev *dev, struct fs **out) {
     struct nfs *n = kzalloc(sizeof *n);
     struct fs *fs = kzalloc(sizeof *fs);
+    struct blockdev *disk = dev->parent ? dev->parent : dev;
+    bool before = disk->writable;
     u8 *s = kmalloc(NFS_BLOCK);
     int e = -ENOMEM;
     if (!n || !fs || !s) goto fail;
@@ -636,6 +638,7 @@ int novafs_mount(struct blockdev *dev, struct fs **out) {
     e = -EINVAL;
     if (n->sb.magic != NFS_MAGIC || n->sb.version != 1 || n->sb.block_size != NFS_BLOCK || (u64)n->sb.blocks * SPB > dev->sectors) goto fail;
     if (!(n->bounce = kmalloc(RUN * NFS_BLOCK))) { e = -ENOMEM; goto fail; }
+    disk->writable = true; /* this is ours, and from here on it changes */
     if ((e = replay(n))) goto fail;
     fs->name = "novafs";
     fs->ops = &ops;
@@ -656,6 +659,7 @@ int novafs_mount(struct blockdev *dev, struct fs **out) {
     kfree(s);
     return 0;
 fail:
+    disk->writable = before;
     kfree(s);
     if (n) kfree(n->bounce);
     kfree(n);

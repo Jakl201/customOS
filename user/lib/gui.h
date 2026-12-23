@@ -24,7 +24,9 @@ enum gui_msg {
     GUI_MODE,               /* d: width, height */
     GUI_LIST,               /* d: reply port; answered with GUI_WINDOW messages, id 0 ends the list */
     GUI_READ,               /* d: win (0 = menu bar, menus, Dock and panels), reply port: write what is visible to READ_FILE; also passed on to the client */
+    GUI_END,                /* d: POWER_*: ask all windows to close, then switch off or restart */
     GUI_FRAMES,             /* d: reply port; the answer has d: frames drawn since the last question, microseconds for one, for the longest one, milliseconds since then */
+    GUI_SHOW,               /* s + 4: icon name; the windows of this application come to the front */
     /* server -> client */
     GUI_CREATED,            /* d: win, w, h */
     GUI_KEY,                /* d: win, code, down, mods, ch */

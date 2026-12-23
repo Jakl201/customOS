@@ -1,21 +1,21 @@
 # Architecture
 
-About 23,900 lines of C with some x86-64 assembly, and 3,800 lines of Python for the build and test tools.
+About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for the build and test tools.
 
 | Folder | Contents |
 |---|---|
 | `boot/` | UEFI loader and `boot.cfg` |
 | `include/nova/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
-| `kernel/arch` | CPU setup, interrupts, ACPI, remapping units, timers, entry code |
+| `kernel/arch` | CPU setup, interrupts, ACPI, firmware services, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
-| `kernel/drivers` | AHCI, network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
-| `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system; network stack |
-| `user/lib` | C library, maths, HTTP and DNS, sound; drawing, text, icons, wallpapers, toolkit |
-| `user/bin`, `user/apps` | Commands; desktop and applications |
+| `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
+| `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system, drives and partitions; network stack |
+| `user/lib` | C library, maths, HTTP and DNS, sound, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
+| `user/bin`, `user/apps` | Commands; desktop, applications and installer |
 | `rootfs/` | Files for the disk: help pages, lists of applications and commands |
 | `assets/fonts` | The two typefaces as outlines, with their licence |
-| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller and of network adapters |
+| `tools/` | Builders for disk and ISO image, host implementation and checker of NovaFS, virtual machine control, tests, models of a USB controller, of network adapters and of drives, and of the kernel for the installer |
 
 ## Booting
 
@@ -31,7 +31,9 @@ Words in `boot.cfg`, separated by spaces:
 | Word | Effect |
 |---|---|
 | `resolution=1280x800` | Size of the screen. `auto` takes the size the monitor reports, or half of it on very fine screens. |
-| `live` | Run from memory, never start the disk driver |
+| `live` | Run from memory and leave the drives of the computer alone |
+| `sum=1a2b3c4d` | Checksum of `root.img`, to notice a damaged stick |
+| `root=GUID` | Mount the partition with this GUID as `/`. Written by the installer. |
 | `verbose` | Show the messages of the kernel, as the key `V` does |
 | `safe` | Start without the drivers for network and sound, as the key `S` does |
 | `swap-colours` | Red and blue the other way round, for firmware that names them wrongly |
@@ -49,7 +51,28 @@ Words in `boot.cfg`, separated by spaces:
 | a stick the image was written to | The GPT at the beginning, whose only partition is the FAT volume |
 | a stick with copied files | The files. An ISO 9660 directory points into the FAT volume, so every system can open the image and copy them. |
 
-The loader copies `root.img` to memory, and the kernel mounts it like a disk (`ramdisk.c`). A block gets memory when the file system claims it and gives it back when it is released; an eighth of the memory always stays free for programs. The live system does not start the driver for disks at all, so a mistake in it cannot damage the computer's own data.
+**The original never changes.** The loader reads `root.img` into memory once and does not need the stick afterwards. The kernel maps this original read-only and makes a RAM disk that begins as a copy of it (`ramdisk.c`). Everything that is created, changed or installed goes there and is gone after a restart. A block gets memory when the file system claims it and gives it back when it is released; an eighth of the memory always stays free for programs. NovaOS has no driver that could write to a USB stick at all, and the drive it was started from is refused by the installer. If the checksum of the original is wrong, a notice says that the stick is damaged, and the installer does not use it.
+
+The original can be read as `/dev/original`. The installer takes the system from there, not from the copy that may have been changed.
+
+**The drives of the computer are left alone.** The live system does not start their drivers before a program asks for them, which only the installer and the command `disks` do.
+
+### Installation
+
+`/apps/installer` puts NovaOS on a drive. The kernel makes sure that nothing else can write to one:
+
+- A drive can only be read. To write, a program has to *claim* it and state its name, model, serial number and size exactly as they were shown to the person. If any of this does not fit any more, for example because another drive was plugged in meanwhile, the claim fails. So it does if the drive is in use or the system was started from it.
+- With the claim comes a file descriptor for this one drive. When it is closed, or the program ends, the drive is protected again. While a drive is claimed the computer cannot be switched off from the desktop.
+
+The installer shows what is on every drive (`user/lib/drives.c` recognises partition tables and the common file systems), then a warning that names the drive and what will be lost. The button that starts works only after the word `ERASE` has been typed. Then it takes these steps:
+
+1. Plan everything and check that it fits. Nothing has been written up to here.
+2. Erase the partition tables at both ends of the drive. From now on nothing starts from it until the last step is done, so a half-finished system is never started.
+3. Write a FAT32 volume with loader, kernel and `BOOT.CFG`, then a NovaFS volume over the rest of the drive. The files of the system come from the original. `/home`, `/etc` and everything that was added come from the running session, unless the person does not want that.
+4. Make the drive save its cache. Read back and compare all that was written.
+5. Write the partition table, save again, and add an entry *NovaOS* to the start menu of the firmware.
+
+An error in between leaves a drive that nothing can be started from, and the installer says what has happened to the data.
 
 ### On real computers
 
@@ -60,6 +83,7 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 - **Screens.** With several graphics outputs the loader takes the one the firmware writes to. Both orders of colours work.
 - **Sound.** Graphics cards contain a sound controller too. The driver tries all until one has an analogue output.
 - **Power button.** There is no interpreter for ACPI's byte code. The button and the switch-off registers are described in plain tables, which is enough.
+- **Hidden drives.** Many computers with Intel processors put their drives behind a *Volume Management Device* (VMD). The drives are not on the PCI bus then. `vmd.c` opens this second bus, numbers its bridges and gives out addresses, as the firmware does for the first one. No interrupts arrive from there, so the drivers look at their queues themselves.
 - **When nothing happens.** If no desktop has taken the screen after 20 seconds, the messages of the kernel appear.
 
 ## Memory
@@ -101,15 +125,27 @@ The devices connected to the model described below misbehave on purpose: they an
 
 ## Models of the hardware
 
-QEMU's devices are forgiving, and some do not exist there at all. A mistake in a driver would then show only on a real computer. Therefore `tools/hwmodel` contains a second counterpart for the drivers of USB and of the network. The unchanged source files are compiled for the development computer, together with a small stand-in for the kernel, and run against a **model of the chip** in Python.
+QEMU's devices are forgiving, and some do not exist there at all. A mistake in a driver would then show only on a real computer. Therefore `tools/hwmodel` contains a second counterpart for the drivers of USB, of the network and of drives. The unchanged source files are compiled for the development computer, together with a small stand-in for the kernel, and run against a **model of the chip** in Python.
 
 - The model follows the documentation of the chip strictly and writes down everything a driver should not have done: a wrong bit, a missing pause, a step in the wrong order, an access to memory that is not its own.
 - Its time is its own, so ten minutes of waiting take no time, and the longest moment in which a driver keeps the processor can be measured.
-- Each scene is a situation that a virtual machine cannot provide: a PHY in deep sleep, firmware that holds the semaphore, interrupts that get lost, a chip that disappears.
+- Each scene is a situation that a virtual machine cannot provide: a PHY in deep sleep, firmware that holds the semaphore, interrupts that get lost, a chip that disappears, a drive that is exchanged for another one while it is written to.
 
-`python tools/hwmodel/nic_scenes.py` and `usb_scenes.py` list the scenes and play single ones. How strict a model is was measured by leaving out statements of the driver one at a time; the model has to notice.
+`python tools/hwmodel/nic_scenes.py`, `usb_scenes.py` and `disk_scenes.py` list the scenes and play single ones. How strict a model is was measured by leaving out statements of the driver or changing its numbers, one at a time; the model has to notice.
+
+**The installer** is the one program that can do damage outside of NovaOS, so it has a counterpart as well (`program_model.py`, `program_scenes.py`). Its unchanged source is compiled for the development computer, and Python answers its system calls. The drives there forget what has not been saved when the power fails, or give back something else than they were given. The scenes let calls of every kind fail, once or from then on, cut the power before every single write, refuse every request for memory once, and check what is then on the drive: the complete system, or nothing that starts. Others let it look at tens of thousands of damaged partition tables and file systems. Damage that leads the program to a new place in its code is kept and damaged further.
 
 A model knows only what its author has understood. If the documentation was misread, driver and model share the mistake.
+
+## Drives
+
+`disk.c` knows all drives and their partitions. Only the volume the system runs from can be written to, and a drive that a program has claimed (see *Installation*). A partition table is used only if its checksums are right; if the one at the beginning is damaged, the one at the end is taken.
+
+The drivers `ahci.c` and `nvme.c` work with one command at a time. What lies in the queue of the drive decides whether a command is finished; an interrupt only wakes up whoever waits for it. So a lost interrupt costs a tenth of a second, and drives without interrupts work as well.
+
+- **Errors.** A command that fails is tried three times. A drive that does not answer for 30 seconds gets a new link, or its controller is started again. Whatever does not help ends as an error for the program, never as an endless wait.
+- **Exchanged drives.** SATA drives can be pulled out and plugged in while the computer runs. After every new link the driver asks the drive who it is. If it is not the one from before, it gets nothing.
+- **Saving.** `sync` and the journal empty the cache of the drive. Before the computer is switched off, NVMe drives are told so and disks park their heads.
 
 ## Files
 
@@ -195,7 +231,8 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 
 - **Desktop tests** (`tools/test_desktop.py`) work like a person: they look for a text on the screen with `windows -l` and click there. Three groups press random keys and buttons, then check that everything still works.
 - **Live system** (`tools/test_live.py`): the image is started as a CD, written to a stick, and as copies of its files; with everything connected through USB; and on machines that lack parts or have unusual ones. One test compares the disks of the computer before and after.
-- **Models** (`usb_model`, `nic_model`): 13 scenes for USB and 88 for the network adapters with the strict models described above, without a virtual machine.
+- **Installation** (`tools/test_install.py`): complete installations on SATA and NVMe drives, then a start from the drive without the stick. The volumes are checked from outside, file by file. Other drives have to be the same byte for byte afterwards. Further tests let the drive fail at every stage, damage the stick, change files during the installation and look at drives with everything other systems leave there.
+- **Models** (`usb_model`, `nic_model`, `disk_model`, `program_model`): 13 scenes for USB, 88 for the network adapters, 158 for drives and 29 for the installer with the strict models described above, without a virtual machine.
 - **Network** (`net_*`): downloads with three kinds of adapters, a cable that is pulled out and plugged in, and a router made for the tests that is slow, refuses addresses or falls silent.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
 - **Fuzz tests** make random system calls with hostile arguments and start damaged programs.

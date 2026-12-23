@@ -1,5 +1,5 @@
 """What the tests share: checks, virtual machines, a web server, the runner and the report."""
-import concurrent.futures, datetime, glob, http.server, itertools, math, os, random, re, socket, struct, sys, threading, time, traceback
+import concurrent.futures, datetime, glob, http.server, itertools, math, os, random, re, shutil, socket, struct, sys, threading, time, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vm, build
@@ -8,11 +8,11 @@ OUT = build.OUT; TMP = os.path.join(OUT, 'test')
 IMG = os.path.join(TMP, 'base-%d.img' % os.getpid())    # a new system with neutral settings: results do not depend on what the user has changed
 GROUPS = {}
 ISOS = {}; _isos = threading.Lock()
-def live_iso(**conf):
+def live_iso(words=None, **conf):
     """An ISO image of the live system from what has been built, with neutral settings. Made once for each choice of settings."""
-    conf = {'keymap': 'us', 'timezone': '0', 'theme': 'dark', **conf}; key = tuple(sorted(conf.items()))
+    conf = {'keymap': 'us', 'timezone': '0', 'theme': 'dark', **conf}; key = (words, *sorted(conf.items()))
     with _isos:
-        if key not in ISOS: path = os.path.join(TMP, 'live-%d-%d.iso' % (os.getpid(), len(ISOS))); build.live_iso(path, conf); ISOS[key] = path
+        if key not in ISOS: path = os.path.join(TMP, 'live-%d-%d.iso' % (os.getpid(), len(ISOS))); build.live_iso(path, conf, words); ISOS[key] = path
         return ISOS[key]
 
 def group(limit=70):
@@ -143,7 +143,7 @@ def run(name):
 def report(ts, total):
     n = sum(len(t.checks) for t in ts); bad = sum(not c[1] for t in ts for c in t.checks)
     with open(os.path.join(ROOT, 'TEST_RESULTS.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` and `nic_model` the drivers for USB and for the network run against models of the hardware instead.\n\n')
+        f.write('# Test results\n\nWritten by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model`, `nic_model` and `disk_model` the drivers for USB, the network and disks run against models of the hardware instead, in `program_model` the installer against a model of the kernel.\n\n')
         f.write('- Date: %s\n- Result: **%d of %d checks passed**, %d groups, %.0f s\n- Accelerator: %s (groups ending in `_tcg` use full emulation)\n\n' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), n - bad, n, len(ts), total, vm.default_accel()))
         for t in ts:
             f.write('## %s (%.1f s)\n\n' % (t.name, t.time)); f.writelines('- %s %s%s\n' % ('pass' if ok else '**FAIL**', w, '' if ok else ': `%s`' % d.replace('\n', ' ')[:300].replace('`', "'")) for w, ok, d in t.checks); f.write('\n')
@@ -153,7 +153,8 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace') # a Windows console may use another character set
     a = sys.argv[1:]; jobs = 5; rep = '--no-report' not in a
     if '-j' in a: i = a.index('-j'); jobs = int(a[i + 1]); del a[i:i + 2]
-    names = [x for x in a if not x.startswith('-')] or list(GROUPS)
+    if set(x for x in a if x.startswith('-')) - {'--no-report'}: sys.exit('python tools/test.py [GROUP...] [-j N] [--no-report]\nGroups: ' + ' '.join(GROUPS)) # also for --help
+    names = [x for x in a if x != '--no-report'] or list(GROUPS)
     for x in names:
         if x not in GROUPS: sys.exit('unknown group %s, available: %s' % (x, ' '.join(GROUPS)))
     os.makedirs(TMP, exist_ok=True)
@@ -161,6 +162,7 @@ def main():
     for p in old + [p for k in ('base-*.img', 'live-*.iso', 'disk-*.img') for p in glob.glob(os.path.join(TMP, k))]: # images are left behind by a run that was stopped; one that is in use stays
         try: os.remove(p)
         except OSError: pass
+    [shutil.rmtree(p, ignore_errors=True) for p in glob.glob(os.path.join(TMP, 'root-*')) if time.time() - os.path.getmtime(p) > 600]
     build.test_image(IMG); vm.default_accel(); vm.firmware(); t0 = time.time()
     try:
         with concurrent.futures.ThreadPoolExecutor(jobs) as ex: ts = list(ex.map(run, names))

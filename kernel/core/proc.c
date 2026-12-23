@@ -112,7 +112,7 @@ fail:
 int proc_thread_create(u64 entry, u64 arg, u64 stack) {
     struct proc *p = current->proc;
     if (entry >= USER_TOP || stack >= USER_TOP || p->nthreads >= 64) return -EINVAL;
-    struct thread *t = add_thread(p, entry, arg, stack & ~15ull);
+    struct thread *t = add_thread(p, entry, arg, (stack & ~15ull) - 8); /* as after a call: compilers rely on that */
     if (!t) return -ENOMEM;
     int tid = t->tid;
     thread_ready(t);

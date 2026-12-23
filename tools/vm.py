@@ -79,7 +79,7 @@ class VM:
         a = list(args) if args else base_args(image or os.path.join(OUT, 'novaos.img'), snapshot=snapshot, volatile=True, **kw)
         a += ['-display', 'none', '-serial', 'tcp:127.0.0.1:%d' % sp, '-qmp', 'tcp:127.0.0.1:%d' % qp, *([] if reboot else ['-no-reboot'])] + list(extra)
         self.fwlog = os.path.join(OUT, 'firmware-%d-%d.log' % (os.getpid(), next(_serial))); a += ['-debugcon', 'file:' + self.fwlog, '-global', 'isa-debugcon.iobase=0x402']
-        if cmdline: a += ['-fw_cfg', 'name=opt/nova/cmdline,string=' + cmdline]
+        if cmdline: a += ['-fw_cfg', 'name=opt/nova/cmdline,string=' + cmdline.replace(',', ',,')]
         self.tmpvars = next(x.split('file=')[1].split(',')[0] for x in a if 'uefi-vars' in x)
         self.p = subprocess.Popen(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.dog = threading.Timer(limit, self.p.kill); self.dog.daemon = True; self.dog.start()  # hard limit: a hung guest never hangs the caller

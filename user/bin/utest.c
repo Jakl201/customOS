@@ -93,6 +93,39 @@ static void t_files(void) {
     CHECK(rmdir("/bin") == -ENOTEMPTY && unlink("/tmp") == -EBUSY);
     CHECK(rename("/home", "/home/x") == -EINVAL);
 }
+static void t_disks(void) { /* nothing is claimed here: this test may run on a real computer */
+    static struct diskinfo d[32];
+    static u8 b[8192];
+    static const u8 esp[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
+    char id[37];
+    struct diskclaim none = {0};
+    struct diskstart start = {.key = DISK_KEY};
+    guid_text(id, esp);
+    CHECK(!strcmp(id, "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"));
+    CHECK(crc32(0, "123456789", 9) == 0xCBF43926 && crc32(crc32(0, "1234", 4), "56789", 5) == 0xCBF43926 && crc32(0, "", 0) == 0);
+    int n = (int)SC(disk, DISK_FIND, d, 32);
+    CHECK(n >= 0 && SC(disk, DISK_FIND, d, 0) == 0 && (!n || SC(disk, DISK_FIND, (void *)main, 32) == -EFAULT));
+    CHECK(SC(disk, 99, 0, 0) == -EINVAL && SC(disk, DISK_OPEN, "sata99") == -ENODEV && SC(disk, DISK_OPEN, 0x10) == -EFAULT && SC(disk, DISK_FLUSH, 63) == -EBADF && SC(disk, DISK_FLUSH, 1) == -EINVAL);
+    CHECK(SC(disk, DISK_CLAIM, &none) == -ENODEV && SC(disk, DISK_CLAIM, 8) == -EFAULT && SC(disk, DISK_STARTUP, &start) == -ENODEV && SC(disk, DISK_STARTUP, 8) == -EFAULT);
+    for (int i = 0; i < n; i++) {
+        i64 size = (i64)d[i].sectors * 512, unit = d[i].block;
+        int fd = (int)SC(disk, DISK_OPEN, d[i].name);
+        CHECK(fd >= 0 && size > 0 && (unit == 512 || unit == 4096));
+        CHECK(read(fd, b, (size_t)unit) == unit && read(fd, b, 100) == -EINVAL && read(fd, (void *)main, (size_t)unit) == -EFAULT);
+        CHECK(seek(fd, 1, SEEK_SET) == 1 && read(fd, b, (size_t)unit) == -EINVAL);
+        CHECK(seek(fd, 0, SEEK_END) == size && read(fd, b, (size_t)unit) == 0 && seek(fd, size - unit, SEEK_SET) == size - unit && read(fd, b, sizeof b) == unit);
+        CHECK(seek(fd, 0, SEEK_SET) == 0 && write(fd, b, (size_t)unit) < 0); /* whoever has only opened it cannot write to it */
+        struct diskclaim c = {.key = DISK_KEY, .sectors = d[i].sectors}, x;
+        memcpy(c.name, d[i].name, sizeof c.name); memcpy(c.model, d[i].model, sizeof c.model); memcpy(c.serial, d[i].serial, sizeof c.serial);
+        i64 r = SC(disk, DISK_CLAIM, &c);
+        CHECK(r == -EBUSY || r == -EPERM); /* it is open just now */
+        x = c; x.key++; CHECK(SC(disk, DISK_CLAIM, &x) == -ENODEV);
+        x = c; x.sectors--; CHECK(SC(disk, DISK_CLAIM, &x) == -ENODEV);
+        x = c; x.model[0] ^= 1; CHECK(SC(disk, DISK_CLAIM, &x) == -ENODEV);
+        x = c; x.serial[0] ^= 1; CHECK(SC(disk, DISK_CLAIM, &x) == -ENODEV);
+        CHECK(!close(fd));
+    }
+}
 static void t_ipc(void) {
     int p[2];
     char b[16];
@@ -132,8 +165,13 @@ static void t_ipc(void) {
     close(po.fd);
 }
 static struct mutex mu;
-static volatile int shared;
-static void adder(void *a) { for (int i = 0; i < 20000; i++) { mutex_lock(&mu); shared++; mutex_unlock(&mu); } *(double *)a = sqrt(*(double *)a); }
+static volatile int shared, crooked;
+static void adder(void *a) {
+    _Alignas(16) char v[16];
+    char *volatile p = v;
+    if ((u64)p & 15) crooked = 1; /* compilers take it for granted that the stack is aligned */
+    for (int i = 0; i < 20000; i++) { mutex_lock(&mu); shared++; mutex_unlock(&mu); } *(double *)a = sqrt(*(double *)a);
+}
 static void t_threads(void) {
     struct thread t[4];
     double d[4] = {1, 4, 9, 16};
@@ -141,7 +179,7 @@ static void t_threads(void) {
     double x = 1;
     for (int i = 0; i < 2000000; i++) x = x * 1.0000001 + 1e-9; /* FPU state must survive preemption */
     for (int i = 0; i < 4; i++) { thread_join(&t[i]); CHECK(d[i] == i + 1); }
-    CHECK(shared == 80000);
+    CHECK(shared == 80000 && !crooked);
     CHECK(x > 1.2 && x < 1.3);
 }
 static void t_sched(void) {
@@ -170,6 +208,24 @@ static void t_math(void) {
     CHECK(t.year == 2000 && t.mon == 2 && t.day == 29 && t.wday == 2);
 }
 
+/* In the live system: is the image on the medium still what the loader has read, and can nobody change it? */
+static int original(void) {
+    static u8 b[65536];
+    char *line = (char *)read_file("/dev/cmdline", NULL), *sum = line ? strstr(line, "sum=") : NULL;
+    int fd = open("/dev/original", O_RDONLY), w = open("/dev/original", O_RDWR);
+    i64 n, size = 0, end = seek(fd, 0, SEEK_END);
+    u32 crc = 0;
+    if (fd < 0 || !sum) die("utest: this is not the live system");
+    if (w >= 0) CHECK(write(w, b, 512) < 0);
+    CHECK(write(fd, b, 512) < 0 && end > 1 << 20 && seek(fd, 0, SEEK_SET) == 0);
+    while ((n = read(fd, b, sizeof b)) > 0) { crc = crc32(crc, b, (size_t)n); size += n; }
+    CHECK(size == end && seek(fd, end - 100, SEEK_SET) == end - 100 && read(fd, b, 4096) == 100 && read(fd, b, 4096) == 0);
+    CHECK(seek(fd, 1024, SEEK_SET) == 1024 && read(fd, b, 8) == 8);
+    CHECK(SC(mmap, 0) == -ENOMEM && crc == (u32)strtol(sum + 4, NULL, 16));
+    printf("utest: original %s (%ld bytes, %08x)\n", fails ? "FAILED" : "unchanged", size, crc);
+    return fails != 0;
+}
+
 static int recurse(volatile int n) { volatile char pad[512]; pad[0] = (char)n; return recurse(n + 1) + pad[0]; }
 
 int main(int argc, char **argv) {
@@ -191,11 +247,12 @@ int main(int argc, char **argv) {
             return n == -EFAULT && sum > 32 << 20 ? 0 : 1;
         }
         if (!strcmp(a, "spin")) for (;;) {}
+        if (!strcmp(a, "original")) return original();
         if (!strncmp(a, "shm", 3)) return (int)-SC(shm_map, atoi(a + 3));
         return 1;
     }
     static const struct { const char *n; void (*f)(void); } t[] = {
-        {"isolation", t_isolation}, {"syscalls", t_syscalls}, {"limits", t_limits}, {"memory", t_memory}, {"files", t_files},
+        {"isolation", t_isolation}, {"syscalls", t_syscalls}, {"limits", t_limits}, {"memory", t_memory}, {"files", t_files}, {"disks", t_disks},
         {"ipc", t_ipc}, {"threads", t_threads}, {"scheduler", t_sched}, {"math", t_math},
     };
     for (u32 i = 0; i < ARRAY_LEN(t); i++) { int f = fails; t[i].f(); printf("utest: %-10s %s\n", t[i].n, f == fails ? "ok" : "FAILED"); }

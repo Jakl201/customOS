@@ -30,9 +30,12 @@ static struct hwinfo hw;
 static void restart_now(void) { session_end(POWER_REBOOT); }
 static void shutdown_now(void) { session_end(POWER_OFF); }
 static void ask_power(bool again) {
-    static const char *const saved = "Open applications are asked to close first, so you can save your work.", *const live = "NovaOS is running from memory. Every file you have created or changed is lost, except what you have sent elsewhere.";
-    if (again) confirm("computer", "Restart NovaOS?", hw.live ? live : saved, "Restart", restart_now);
-    else confirm("computer", "Shut down NovaOS?", hw.live ? live : saved, "Shut Down", shutdown_now);
+    struct stat st;
+    const char *text = "Open applications are asked to close first, so you can save your work.";
+    if (hw.live) text = !stat("/tmp/.installed", &st) ? "NovaOS is on a drive now. What you have changed since it was installed there is lost." : "NovaOS is running from memory. Every file and program you have added is lost, unless you install NovaOS on a drive first.";
+    if (installing()) return;
+    if (again) confirm("computer", "Restart NovaOS?", text, "Restart", restart_now);
+    else confirm("computer", "Shut down NovaOS?", text, "Shut Down", shutdown_now);
 }
 void power_button(void) { /* a second press means yes, and nobody can answer without a keyboard and a mouse */
     SC(hwinfo, &hw);

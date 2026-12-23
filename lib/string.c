@@ -78,6 +78,32 @@ long strtol(const char *s, char **end, int base) {
 }
 int atoi(const char *s) { return (int)strtol(s, NULL, 10); }
 
+/* The checksum of zip files and partition tables. Start with 0, or go on with the result of what came before. */
+u32 crc32(u32 crc, const void *p, size_t n) {
+    static u32 tab[256];
+    if (!tab[255])
+        for (u32 i = 0; i < 256; i++) {
+            u32 c = i;
+            for (int k = 0; k < 8; k++) c = c & 1 ? c >> 1 ^ 0xEDB88320u : c >> 1;
+            tab[i] = c;
+        }
+    crc = ~crc;
+    for (const u8 *b = p; n--; b++) crc = tab[(u8)crc ^ *b] ^ crc >> 8;
+    return ~crc;
+}
+
+/* The way a partition is written down: the first three groups are numbers, with the lowest byte first in memory. */
+void guid_text(char out[37], const u8 g[16]) {
+    static const u8 order[16] = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};
+    char *o = out;
+    for (int i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) *o++ = '-';
+        *o++ = "0123456789abcdef"[g[order[i]] >> 4];
+        *o++ = "0123456789abcdef"[g[order[i]] & 15];
+    }
+    *o = 0;
+}
+
 struct out { char *buf; size_t cap, len; };
 static void put(struct out *o, char c) { if (o->len + 1 < o->cap) o->buf[o->len] = c; o->len++; }
 static void pad(struct out *o, char c, int n) { while (n-- > 0) put(o, c); }

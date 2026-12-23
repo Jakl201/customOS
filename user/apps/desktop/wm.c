@@ -370,7 +370,9 @@ void client(struct msg *m) {
     case GUI_NOTIFY: notification(m); return;
     case GUI_RELOAD: reload(); return;
     case GUI_LIST: list(m->d[0]); return;
+    case GUI_END: session_end(m->d[0] == POWER_REBOOT ? POWER_REBOOT : POWER_OFF); return;
     case GUI_FRAMES: scene_report(m->d[0]); return;
+    case GUI_SHOW: m->s[sizeof m->s - 1] = 0; app_show(m->s + 4); return;
     case GUI_READ: {
         struct win *v = NULL;
         for (int i = 0; i < nz; i++) if (z[i]->id == m->d[0]) v = z[i];

@@ -129,6 +129,54 @@ user_memcpy_fail:
     mov eax, 1
     ret
 
+; u64 efi_enter(u64 function, u64 cr3, u64 stack, const u64 args[5]): call the firmware, which uses the calling convention of Windows,
+; with page tables and a stack of its own. Interrupts are off. When the firmware does something it must not do, exception()
+; continues at efi_fault.
+global efi_enter, efi_fault
+efi_enter:
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov [efi_rsp], rsp
+    mov rax, cr3
+    mov [efi_cr3], rax
+    mov r10, rdi
+    mov r11, [rcx + 8]
+    mov r8, [rcx + 16]
+    mov r9, [rcx + 24]
+    mov rax, [rcx + 32]
+    mov rcx, [rcx]
+    mov cr3, rsi
+    lea rsp, [rdx - 48]             ; room for four arguments, then the fifth
+    mov [rsp + 32], rax
+    mov rdx, r11
+    xor ebp, ebp
+    fninit
+    push qword 0x1F80
+    ldmxcsr [rsp]
+    add rsp, 8
+    cld
+    call r10
+efi_leave:
+    cli
+    cld
+    mov rcx, [efi_cr3]
+    mov cr3, rcx
+    mov rsp, [efi_rsp]
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+efi_fault:
+    mov rax, 0x8000000000000015     ; aborted
+    jmp efi_leave
+
 ; void context_switch(u64 *save_rsp, u64 load_rsp)
 context_switch:
     push rbp
@@ -172,6 +220,8 @@ isr_table:
 
 section .bss
 align 16
+efi_rsp: resq 1
+efi_cr3: resq 1
 boot_stack:
     resb 32768
 boot_stack_top:

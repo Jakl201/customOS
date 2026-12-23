@@ -15,6 +15,7 @@ phys_t pmm_alloc_run(size_t pages, size_t align_pages); /* contiguous */
 void   pmm_free(phys_t p);
 void   pmm_free_run(phys_t p, size_t pages);
 u64    pmm_total(void);                     /* bytes */
+u64    pmm_end(void);                       /* no memory has an address behind this */
 u64    pmm_free_bytes(void);
 
 /* ---- page tables ---- */

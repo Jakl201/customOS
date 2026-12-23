@@ -2,9 +2,9 @@
 
 ## Open tasks
 
-- [ ] Start the live system on physical computers and collect what does not work
+- [ ] Start the live system on physical computers, install it there, and collect what does not work
 - [ ] Find out who requests interrupt vector 0 at start under WHPX (harmless so far)
-- [ ] Fuzz network packets and damaged NovaFS images. Only system calls and program files are fuzzed today.
+- [ ] Fuzz network packets and damaged NovaFS images. Only system calls, program files and partition tables are fuzzed today.
 - [ ] Move the test programs `fuzz`, `fsstress`, `hang` and `utest` out of the normal image
 - [ ] Keep the order and places of the windows when the desktop restarts (applications reconnect, positions are not remembered)
 - [ ] Reassemble fragmented IP packets
@@ -14,11 +14,13 @@
 
 **Hardware**
 - One processor core; further cores stay unused.
-- Disks: SATA (AHCI) only, no NVMe. Network: some Intel adapters (I219, I210, 82574L and older ones), one at a time, by cable only; no Realtek, no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
+- Drives: SATA (AHCI) and NVMe, also behind Intel's VMD controller. No IDE, no other RAID controllers, no memory cards, no drives over USB. They are looked for once per start; one that is plugged in later appears after a restart. Network: some Intel adapters (I219, I210, 82574L and older ones), one at a time, by cable only; no Realtek, no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
 - USB: controllers of the xHCI type only. Keyboards and mice, directly or behind hubs; no sticks, disks, sound devices or game controllers. Devices behind a USB 3 hub are reached through its USB 2 half.
 - No sleep mode. The lid and the brightness of a notebook are not handled.
 - The size of the screen can be changed in QEMU only. On a real computer it is the one the firmware sets at the start.
-- NovaOS cannot install itself on a computer. The live system forgets everything when the computer is switched off.
+- The live system forgets everything when the computer is switched off. That is its purpose, and "Install to Disk" is the way to keep things.
+- The installer needs a whole drive of 1 GB or more. It cannot share a drive with another system, change the size of partitions, or install on USB drives. There is no way to uninstall NovaOS except by using the drive for something else.
+- Computers have to start through UEFI, with Secure Boot switched off. There is no start through an old BIOS.
 - A battery is recognised by its entry in the ACPI tables. Its charge is not read, because this needs an interpreter for ACPI's byte code. The menu bar says so.
 - Tested only in QEMU 11 on Windows, with WHPX and with full emulation. No start on a physical computer has been reported yet.
 
@@ -30,7 +32,7 @@
 
 **Files**
 - The journal protects metadata. After a power cut, a file changed in the last two seconds without `sync` can contain old data.
-- The disk is 256 MB with at most 32,768 files. The size is set in `tools/mkimage.py`.
+- A volume holds at most 32,768 files, on a drive of any size. The disk image for QEMU and the RAM disk of the live system have 256 MB. The size is set in `tools/mkimage.py`.
 - Consistency is checked by the host tool only; there is no repair program inside NovaOS.
 
 **Desktop**
@@ -40,10 +42,12 @@
 - One workspace. The language of the interface is English.
 
 **Tests**
+- The drivers for drives have never run on a physical computer. SATA and NVMe were tested in QEMU and, much more strictly, with models written from the specifications. QEMU has no VMD controller: there a separate PCI bus takes its place, and the controller itself exists only as a model. Driver and models may share a misunderstanding.
+- Whether a computer starts from the drive after an installation was tested with the firmware of QEMU (OVMF) only. The firmware of real computers has peculiarities of its own.
 - The driver for the I219 has never run on a real chip, and QEMU has none. It was tested only with a model written from Intel's data sheets and open drivers, which may share a misunderstanding with it. The same is true for the I210. The adapters tested in QEMU are the 82574L, 82540EM and 82545EM.
 - The USB driver was tested with two emulated controllers and with a model written from the specification. Both may share a misunderstanding with the driver that a real controller would reveal.
 - Taking the speed of the processor from the processor itself (`timer=cpu`) was never tested, because virtual processors do not state it.
-- A power cut is simulated by killing QEMU. This cuts off a series of writes, but does not reorder them as the cache of a real disk might.
+- A power cut is simulated by killing QEMU. This cuts off a series of writes, but does not reorder them as the cache of a real disk might. Only for the installation such a cache is part of the test (`program_model`).
 - The network tests use servers on the host. Pages from the public internet were opened by hand (version 0.4), not automatically.
 - The look of the desktop was judged from screenshots by eye. Automated tests check behaviour, positions, the texts on the screen and some colours.
 - The battery was tested with a made-up entry in the firmware tables, not with a notebook.

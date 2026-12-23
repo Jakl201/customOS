@@ -190,6 +190,8 @@ NORETURN void machine_shutdown(bool again) {
     going = true;
     vfs_sync();
     novafs_shutdown();
+    nvme_stop();
+    ahci_stop(!again);
     usb_stop();
     e1000e_stop();
     if (again) machine_reboot(); else machine_poweroff();

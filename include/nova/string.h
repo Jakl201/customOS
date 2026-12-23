@@ -20,6 +20,8 @@ size_t strlcpy(char *d, const char *s, size_t cap);
 size_t strlcat(char *d, const char *s, size_t cap);
 long   strtol(const char *s, char **end, int base);
 int    atoi(const char *s);
+u32    crc32(u32 crc, const void *p, size_t n);
+void   guid_text(char out[37], const u8 g[16]);
 int    vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap);
 int    snprintf(char *buf, size_t cap, const char *fmt, ...) PRINTF(3, 4);
 static inline int isdigit(int c) { return c >= '0' && c <= '9'; }

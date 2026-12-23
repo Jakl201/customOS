@@ -14,6 +14,7 @@ static const struct { const char *name, *d; } syms[] = {
     {"list", "M9 6.2L20 6.2;M9 12L20 12;M9 17.8L20 17.8;FO5 6.2 1.3;FO5 12 1.3;FO5 17.8 1.3"},
     {"apps", "FO5.6 5.6 2;FO12 5.6 2;FO18.4 5.6 2;FO5.6 12 2;FO12 12 2;FO18.4 12 2;FO5.6 18.4 2;FO12 18.4 2;FO18.4 18.4 2"},
     {"ellipsis", "FO5.4 12 1.7;FO12 12 1.7;FO18.6 12 1.7"}, {"ellipsis.circle", "O12 12 8.6;FO8 12 1.25;FO12 12 1.25;FO16 12 1.25"},
+    {"warning", "M10.6 5.2Q12 3 13.4 5.2L20.8 17.8Q22 20.2 19.4 20.2L4.6 20.2Q2 20.2 3.2 17.8Z;M12 9.6L12 13.8;FO12 16.9 1.15"},
     {"info", "O12 12 8.6;M12 11.2L12 16.4;FO12 7.9 1.25"}, {"help", "O12 12 8.6;M9.4 9.6Q9.6 7.2 12 7.2Q14.6 7.2 14.6 9.5Q14.6 11.2 12 12.4L12 13.6;FO12 16.6 1.2"},
     {"house", "M3.8 11.6L12 4.4L20.2 11.6;M6 9.8L6 19.4L18 19.4L18 9.8;M10 19.4L10 13.8L14 13.8L14 19.4"},
     {"desktop", "R3.2 4.6 17.6 12 2.2;M12 16.6L12 19.8;M8.2 19.8L15.8 19.8"},
@@ -272,6 +273,19 @@ static void i_drive(void) {
     rr(9, 26, 82, 36, 9, down(0xFFF6F8FB, 0xFFCDD3DC, 26, 62)); np(); path_rrect(9.6f, 26.6f, 80.8f, 48.8f, 8.6f); line(1.2f, solid(0x55FFFFFF));
     dot(80, 69, 2.2f, solid(0xFF3BD17A)); np(); nova_star(50, 44, 11); fill(solid(0xFF7F8898));
 }
+static void i_installer(void) { /* an arrow into a drive */
+    tile(0xFF4FD8C4, 0xFF0B7F93);
+    rr(19, 55, 62, 22, 6.5f, down(0xFFFFFFFF, 0xFFD3ECEF, 55, 77));
+    dot(70, 66, 3, solid(0xFF14A08F)); rr(28, 64.4f, 26, 3.2f, 1.6f, solid(0x66107A8A));
+    np(); path_move(45.4f, 19); path_line(54.6f, 19); path_line(54.6f, 32); path_line(65, 32); path_line(50, 48.5f); path_line(35, 32); path_line(45.4f, 32); path_close(); fill(down(0xFFFFFFFF, 0xFFE1F6F5, 19, 48));
+}
+static void warn_shape(void) { np(); path_move(41.5f, 15); path_quad(50, 1, 58.5f, 15); path_line(93, 74); path_quad(100, 89, 84, 90); path_line(16, 90); path_quad(0, 89, 7, 74); path_close(); }
+static void i_warning(void) {
+    cast(warn_shape, 2, 2, 70);
+    warn_shape(); fill(down(0xFFFF7468, 0xFFDC2B22, 8, 90));
+    warn_shape(); line(1.4f, down(0x90FFFFFF, 0x20FFFFFF, 8, 90));
+    rr(45.4f, 32, 9.2f, 30, 4.6f, solid(W_)); dot(50, 74, 5.6f, solid(W_));
+}
 static void bin_shape(void) { np(); path_move(21, 20); path_line(79, 20); path_line(72.5f, 84); path_quad(72, 91, 65, 91); path_line(35, 91); path_quad(28, 91, 27.5f, 84); path_close(); }
 static void bin(bool full) {
     cast(bin_shape, 1.6f, 2, 60);
@@ -296,6 +310,7 @@ static const struct { const char *n; void (*f)(void); } icons[] = {
     {"files", i_files}, {"apps", i_apps}, {"terminal", i_terminal}, {"editor", i_editor}, {"browser", i_browser}, {"settings", i_settings}, {"calculator", i_calculator}, {"monitor", i_monitor},
     {"paint", i_paint}, {"snake", i_snake}, {"player", i_player}, {"about", i_about}, {"nova", i_nova}, {"file", i_file}, {"text", i_text}, {"code", i_code}, {"web", i_web}, {"config", i_config}, {"picture", i_picture},
     {"program", i_program}, {"drive", i_drive}, {"trash", i_trash}, {"trash.full", i_trash_full}, {"computer", i_computer},
+    {"installer", i_installer}, {"warning", i_warning},
 };
 static void render(const char *name) {
     if (!strncmp(name, "folder", 6)) { folder(name[6] == '.' ? name + 7 : NULL); return; }

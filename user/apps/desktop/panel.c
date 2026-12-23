@@ -78,7 +78,8 @@ static struct frect shrunk(const struct panel *p, float k) {
 void panel_open(struct panel *p, struct rect r, float ax, float ay) {
     p->ax = ax; p->ay = ay;
     p->u.down = false; p->u.active = 0;
-    p->u.mx = mx - r.x; p->u.my = my - r.y;
+    bool in = r_has(r, mx, my);
+    p->u.mx = in ? mx - r.x : -1; p->u.my = in ? my - r.y : -1;
     if (p->l.fx.kind) layer_show(&p->l, false);
     panel_place(p, r);
     run(p);

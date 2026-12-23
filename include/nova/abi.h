@@ -18,7 +18,7 @@ enum syscall_nr {
     SYS_display_acquire, SYS_display_mode, SYS_input_attach, SYS_keymap,
     SYS_sysinfo, SYS_proclist, SYS_power, SYS_klog, SYS_pcilist,
     SYS_socket, SYS_bind, SYS_connect, SYS_listen, SYS_accept, SYS_sendto, SYS_recvfrom,
-    SYS_shutdown, SYS_netinfo, SYS_random, SYS_hwinfo, SYS_audio, SYS_settime,
+    SYS_shutdown, SYS_netinfo, SYS_random, SYS_hwinfo, SYS_audio, SYS_settime, SYS_disk,
     SYS_COUNT
 };
 
@@ -42,7 +42,7 @@ enum syscall_nr {
 #define NAME_MAX 247
 #define MAX_FDS 64
 
-enum { FT_NONE, FT_FILE, FT_DIR, FT_CHAR, FT_PIPE, FT_SOCK, FT_PORT };
+enum { FT_NONE, FT_FILE, FT_DIR, FT_CHAR, FT_PIPE, FT_SOCK, FT_PORT, FT_DISK };
 
 struct stat {
     u64 ino, size, blocks;
@@ -133,7 +133,7 @@ struct display_info { u32 width, height, pitch, can_modeset; u32 *fb; u32 swappe
 enum { POWER_OFF, POWER_REBOOT };
 
 /* What the firmware tells about the machine (SMBIOS, ACPI); empty strings when it says nothing; the size of the screen and whether it
- * can be changed; live: the system runs from memory and keeps nothing;
+ * can be changed; live: the system runs from memory and keeps nothing, 2: and the medium it came from is damaged;
  * input: what there is to work with, INPUT_* */
 struct hwinfo { char maker[40], product[48], firmware[64]; u32 battery, cpus, cpu_mhz, width, height, can_modeset, live, input; };
 #define INPUT_KEYBOARD 1
@@ -142,6 +142,21 @@ struct hwinfo { char maker[40], product[48], firmware[64]; u32 battery, cpus, cp
 /* ---- sound: 48 kHz, 16 bit, stereo samples are written to /dev/audio ---- */
 enum { AUDIO_INFO, AUDIO_VOLUME, AUDIO_MUTE };           /* argument: struct audioinfo *, 0..100, 0 or 1 */
 struct audioinfo { u32 present, volume, muted, playing; char device[48]; };
+
+/* ---- whole disks ----
+ * DISK_FIND: struct diskinfo *, how many -> their number. A live system starts its drivers for disks only now, which can take a while.
+ * DISK_OPEN: name -> a file to read from, in whole sectors
+ * DISK_CLAIM: struct diskclaim * -> a file to write to; for as long as it is open nobody else can use the disk
+ * DISK_FLUSH: such a file; everything that was written is on the disk now
+ * DISK_STARTUP: struct diskstart *; the computer starts from a partition. -ENOSYS when the firmware does not let us tell it */
+enum { DISK_FIND, DISK_OPEN, DISK_CLAIM, DISK_FLUSH, DISK_STARTUP };
+enum { DISK_SATA = 1, DISK_NVME };
+#define DISK_IN_USE 1
+#define DISK_SOURCE 2                                    /* this system was started from it */
+struct diskinfo { char name[16], model[48], serial[24]; u64 sectors; u32 block, bus, flags, pad; }; /* sectors: always 512 bytes; block: size of the real ones */
+#define DISK_KEY 0x65736172652D6F6Bull                   /* nobody gets here by accident */
+struct diskclaim { u64 key, sectors; char name[16], model[48], serial[24]; };    /* as they were in struct diskinfo */
+struct diskstart { u64 key; u8 guid[16]; u32 first, pad; };                      /* the partition with the boot loader; before everything else, or last */
 
 struct pciinfo { u8 bus, dev, fn, cls, sub, prog; u16 vendor, device; char driver[16]; };
 

@@ -6,7 +6,7 @@
 #define CH 98
 static struct layer bg;
 static struct icon { char path[PATH_MAX], name[NAME_MAX + 1]; u32 type; bool sel; } *ic;
-static int n;
+static int n, own;                      /* own: the first ones are no files, they always stay: the volume and, in a live system, the installer */
 static bool band;                       /* rubber band selection */
 static int bx, by, pressed = -1;
 static struct panel name_p, w_clock, w_cal, w_sys;
@@ -33,10 +33,13 @@ void desk_reload(void) {
     if (k == had && (i64)sum == seen) { if (k) free(l); return; }
     had = k; seen = (i64)sum;
     free(ic);
-    ic = calloc((size_t)k + 1, sizeof *ic);
+    ic = calloc((size_t)k + 2, sizeof *ic);
     n = 0;
     if (!ic) return;
+    struct hwinfo hw;
     ic[n++] = (struct icon){.path = "/", .name = "NovaOS", .type = FT_DIR};
+    if (!SC(hwinfo, &hw) && hw.live) ic[n++] = (struct icon){.path = INSTALLER, .name = "Install to Disk", .type = FT_FILE};
+    own = n;
     for (int i = 0; i < k; i++) { path_join(ic[n].path, PATH_MAX, DIR, l[i].name); strlcpy(ic[n].name, l[i].name, sizeof ic->name); ic[n++].type = l[i].type; }
     if (k) free(l);
     panel_close(&name_p);
@@ -118,7 +121,7 @@ static void name_frame(struct ui *u) {
     (void)fresh;
 }
 static void start_rename(int i) {
-    if (i < 1) return; /* the volume keeps its name */
+    if (i < own) return;
     struct rect c = cell(i);
     renaming = i;
     strlcpy(rename_buf, ic[i].name, sizeof rename_buf);
@@ -129,10 +132,10 @@ static void start_rename(int i) {
 }
 
 /* ---- menus ---- */
-static void open_icon(int i) { open_path(ic[i].path); }
+static void open_icon(int i) { if (!strcmp(ic[i].path, INSTALLER)) launch(INSTALLER, NULL); else open_path(ic[i].path); }
 static void to_trash(void) {
     int e = 0;
-    for (int i = 1; i < n && !e; i++) if (ic[i].sel) e = trash_put(ic[i].path);
+    for (int i = own; i < n && !e; i++) if (ic[i].sel) e = trash_put(ic[i].path);
     if (e) toast("The item was not moved to the Trash", error_text(e));
     desk_reload();
     dock_badge();
@@ -165,7 +168,7 @@ void desk_command(const char *menu, const char *l) {
 static void pick(const char *l) { desk_command("", l); }
 const char *desk_menus(void) {
     static char s[1200];
-    int i = selected(), o = i < 0 ? CMD_OFF : 0, f = i < 1 ? CMD_OFF : 0;
+    int i = selected(), o = i < 0 ? CMD_OFF : 0, f = i < own ? CMD_OFF : 0;
     snprintf(s, sizeof s, "0M0File\t\n1I0New Finder Window\t\n1I0New Folder\t\n1-0\t\n1I%dOpen\tEnter\n1I%dGet Info\t\n1I%dRename\tF2\n1-0\t\n1I%dMove to Trash\tDelete\n"
         "0M0Edit\t\n1I0Select All\tCtrl+A\n0M0View\t\n1I%dShow Widgets\t\n1I0Show Desktop\tSuper+D\n1-0\t\n1I0Change Wallpaper…\t\n"
         "0M0Go\t\n1I0Home\t\n1I0Desktop\t\n1I0Documents\t\n1I0Downloads\t\n1I0Pictures\t\n1-0\t\n1I0Applications\t\n1I0Computer\t\n1I0Trash\t\n", o, o, f, f, w_clock.l.on ? CMD_ON : 0);
@@ -201,7 +204,7 @@ static void mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, i
         if (btn & 2) {
             if (i >= 0 && !ic[i].sel) select(i, false); else if (i < 0) desk_unselect();
             static char s[512];
-            if (i >= 0) snprintf(s, sizeof s, "1I0Open\t\n1I0Get Info\t\n1I%dRename\t\n1-0\t\n1I%dMove to Trash\t\n", i ? 0 : CMD_OFF, i ? 0 : CMD_OFF);
+            if (i >= 0) snprintf(s, sizeof s, "1I0Open\t\n1I0Get Info\t\n1I%dRename\t\n1-0\t\n1I%dMove to Trash\t\n", i < own ? CMD_OFF : 0, i < own ? CMD_OFF : 0);
             else snprintf(s, sizeof s, "1I0New Folder\t\n1I0New Finder Window\t\n1I0Open Terminal\t\n1-0\t\n1I%dShow Widgets\t\n1I0Change Wallpaper…\t\n", w_clock.l.on ? CMD_ON : 0);
             menu_popup(s, mx, my, NULL, pick);
             return;
@@ -219,10 +222,10 @@ static void mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, i
             damage(r_or(old, b), Z_DESK);
             old = b;
             for (int k = 0; k < n; k++) { bool s = !r_empty(r_and(image(cell(k)), b)); if (s != ic[k].sel) { ic[k].sel = s; redraw(k); } }
-        } else if (pressed > 0 && ABS(x - px_) + ABS(y - py_) > 8) {
+        } else if (pressed >= own && ABS(x - px_) + ABS(y - py_) > 8) {
             static char p[DRAG_MAX];
             strlcpy(p, ic[pressed].path, sizeof p); /* the one under the pointer first, then the rest of the selection */
-            for (int k = 1; k < n; k++) if (ic[k].sel && k != pressed && strlen(p) + strlen(ic[k].path) + 2 < sizeof p) { strlcat(p, "\n", sizeof p); strlcat(p, ic[k].path, sizeof p); }
+            for (int k = own; k < n; k++) if (ic[k].sel && k != pressed && strlen(p) + strlen(ic[k].path) + 2 < sizeof p) { strlcat(p, "\n", sizeof p); strlcat(p, ic[k].path, sizeof p); }
             pressed = -1;
             drag_file(p);
         }

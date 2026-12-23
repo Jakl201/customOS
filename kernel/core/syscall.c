@@ -32,7 +32,7 @@ static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
     if (!vm_range_ok(current->proc->vm, ubuf, n, write ? VMA_R : VMA_W)) return -EFAULT;
     if (!n) return 0;
     file_get(f); /* another thread may close it while we sleep */
-    u8 small[512], *k = n <= sizeof small ? small : kmalloc(MIN(n, IO_CHUNK));
+    u8 small[512] __attribute__((aligned(16))), *k = n <= sizeof small ? small : kmalloc(MIN(n, IO_CHUNK));
     i64 done = 0, r = k ? 0 : -ENOMEM;
     while (k && (size_t)done < n) {
         size_t c = MIN(n - (size_t)done, IO_CHUNK);
@@ -45,7 +45,7 @@ static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
         }
         if (r <= 0) break;
         done += r;
-        if ((size_t)r < c || (!write && f->type != FT_FILE)) break; /* short transfer: report it */
+        if ((size_t)r < c || (!write && f->type != FT_FILE && f->type != FT_DISK)) break; /* short transfer: report it */
     }
     if (k != small) kfree(k);
     file_put(f);
@@ -174,6 +174,39 @@ static i64 two_fds(int e, struct file *a, struct file *b, u64 u) {
     fd[1] = fd_install(b);
     if (fd[1] < 0) { file_put(a); current->proc->fds[fd[0]] = NULL; return fd[1]; }
     return copy_to_user((void *)u, fd, sizeof fd);
+}
+
+static i64 sys_disk(int op, u64 u, u64 max) {
+    struct file *f;
+    struct diskclaim c;
+    struct diskstart s;
+    char name[sizeof c.name];
+    i64 e = -EINVAL;
+    switch (op) {
+    case DISK_FIND: {
+        struct diskinfo *k = kzalloc(32 * sizeof *k);
+        if (!k) return -ENOMEM;
+        e = disk_list(k, (int)MIN(max, 32ul));
+        if (e > 0 && copy_to_user((void *)u, k, (size_t)e * sizeof *k)) e = -EFAULT;
+        kfree(k);
+        return e;
+    }
+    case DISK_OPEN:
+        if ((e = strncpy_from_user(name, (char *)u, sizeof name)) >= 0) e = disk_open(name, &f);
+        return e ? e : fd_install(f);
+    case DISK_CLAIM:
+        if (copy_from_user(&c, (void *)u, sizeof c)) return -EFAULT;
+        c.name[sizeof c.name - 1] = c.model[sizeof c.model - 1] = c.serial[sizeof c.serial - 1] = 0;
+        return (e = disk_claim(&c, &f)) ? e : fd_install(f);
+    case DISK_FLUSH:
+        if (!(f = fget((int)u))) return -EBADF;
+        file_get(f);
+        e = disk_flush(f);
+        file_put(f);
+        return e;
+    case DISK_STARTUP: return copy_from_user(&s, (void *)u, sizeof s) ? -EFAULT : disk_startup(&s);
+    }
+    return e;
 }
 
 static i64 dispatch(struct regs *r) {
@@ -310,6 +343,7 @@ static i64 dispatch(struct regs *r) {
     case SYS_proclist: return sys_list(a, (int)b, false);
     case SYS_pcilist: return sys_list(a, (int)b, true);
     case SYS_power:
+        if (disk_claimed()) return -EBUSY; /* half a system on a drive helps nobody */
         klog("power: %s requested by %s\n", a == POWER_REBOOT ? "reboot" : "shutdown", current->proc->name);
         machine_shutdown(a == POWER_REBOOT);
     case SYS_klog: {
@@ -330,6 +364,7 @@ static i64 dispatch(struct regs *r) {
         audio_info(&ai);
         return copy_to_user((void *)b, &ai, sizeof ai);
     }
+    case SYS_disk: return sys_disk((int)a, b, c);
     case SYS_random: {
         u8 k[256];
         if (b > sizeof k) return -EINVAL;

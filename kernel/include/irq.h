@@ -1,5 +1,6 @@
 #pragma once
 #include <cpu.h>
+#include <nova/boot.h>
 
 typedef void (*irq_fn)(void *arg);
 
@@ -33,5 +34,12 @@ struct acpi_sdt *acpi_find(const char *sig);
 u16  acpi_pm_timer(u32 *mask); /* its port */
 void acpi_tick(void);          /* 250 times a second */
 void acpi_button_init(void);
+
+/* The firmware, as far as it can still be called */
+void efi_init(const struct boot_info *bi);
+bool efi_failed(struct regs *r);               /* for the exception handler: true if it was the firmware's fault and the kernel goes on */
+/* The computer starts from this partition from now on. Everything as the partition table says it, in sectors of the disk. */
+int  efi_startup(const u8 guid[16], u32 part, u64 start, u64 sectors, bool first);
+bool disk_partition(const u8 guid[16]);        /* is there one with this GUID? (disk.c) */
 void iommu_off(void);
 NORETURN void machine_shutdown(bool again); /* saves everything; again: and starts anew */

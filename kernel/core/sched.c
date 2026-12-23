@@ -180,6 +180,11 @@ void schedule(void) {
 }
 
 void yield(void) { u64 f = irq_save(); schedule(); irq_restore(f); }
+void io_pause(u64 since) {
+    if (now_ns() - since > 2000000) wq_wait_io(NULL, now_ns() + 1000000); /* it takes its time: look again at the next tick */
+    else if (need_resched) yield();
+    else cpu_relax();
+}
 
 NORETURN void thread_start(void (*fn)(void *), void *arg) {
     finish_switch();

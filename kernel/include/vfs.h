@@ -10,6 +10,7 @@ struct file_ops {
     ssize_t (*write)(struct file *f, const void *buf, size_t n);
     int     (*poll)(struct file *f);
     void    (*release)(struct file *f);
+    u64     (*size)(struct file *f);                   /* only what has one can be positioned */
 };
 
 struct file {
@@ -94,10 +95,14 @@ void tty_console_input(char c);
 struct proc;
 void tty_set_foreground(struct file *f, int pid);
 
-/* block devices */
+/* block devices: disks (disk.c) and the RAM disk of a live system */
 struct blockdev {
-    char name[16];
+    char name[16], model[48], serial[24];
     u64 sectors;                               /* 512 bytes each */
+    u32 block, bus;                            /* bytes that are always transferred together, 512 or 4096; DISK_SATA ..., 0 for no disk */
+    bool writable;                             /* of a whole disk: nothing is written to it or to its partitions before this is set */
+    bool source, claimed;                      /* the system was started from it; a program has it for itself */
+    u32 users;                                 /* programs that have opened it */
     int (*rw)(struct blockdev *d, u64 lba, u32 count, void *buf, bool write);
     int (*flush)(struct blockdev *d);
     /* Only for devices that get their storage while they are used, in units of 4 KB: */
@@ -108,14 +113,24 @@ struct blockdev {
     u64 start;                                 /* partition offset */
     struct blockdev *parent;
     struct blockdev *next;
-    u8 type_guid[16];
+    u8 type_guid[16], guid[16];
 };
 extern u64 disk_read_sectors, disk_write_sectors;
 extern struct blockdev *blockdevs;
-void blockdev_register(struct blockdev *d);    /* also scans for GPT partitions */
+void blockdev_register(struct blockdev *d);    /* also looks for partitions */
 int  blk_read(struct blockdev *d, u64 lba, u32 count, void *buf);
 int  blk_write(struct blockdev *d, u64 lba, u32 count, const void *buf);
 int  blk_flush(struct blockdev *d);
+
+void disk_init(const struct boot_info *bi);
+void disk_start(void);                         /* start the drivers */
+struct fs *disk_root(void);                    /* NULL: there is no volume of ours */
+int  disk_list(struct diskinfo *out, int max); /* starts the drivers if that has not been done */
+int  disk_open(const char *name, struct file **out); /* to read */
+int  disk_claim(const struct diskclaim *c, struct file **out);
+int  disk_flush(struct file *f);
+bool disk_claimed(void);                    /* a program is writing to a disk */
+int  disk_startup(const struct diskstart *s);
 
 int  novafs_mount(struct blockdev *d, struct fs **out);
 void novafs_shutdown(void);

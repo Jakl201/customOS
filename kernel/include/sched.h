@@ -17,6 +17,8 @@ void wq_wait_uninterruptible(struct waitq *q);
 int  wq_wait_io(struct waitq *q, u64 deadline);   /* not interruptible, for device completions */
 void wq_wake_all(struct waitq *q);
 void wq_wake_one(struct waitq *q);
+/* For devices that do not say when they are done: call it between two looks. since: when the waiting has begun. */
+void io_pause(u64 since);
 
 struct mutex { struct thread *owner; struct waitq q; };
 void mutex_lock(struct mutex *m);

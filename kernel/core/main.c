@@ -54,7 +54,7 @@ static void fw_cfg_cmdline(void) {
 }
 
 void machine_info(struct hwinfo *o) {
-    *o = (struct hwinfo){.battery = acpi_has_battery(), .cpus = (u32)cpu_count, .cpu_mhz = (u32)tsc_mhz(), .live = boot.root_phys != 0, .input = input_kinds()};
+    *o = (struct hwinfo){.battery = acpi_has_battery(), .cpus = (u32)cpu_count, .cpu_mhz = (u32)tsc_mhz(), .live = !boot.root_phys ? 0 : ramdisk_damaged() ? 2 : 1, .input = input_kinds()};
     struct display_info d;
     if (!fb_info(&d)) { o->width = d.width; o->height = d.height; o->can_modeset = d.can_modeset; }
     strlcpy(o->maker, boot.maker, sizeof o->maker);
@@ -64,10 +64,8 @@ void machine_info(struct hwinfo *o) {
 
 static void mount_root(void) {
     struct fs *root = NULL;
-    struct blockdev *ram = boot.root_phys ? ramdisk_create(boot.root_phys, boot.root_size) : NULL;
-    if (ram && !novafs_mount(ram, &root)) klog("live system: files are kept in memory only\n");
-    for (struct blockdev *d = blockdevs; d && !root; d = d->next)
-        if (d->parent && !novafs_mount(d, &root)) klog("root filesystem on %s\n", d->name);
+    if (!boot.root_phys) root = disk_root();
+    else if (!novafs_mount(ramdisk_create(boot.root_phys, boot.root_size), &root)) klog("live system: files are kept in memory only\n");
     if (!root) {
         klog("no NovaFS partition found, using an empty RAM disk as root\n");
         root = tmpfs_create("tmpfs");
@@ -77,6 +75,7 @@ static void mount_root(void) {
     vfs_mkdir("/dev");
     vfs_mount("/tmp", tmpfs_create("tmpfs"));
     devfs_init();
+    ramdisk_publish();
 }
 
 static ssize_t cmdline_read(struct file *f, void *buf, size_t n) {
@@ -116,7 +115,7 @@ static void kinit(void *arg) {
     virtio_input_init();
     if (boot.root_phys) klog("live system: the disks of this computer are not touched\n");
     else if (cmdline_get("live", opt, sizeof opt)) panic("the image of the live system is missing");
-    else ahci_init();
+    else disk_start();
     fb_splash(50);
     mount_root();
     devfs_add("cmdline", &cmdline_ops, NULL);
@@ -145,6 +144,7 @@ void kmain(struct boot_info *bi) {
     cpu_init_features();
     pmm_init(&boot);
     vmm_init(&boot);
+    disk_init(&boot);
     fw_cfg_cmdline();
     klog("cmdline: %s\n", boot.cmdline);
     fb_init(&boot);
@@ -156,6 +156,7 @@ void kmain(struct boot_info *bi) {
     time_init();
     pci_init();
     iommu_off();
+    efi_init(&boot);
     pmm_reclaim_boot(); /* not before: network adapters may have gone on receiving into the memory of the firmware until now */
     cpu_init_syscall();
     sched_init();

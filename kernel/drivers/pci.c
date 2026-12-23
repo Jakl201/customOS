@@ -1,4 +1,5 @@
-/* PCI enumeration through configuration mechanism #1, BARs, capabilities, MSI and MSI-X. */
+/* PCI enumeration through configuration mechanism #1, BARs, capabilities, MSI and MSI-X. Devices that lie behind a VMD controller (vmd.c)
+ * have their configuration registers in memory. */
 #include <dev.h>
 #include <mm.h>
 #include <sched.h>
@@ -7,8 +8,12 @@
 struct pci_dev *pci_devs;
 
 static u32 cfg(u32 b, u32 d, u32 f, u8 o) { outl(0xCF8, 1u << 31 | b << 16 | d << 11 | f << 8 | (o & 0xFC)); return inl(0xCFC); }
-u32 pci_read(struct pci_dev *p, u8 o) { return cfg(p->bus, p->dev, p->fn, o); }
-void pci_write(struct pci_dev *p, u8 o, u32 v) { cfg(p->bus, p->dev, p->fn, o); outl(0xCFC, v); }
+u32 pci_read(struct pci_dev *p, u8 o) { return p->space ? mmio_read(p->space + (o & 0xFC)) : cfg(p->bus, p->dev, p->fn, o); }
+void pci_write(struct pci_dev *p, u8 o, u32 v) {
+    if (p->space) { mmio_write(p->space + o, v); mmio_read(p->space + o); return; } /* it has arrived when something can be read again */
+    cfg(p->bus, p->dev, p->fn, o);
+    outl(0xCFC, v);
+}
 u16 pci_read16(struct pci_dev *p, u8 o) { return (u16)(pci_read(p, o) >> ((o & 2) * 8)); }
 u8 pci_read8(struct pci_dev *p, u8 o) { return (u8)(pci_read(p, o) >> ((o & 3) * 8)); }
 
@@ -48,7 +53,7 @@ void pci_wake(struct pci_dev *p) {
         for (u8 i = 15; i; i--) if (i != 1 && pci_read(p, i * 4) != keep[i]) pci_write(p, i * 4, keep[i]);
         pci_write(p, 4, keep[1] & 0xFFFF);
     }
-    pci_write(p, 4, (pci_read(p, 4) & 0xFFFF) | 3);
+    pci_write(p, 4, (pci_read(p, 4) & 0xFFFF) | (p->space ? 2 : 3)); /* there are no ports behind a VMD controller */
 }
 void pci_enable(struct pci_dev *p) {
     pci_wake(p);
@@ -57,6 +62,7 @@ void pci_enable(struct pci_dev *p) {
 
 int pci_msi(struct pci_dev *p, irq_fn fn, void *arg, const char *name) {
     int v = irq_alloc(fn, arg, name);
+    if (v < 0) return -1;
     u32 addr = 0xFEE00000u | apic_id() << 12;
     u8 c = pci_find_cap(p, 0x05, 0);
     if (c) {
@@ -69,30 +75,35 @@ int pci_msi(struct pci_dev *p, irq_fn fn, void *arg, const char *name) {
         pci_write(p, c, (ctl & ~(7u << 20)) | 1u << 16);
     } else if ((c = pci_find_cap(p, 0x11, 0))) { /* MSI-X: only table entry 0 is used */
         u32 t = pci_read(p, c + 4);
-        volatile u32 *tab = vmm_map_mmio(pci_bar(p, (int)(t & 7), NULL) + (t & ~7u), 16, PTE_UC);
+        volatile u8 *tab = vmm_map_mmio(pci_bar(p, (int)(t & 7), NULL) + (t & ~7u), 16, PTE_UC);
         pci_write(p, c, (pci_read(p, c) & ~(1u << 30)) | 1u << 31);
-        tab[0] = addr; tab[1] = 0; tab[2] = (u32)v; tab[3] = 0;
+        mmio_write(tab, addr); mmio_write(tab + 4, 0); mmio_write(tab + 8, (u32)v); mmio_write(tab + 12, 0);
     } else { klog("pci: %s has no MSI support\n", name); return -1; }
     pci_write(p, 4, pci_read(p, 4) | 1 << 10); /* INTx off */
     return v;
 }
 
+struct pci_dev *pci_add(u32 bus, u32 dev, u32 fn, volatile u8 *space) {
+    struct pci_dev at = {.bus = (u8)bus, .dev = (u8)dev, .fn = (u8)fn, .space = space}, *p, **t = &pci_devs;
+    u32 id = pci_read(&at, 0), cl = pci_read(&at, 8);
+    if ((id & 0xFFFF) == 0xFFFF || !(p = kzalloc(sizeof *p))) return NULL;
+    *p = at;
+    p->cls = (u8)(cl >> 24); p->sub = (u8)(cl >> 16); p->prog = (u8)(cl >> 8);
+    p->vendor = (u16)id; p->device = (u16)(id >> 16);
+    while (*t) t = &(*t)->next;
+    *t = p;
+    klog("pci: %02x:%02x.%x %04x:%04x class %02x.%02x.%02x\n", bus, dev, fn, p->vendor, p->device, p->cls, p->sub, p->prog);
+    return p;
+}
+
 static void scan_bus(u32 bus) {
     for (u32 d = 0; d < 32; d++)
         for (u32 f = 0; f < 8; f++) {
-            u32 id = cfg(bus, d, f, 0);
-            if ((id & 0xFFFF) == 0xFFFF) { if (!f) break; continue; }
-            u32 cl = cfg(bus, d, f, 8), ht = cfg(bus, d, f, 12) >> 16;
-            struct pci_dev *p = kzalloc(sizeof *p);
-            if (!p) return;
-            *p = (struct pci_dev){(u8)bus, (u8)d, (u8)f, (u8)(cl >> 24), (u8)(cl >> 16), (u8)(cl >> 8), (u16)id, (u16)(id >> 16), NULL, NULL};
-            struct pci_dev **t = &pci_devs;
-            while (*t) t = &(*t)->next;
-            *t = p;
-            klog("pci: %02x:%02x.%x %04x:%04x class %02x.%02x.%02x\n", bus, d, f, p->vendor, p->device, p->cls, p->sub, p->prog);
-            if (p->cls == 2) pci_write(p, 4, cfg(bus, d, f, 4) & 0xFFFF & ~4u); /* it writes nothing to memory until its driver starts it */
-            if (p->cls == 6 && p->sub == 4) { u32 sec = cfg(bus, d, f, 0x18) >> 8 & 0xFF; if (sec > bus) scan_bus(sec); }
-            if (!f && !(ht & 0x80)) break;
+            struct pci_dev *p = pci_add(bus, d, f, NULL);
+            if (!p) { if (!f) break; continue; }
+            if (p->cls == 2) pci_write(p, 4, pci_read(p, 4) & 0xFFFF & ~4u); /* it writes nothing to memory until its driver starts it */
+            if (p->cls == 6 && p->sub == 4) { u32 sec = pci_read(p, 0x18) >> 8 & 0xFF; if (sec > bus) scan_bus(sec); }
+            if (!f && !(pci_read(p, 12) >> 16 & 0x80)) break;
         }
 }
 void pci_init(void) { scan_bus(0); }

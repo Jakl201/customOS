@@ -81,7 +81,15 @@ void launch(const char *exec, const char *arg) {
         dock_launched(apps[i].icon);
     }
 }
+bool installing(void) {
+    struct stat st;
+    if (stat("/tmp/.installing", &st)) return false;
+    for (int i = 0; i < nz; i++) if (!strcmp(z[i]->icon, "installer")) { toast_from("installer", "NovaOS is being installed", "The computer can be switched off as soon as that is finished."); return true; }
+    unlink("/tmp/.installing"); /* the installer is gone */
+    return false;
+}
 void session_end(int how) {
+    if (installing()) return;
     ending = how;
     ending_until = clock_ms() + 60000;
     overlays_close();
@@ -105,7 +113,8 @@ static void hints(void) { /* once a second: what somebody should know who starts
     static int age;
     struct hwinfo hw;
     if (age > 12 || ++age < 3 || SC(hwinfo, &hw)) return;
-    if (age == 3 && hw.live) toast_from("nova", "NovaOS is running from memory", "Your disks are not touched. What you save is gone when you switch the computer off.");
+    if (age == 3 && hw.live == 1) toast_from("installer", "NovaOS is running from memory", "Changes are lost when you switch it off. “Install to Disk” keeps them.");
+    if (age == 3 && hw.live == 2) toast_from("warning", "This copy of NovaOS is damaged", "The USB stick or disc has errors. Write NovaOS.iso to it again.");
     if (age == 12 && hw.input != (INPUT_KEYBOARD | INPUT_MOUSE)) /* by now everything that is plugged in has been set up */
         toast_from("settings", !hw.input ? "No keyboard and no mouse were found" : hw.input & INPUT_MOUSE ? "No keyboard was found" : "No mouse was found", "Try another USB port. A device works as soon as it is plugged in.");
 }
@@ -121,6 +130,9 @@ static int session_tick(void) {
         farewell(ending == POWER_REBOOT ? "Restarting" : "Shutting down");
         sync();
         SC(power, ending);
+        ending = -1; /* a program is writing to a drive */
+        scene_expose();
+        damage_all();
     }
     if (now > ending_until) ending = -1;
     return MIN(wait, 100);

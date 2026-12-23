@@ -1,12 +1,12 @@
 # Test results
 
-Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model` and `nic_model` the drivers for USB and for the network run against models of the hardware instead.
+Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model`, `nic_model` and `disk_model` the drivers for USB, the network and disks run against models of the hardware instead, in `program_model` the installer against a model of the kernel.
 
-- Date: 2026-12-23 08:35
-- Result: **1842 of 1842 checks passed**, 56 groups, 190 s
+- Date: 2026-12-23 14:30
+- Result: **4817 of 4817 checks passed**, 69 groups, 238 s
 - Accelerator: whpx (groups ending in `_tcg` use full emulation)
 
-## kernel_hw (7.0 s)
+## kernel_hw (6.4 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -18,9 +18,9 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: mouse    ok
 - pass selftest: tmpfs    ok
 - pass selftest: rootfs   ok
-- pass user-space test program (2148 checks)
+- pass user-space test program (2164 checks)
 
-## kernel_tcg (11.5 s)
+## kernel_tcg (11.0 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -32,9 +32,9 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass selftest: mouse    ok
 - pass selftest: tmpfs    ok
 - pass selftest: rootfs   ok
-- pass user-space test program (2148 checks)
+- pass user-space test program (2164 checks)
 
-## shell (6.2 s)
+## shell (5.5 s)
 
 - pass echo and variables of the environment
 - pass pipes
@@ -51,37 +51,37 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass kill ends a spinning process
 - pass Ctrl+C stops the foreground program
 - pass devices found
-- pass real-time clock (Wed 2026-12-23 07:32:26 UTC+0)
+- pass real-time clock (Wed 2026-12-23 13:26:39 UTC+0)
 - pass no memory lost over 30 processes
 
-## fuzz_hw_1 (16.3 s)
+## fuzz_hw_1 (27.6 s)
 
-- pass system call fuzzing, seed 1 (39363 calls)
-- pass system call fuzzing, seed 2 (34347 calls)
-- pass system call fuzzing, seed 3 (41168 calls)
-- pass system call fuzzing, seed 4 (40712 calls)
+- pass system call fuzzing, seed 1 (39561 calls)
+- pass system call fuzzing, seed 2 (43881 calls)
+- pass system call fuzzing, seed 3 (41151 calls)
+- pass system call fuzzing, seed 4 (39894 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_hw_2 (14.9 s)
+## fuzz_hw_2 (23.2 s)
 
-- pass system call fuzzing, seed 5 (42534 calls)
-- pass system call fuzzing, seed 6 (39626 calls)
-- pass system call fuzzing, seed 7 (39022 calls)
-- pass system call fuzzing, seed 8 (41604 calls)
+- pass system call fuzzing, seed 5 (41272 calls)
+- pass system call fuzzing, seed 6 (38864 calls)
+- pass system call fuzzing, seed 7 (39748 calls)
+- pass system call fuzzing, seed 8 (40287 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## fuzz_tcg (33.5 s)
+## fuzz_tcg (31.7 s)
 
-- pass system call fuzzing, seed 11 (41710 calls)
-- pass system call fuzzing, seed 12 (42437 calls)
-- pass system call fuzzing, seed 13 (42655 calls)
-- pass system call fuzzing, seed 14 (39144 calls)
+- pass system call fuzzing, seed 11 (43599 calls)
+- pass system call fuzzing, seed 12 (40197 calls)
+- pass system call fuzzing, seed 13 (41536 calls)
+- pass system call fuzzing, seed 14 (42244 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 
-## small_memory (3.4 s)
+## small_memory (3.5 s)
 
 - pass desktop and editor run with 160 MB
 
@@ -102,29 +102,29 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass host reads the same data
 - pass deleted file is gone
 
-## crash_1 (20.2 s)
+## crash_1 (20.1 s)
 
-- pass power loss 1.1 after sync 127: volume consistent
+- pass power loss 1.1 after sync 107: volume consistent
 - pass power loss 1.1: synced data survived
-- pass power loss 1.2 after sync 451: volume consistent
+- pass power loss 1.2 after sync 381: volume consistent
 - pass power loss 1.2: synced data survived
-- pass power loss 1.3 after sync 405: volume consistent
+- pass power loss 1.3 after sync 308: volume consistent
 - pass power loss 1.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## crash_2 (20.4 s)
+## crash_2 (20.7 s)
 
-- pass power loss 2.1 after sync 461: volume consistent
+- pass power loss 2.1 after sync 394: volume consistent
 - pass power loss 2.1: synced data survived
-- pass power loss 2.2 after sync 461: volume consistent
+- pass power loss 2.2 after sync 377: volume consistent
 - pass power loss 2.2: synced data survived
-- pass power loss 2.3 after sync 88: volume consistent
+- pass power loss 2.3 after sync 75: volume consistent
 - pass power loss 2.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## net_hw (6.2 s)
+## net_hw (6.3 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -138,7 +138,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_tcg (6.4 s)
+## net_tcg (6.5 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -152,7 +152,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_old (7.6 s)
+## net_old (7.4 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -166,7 +166,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_server (6.7 s)
+## net_server (7.7 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -180,7 +180,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_cable (32.6 s)
+## net_cable (33.0 s)
 
 - pass no cable, no address
 - pass programs are told at once that there is no network
@@ -194,7 +194,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the log tells about it
 - pass the address has been confirmed and is still valid
 
-## net_router (12.5 s)
+## net_router (13.0 s)
 
 - pass address from a slow router
 - pass router and DNS server
@@ -204,7 +204,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass refused, so it asks again
 - pass and gets its address
 
-## net_lease (80.7 s)
+## net_lease (81.1 s)
 
 - pass address
 - pass nothing is asked for the first half of the time
@@ -214,7 +214,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass then it gives it up
 - pass the router is back
 
-## windows (21.8 s)
+## windows (23.0 s)
 
 - pass Super opens the applications
 - pass search and start with the keyboard
@@ -255,7 +255,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Alt+F4 closes
 - pass no window is left
 
-## menu_bar (27.0 s)
+## menu_bar (27.2 s)
 
 - pass menu bar without a window
 - pass menu bar of Terminal
@@ -284,7 +284,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass all programs have ended
 - pass the menu bar is the one of the desktop again
 
-## menus (28.9 s)
+## menus (29.4 s)
 
 - pass a click opens a menu
 - pass the pointer moves on to the next menu
@@ -361,25 +361,25 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and opens them
 - pass a click elsewhere closes the overview
 
-## monkey_1 (34.3 s)
+## monkey_1 (34.4 s)
 
-- pass 265 random actions with files, terminal, editor: no program has crashed
+- pass 264 random actions with files, terminal, editor: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_2 (34.3 s)
+## monkey_2 (34.1 s)
 
-- pass 275 random actions with settings, monitor, calculator: no program has crashed
+- pass 274 random actions with settings, monitor, calculator: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_3 (33.7 s)
+## monkey_3 (34.1 s)
 
-- pass 255 random actions with paint, browser, player, snake: no program has crashed
+- pass 254 random actions with paint, browser, player, snake: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## panels (24.2 s)
+## panels (24.1 s)
 
 - pass volume symbol: shows the sound device
 - pass a click on the slider sets the volume
@@ -413,14 +413,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets show processor, memory, disk and running time
 - pass the memory shown is the real one
 
-## battery (7.9 s)
+## battery (8.1 s)
 
 - pass the menu bar shows a battery
 - pass its panel says what is known
 - pass fastfetch too
 - pass a battery that is described as missing is not shown
 
-## finder_look (19.4 s)
+## finder_look (19.9 s)
 
 - pass sidebar: Applications
 - pass sidebar: Desktop
@@ -484,7 +484,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Open With
 - pass drag from one window to another
 
-## terminal (21.6 s)
+## terminal (21.4 s)
 
 - pass help lists the commands in groups
 - pass pwd
@@ -521,7 +521,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and every command listed exists
 - pass help NAME explains one
 
-## editor (19.2 s)
+## editor (19.0 s)
 
 - pass unsaved changes are marked
 - pass typing, undo, redo and save
@@ -546,7 +546,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a file of 3000 lines
 - pass scrolls with the wheel
 
-## old_faults (10.9 s)
+## old_faults (11.0 s)
 
 - pass a notification dismissed right after the start is gone at once
 - pass the first click after a closed menu counts
@@ -555,7 +555,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a press does not stop a window halfway to its new size
 - pass a menu command shows its final picture at once
 
-## calculator (11.6 s)
+## calculator (11.9 s)
 
 - pass 7 × 8 − 6 with the mouse
 - pass goes on with the result
@@ -574,7 +574,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass paste
 - pass the layout is remembered
 
-## paint_shapes (26.1 s)
+## paint_shapes (26.2 s)
 
 - pass Line
 - pass with Shift it is straight
@@ -591,7 +591,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Escape keeps the size
 - pass a picture dropped on the window opens
 
-## paint (27.5 s)
+## paint (27.4 s)
 
 - pass a new picture is white
 - pass the brush draws
@@ -616,7 +616,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Set as Wallpaper
 - pass and it is there
 
-## snake (16.6 s)
+## snake (15.5 s)
 
 - pass the snake eats and grows (3)
 - pass Space pauses
@@ -626,7 +626,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass New Game
 - pass the fast game runs into the wall sooner
 
-## settings (25.6 s)
+## settings (24.5 s)
 
 - pass light appearance
 - pass dark appearance
@@ -656,7 +656,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass closes
 - pass the new name is in the prompt
 
-## web_viewer (25.1 s)
+## web_viewer (25.2 s)
 
 - pass start page with favourites
 - pass an address opens the page
@@ -689,7 +689,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass files of this computer
 - pass Esc stops loading
 
-## monitor (23.0 s)
+## monitor (21.2 s)
 
 - pass the overview shows all four graphs
 - pass a program that computes without end shows in the load
@@ -715,7 +715,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and work as before
 - pass Shut Down from the menu switches the computer off
 
-## ps2_mouse (8.9 s)
+## ps2_mouse (9.0 s)
 
 - pass no tablet in this machine
 - pass a click opens the system menu
@@ -724,7 +724,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the wheel scrolls down
 - pass and up
 
-## desktop_tcg (35.9 s)
+## desktop_tcg (36.0 s)
 
 - pass typing
 - pass moving
@@ -734,7 +734,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass two slow ones are none even if it handles them together
 - pass closing
 
-## sound (21.0 s)
+## sound (20.1 s)
 
 - pass the Player shows what it plays
 - pass time goes on
@@ -751,7 +751,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and both mixed
 - pass at volume 0 nothing can be heard
 
-## sound_interface (28.9 s)
+## sound_interface (28.1 s)
 
 - pass a file dropped on the Player is played
 - pass silence while nothing happens
@@ -762,7 +762,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and the Player says so
 - pass volume says so too
 
-## usb_model (0.9 s)
+## usb_model (2.1 s)
 
 - pass scenes
 - pass computer: the scene has been played
@@ -924,7 +924,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass bounce: every event came with an interrupt
 - pass bounce: no mistake in the use of the hardware
 
-## nic_model (4.4 s)
+## nic_model (5.8 s)
 
 - pass scenes
 - pass first_generation: the scene has been played
@@ -1910,7 +1910,2843 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass end: it does not keep the processor to itself
 - pass end: no mistake in the use of the hardware
 
-## live_image (11.5 s)
+## disk_model (24.7 s)
+
+- pass scenes
+- pass nvme_behind_a_port: the scene has been played
+- pass nvme_behind_a_port: it is ready as soon as it can be
+- pass nvme_behind_a_port: nothing is left lying in memory
+- pass nvme_behind_a_port: the drive is found
+- pass nvme_behind_a_port: everything can be written
+- pass nvme_behind_a_port: and read again
+- pass nvme_behind_a_port: everything can be written
+- pass nvme_behind_a_port: and read again
+- pass nvme_behind_a_port: the beginning of the drive
+- pass nvme_behind_a_port: saving
+- pass nvme_behind_a_port: it is on the drive, and nothing else has changed
+- pass nvme_behind_a_port: one start
+- pass nvme_behind_a_port: no more commands than needed
+- pass nvme_behind_a_port: without a complaint
+- pass nvme_behind_a_port: it does not wait for longer than the drive
+- pass nvme_behind_a_port: interrupts are used
+- pass nvme_behind_a_port: it is told that the power will go away
+- pass nvme_behind_a_port: and gets the time for it
+- pass nvme_behind_a_port: nothing is read after that
+- pass nvme_behind_a_port: no mistake in the use of the hardware
+- pass nvme_huge_4096_bytes: the scene has been played
+- pass nvme_huge_4096_bytes: it is ready as soon as it can be
+- pass nvme_huge_4096_bytes: nothing is left lying in memory
+- pass nvme_huge_4096_bytes: the drive is found
+- pass nvme_huge_4096_bytes: everything can be written
+- pass nvme_huge_4096_bytes: and read again
+- pass nvme_huge_4096_bytes: everything can be written
+- pass nvme_huge_4096_bytes: and read again
+- pass nvme_huge_4096_bytes: the beginning of the drive
+- pass nvme_huge_4096_bytes: saving
+- pass nvme_huge_4096_bytes: it is on the drive, and nothing else has changed
+- pass nvme_huge_4096_bytes: one start
+- pass nvme_huge_4096_bytes: no more commands than needed
+- pass nvme_huge_4096_bytes: without a complaint
+- pass nvme_huge_4096_bytes: it does not wait for longer than the drive
+- pass nvme_huge_4096_bytes: interrupts are used
+- pass nvme_huge_4096_bytes: it is told that the power will go away
+- pass nvme_huge_4096_bytes: and gets the time for it
+- pass nvme_huge_4096_bytes: nothing is read after that
+- pass nvme_huge_4096_bytes: no mistake in the use of the hardware
+- pass nvme_huge: the scene has been played
+- pass nvme_huge: it is ready as soon as it can be
+- pass nvme_huge: nothing is left lying in memory
+- pass nvme_huge: the drive is found
+- pass nvme_huge: everything can be written
+- pass nvme_huge: and read again
+- pass nvme_huge: everything can be written
+- pass nvme_huge: and read again
+- pass nvme_huge: the beginning of the drive
+- pass nvme_huge: saving
+- pass nvme_huge: it is on the drive, and nothing else has changed
+- pass nvme_huge: one start
+- pass nvme_huge: no more commands than needed
+- pass nvme_huge: without a complaint
+- pass nvme_huge: it does not wait for longer than the drive
+- pass nvme_huge: interrupts are used
+- pass nvme_huge: it is told that the power will go away
+- pass nvme_huge: and gets the time for it
+- pass nvme_huge: nothing is read after that
+- pass nvme_huge: no mistake in the use of the hardware
+- pass nvme_17_formats: the scene has been played
+- pass nvme_17_formats: it is ready as soon as it can be
+- pass nvme_17_formats: nothing is left lying in memory
+- pass nvme_17_formats: the drive is found
+- pass nvme_17_formats: everything can be written
+- pass nvme_17_formats: and read again
+- pass nvme_17_formats: everything can be written
+- pass nvme_17_formats: and read again
+- pass nvme_17_formats: the beginning of the drive
+- pass nvme_17_formats: saving
+- pass nvme_17_formats: it is on the drive, and nothing else has changed
+- pass nvme_17_formats: one start
+- pass nvme_17_formats: no more commands than needed
+- pass nvme_17_formats: without a complaint
+- pass nvme_17_formats: it does not wait for longer than the drive
+- pass nvme_17_formats: interrupts are used
+- pass nvme_17_formats: it is told that the power will go away
+- pass nvme_17_formats: and gets the time for it
+- pass nvme_17_formats: nothing is read after that
+- pass nvme_17_formats: no mistake in the use of the hardware
+- pass nvme_many_formats: the scene has been played
+- pass nvme_many_formats: it is ready as soon as it can be
+- pass nvme_many_formats: nothing is left lying in memory
+- pass nvme_many_formats: the drive is found
+- pass nvme_many_formats: everything can be written
+- pass nvme_many_formats: and read again
+- pass nvme_many_formats: everything can be written
+- pass nvme_many_formats: and read again
+- pass nvme_many_formats: the beginning of the drive
+- pass nvme_many_formats: saving
+- pass nvme_many_formats: it is on the drive, and nothing else has changed
+- pass nvme_many_formats: one start
+- pass nvme_many_formats: no more commands than needed
+- pass nvme_many_formats: without a complaint
+- pass nvme_many_formats: it does not wait for longer than the drive
+- pass nvme_many_formats: interrupts are used
+- pass nvme_many_formats: it is told that the power will go away
+- pass nvme_many_formats: and gets the time for it
+- pass nvme_many_formats: nothing is read after that
+- pass nvme_many_formats: no mistake in the use of the hardware
+- pass nvme_asleep_remembers: the scene has been played
+- pass nvme_asleep_remembers: it is ready as soon as it can be
+- pass nvme_asleep_remembers: nothing is left lying in memory
+- pass nvme_asleep_remembers: the drive is found
+- pass nvme_asleep_remembers: everything can be written
+- pass nvme_asleep_remembers: and read again
+- pass nvme_asleep_remembers: everything can be written
+- pass nvme_asleep_remembers: and read again
+- pass nvme_asleep_remembers: the beginning of the drive
+- pass nvme_asleep_remembers: saving
+- pass nvme_asleep_remembers: it is on the drive, and nothing else has changed
+- pass nvme_asleep_remembers: one start
+- pass nvme_asleep_remembers: no more commands than needed
+- pass nvme_asleep_remembers: without a complaint
+- pass nvme_asleep_remembers: it does not wait for longer than the drive
+- pass nvme_asleep_remembers: interrupts are used
+- pass nvme_asleep_remembers: it is told that the power will go away
+- pass nvme_asleep_remembers: and gets the time for it
+- pass nvme_asleep_remembers: nothing is read after that
+- pass nvme_asleep_remembers: no mistake in the use of the hardware
+- pass nvme_asleep: the scene has been played
+- pass nvme_asleep: it is ready as soon as it can be
+- pass nvme_asleep: nothing is left lying in memory
+- pass nvme_asleep: the drive is found
+- pass nvme_asleep: everything can be written
+- pass nvme_asleep: and read again
+- pass nvme_asleep: everything can be written
+- pass nvme_asleep: and read again
+- pass nvme_asleep: the beginning of the drive
+- pass nvme_asleep: saving
+- pass nvme_asleep: it is on the drive, and nothing else has changed
+- pass nvme_asleep: one start
+- pass nvme_asleep: no more commands than needed
+- pass nvme_asleep: without a complaint
+- pass nvme_asleep: it does not wait for longer than the drive
+- pass nvme_asleep: interrupts are used
+- pass nvme_asleep: it is told that the power will go away
+- pass nvme_asleep: and gets the time for it
+- pass nvme_asleep: nothing is read after that
+- pass nvme_asleep: no mistake in the use of the hardware
+- pass nvme_failed_before: the scene has been played
+- pass nvme_failed_before: it is ready as soon as it can be
+- pass nvme_failed_before: nothing is left lying in memory
+- pass nvme_failed_before: the drive is found
+- pass nvme_failed_before: everything can be written
+- pass nvme_failed_before: and read again
+- pass nvme_failed_before: everything can be written
+- pass nvme_failed_before: and read again
+- pass nvme_failed_before: the beginning of the drive
+- pass nvme_failed_before: saving
+- pass nvme_failed_before: it is on the drive, and nothing else has changed
+- pass nvme_failed_before: one start
+- pass nvme_failed_before: no more commands than needed
+- pass nvme_failed_before: without a complaint
+- pass nvme_failed_before: it does not wait for longer than the drive
+- pass nvme_failed_before: interrupts are used
+- pass nvme_failed_before: it is told that the power will go away
+- pass nvme_failed_before: and gets the time for it
+- pass nvme_failed_before: nothing is read after that
+- pass nvme_failed_before: no mistake in the use of the hardware
+- pass nvme_starting: the scene has been played
+- pass nvme_starting: it is ready as soon as it can be
+- pass nvme_starting: nothing is left lying in memory
+- pass nvme_starting: the drive is found
+- pass nvme_starting: everything can be written
+- pass nvme_starting: and read again
+- pass nvme_starting: everything can be written
+- pass nvme_starting: and read again
+- pass nvme_starting: the beginning of the drive
+- pass nvme_starting: saving
+- pass nvme_starting: it is on the drive, and nothing else has changed
+- pass nvme_starting: one start
+- pass nvme_starting: no more commands than needed
+- pass nvme_starting: without a complaint
+- pass nvme_starting: it does not wait for longer than the drive
+- pass nvme_starting: interrupts are used
+- pass nvme_starting: it is told that the power will go away
+- pass nvme_starting: and gets the time for it
+- pass nvme_starting: nothing is read after that
+- pass nvme_starting: no mistake in the use of the hardware
+- pass nvme_running: the scene has been played
+- pass nvme_running: it is ready as soon as it can be
+- pass nvme_running: nothing is left lying in memory
+- pass nvme_running: the drive is found
+- pass nvme_running: everything can be written
+- pass nvme_running: and read again
+- pass nvme_running: everything can be written
+- pass nvme_running: and read again
+- pass nvme_running: the beginning of the drive
+- pass nvme_running: saving
+- pass nvme_running: it is on the drive, and nothing else has changed
+- pass nvme_running: one start
+- pass nvme_running: no more commands than needed
+- pass nvme_running: without a complaint
+- pass nvme_running: it does not wait for longer than the drive
+- pass nvme_running: interrupts are used
+- pass nvme_running: it is told that the power will go away
+- pass nvme_running: and gets the time for it
+- pass nvme_running: nothing is read after that
+- pass nvme_running: no mistake in the use of the hardware
+- pass nvme_no_vector: the scene has been played
+- pass nvme_no_vector: it is ready as soon as it can be
+- pass nvme_no_vector: nothing is left lying in memory
+- pass nvme_no_vector: the drive is found
+- pass nvme_no_vector: everything can be written
+- pass nvme_no_vector: and read again
+- pass nvme_no_vector: everything can be written
+- pass nvme_no_vector: and read again
+- pass nvme_no_vector: the beginning of the drive
+- pass nvme_no_vector: saving
+- pass nvme_no_vector: it is on the drive, and nothing else has changed
+- pass nvme_no_vector: one start
+- pass nvme_no_vector: no more commands than needed
+- pass nvme_no_vector: without a complaint
+- pass nvme_no_vector: it does not wait for longer than the drive
+- pass nvme_no_vector: interrupts are used
+- pass nvme_no_vector: it is told that the power will go away
+- pass nvme_no_vector: and gets the time for it
+- pass nvme_no_vector: nothing is read after that
+- pass nvme_no_vector: no mistake in the use of the hardware
+- pass nvme_no_interrupts: the scene has been played
+- pass nvme_no_interrupts: it is ready as soon as it can be
+- pass nvme_no_interrupts: nothing is left lying in memory
+- pass nvme_no_interrupts: the drive is found
+- pass nvme_no_interrupts: everything can be written
+- pass nvme_no_interrupts: and read again
+- pass nvme_no_interrupts: everything can be written
+- pass nvme_no_interrupts: and read again
+- pass nvme_no_interrupts: the beginning of the drive
+- pass nvme_no_interrupts: saving
+- pass nvme_no_interrupts: it is on the drive, and nothing else has changed
+- pass nvme_no_interrupts: one start
+- pass nvme_no_interrupts: no more commands than needed
+- pass nvme_no_interrupts: without a complaint
+- pass nvme_no_interrupts: it does not wait for longer than the drive
+- pass nvme_no_interrupts: interrupts are used
+- pass nvme_no_interrupts: it is told that the power will go away
+- pass nvme_no_interrupts: and gets the time for it
+- pass nvme_no_interrupts: nothing is read after that
+- pass nvme_no_interrupts: no mistake in the use of the hardware
+- pass nvme_msi32: the scene has been played
+- pass nvme_msi32: it is ready as soon as it can be
+- pass nvme_msi32: nothing is left lying in memory
+- pass nvme_msi32: the drive is found
+- pass nvme_msi32: everything can be written
+- pass nvme_msi32: and read again
+- pass nvme_msi32: everything can be written
+- pass nvme_msi32: and read again
+- pass nvme_msi32: the beginning of the drive
+- pass nvme_msi32: saving
+- pass nvme_msi32: it is on the drive, and nothing else has changed
+- pass nvme_msi32: one start
+- pass nvme_msi32: no more commands than needed
+- pass nvme_msi32: without a complaint
+- pass nvme_msi32: it does not wait for longer than the drive
+- pass nvme_msi32: interrupts are used
+- pass nvme_msi32: it is told that the power will go away
+- pass nvme_msi32: and gets the time for it
+- pass nvme_msi32: nothing is read after that
+- pass nvme_msi32: no mistake in the use of the hardware
+- pass nvme_msi: the scene has been played
+- pass nvme_msi: it is ready as soon as it can be
+- pass nvme_msi: nothing is left lying in memory
+- pass nvme_msi: the drive is found
+- pass nvme_msi: everything can be written
+- pass nvme_msi: and read again
+- pass nvme_msi: everything can be written
+- pass nvme_msi: and read again
+- pass nvme_msi: the beginning of the drive
+- pass nvme_msi: saving
+- pass nvme_msi: it is on the drive, and nothing else has changed
+- pass nvme_msi: one start
+- pass nvme_msi: no more commands than needed
+- pass nvme_msi: without a complaint
+- pass nvme_msi: it does not wait for longer than the drive
+- pass nvme_msi: interrupts are used
+- pass nvme_msi: it is told that the power will go away
+- pass nvme_msi: and gets the time for it
+- pass nvme_msi: nothing is read after that
+- pass nvme_msi: no mistake in the use of the hardware
+- pass nvme_doorbells_apart: the scene has been played
+- pass nvme_doorbells_apart: it is ready as soon as it can be
+- pass nvme_doorbells_apart: nothing is left lying in memory
+- pass nvme_doorbells_apart: the drive is found
+- pass nvme_doorbells_apart: everything can be written
+- pass nvme_doorbells_apart: and read again
+- pass nvme_doorbells_apart: everything can be written
+- pass nvme_doorbells_apart: and read again
+- pass nvme_doorbells_apart: the beginning of the drive
+- pass nvme_doorbells_apart: saving
+- pass nvme_doorbells_apart: it is on the drive, and nothing else has changed
+- pass nvme_doorbells_apart: one start
+- pass nvme_doorbells_apart: no more commands than needed
+- pass nvme_doorbells_apart: without a complaint
+- pass nvme_doorbells_apart: it does not wait for longer than the drive
+- pass nvme_doorbells_apart: interrupts are used
+- pass nvme_doorbells_apart: it is told that the power will go away
+- pass nvme_doorbells_apart: and gets the time for it
+- pass nvme_doorbells_apart: nothing is read after that
+- pass nvme_doorbells_apart: no mistake in the use of the hardware
+- pass nvme_any_length: the scene has been played
+- pass nvme_any_length: it is ready as soon as it can be
+- pass nvme_any_length: nothing is left lying in memory
+- pass nvme_any_length: the drive is found
+- pass nvme_any_length: everything can be written
+- pass nvme_any_length: and read again
+- pass nvme_any_length: everything can be written
+- pass nvme_any_length: and read again
+- pass nvme_any_length: the beginning of the drive
+- pass nvme_any_length: saving
+- pass nvme_any_length: it is on the drive, and nothing else has changed
+- pass nvme_any_length: one start
+- pass nvme_any_length: no more commands than needed
+- pass nvme_any_length: without a complaint
+- pass nvme_any_length: it does not wait for longer than the drive
+- pass nvme_any_length: interrupts are used
+- pass nvme_any_length: it is told that the power will go away
+- pass nvme_any_length: and gets the time for it
+- pass nvme_any_length: nothing is read after that
+- pass nvme_any_length: no mistake in the use of the hardware
+- pass nvme_short_commands: the scene has been played
+- pass nvme_short_commands: it is ready as soon as it can be
+- pass nvme_short_commands: nothing is left lying in memory
+- pass nvme_short_commands: the drive is found
+- pass nvme_short_commands: everything can be written
+- pass nvme_short_commands: and read again
+- pass nvme_short_commands: everything can be written
+- pass nvme_short_commands: and read again
+- pass nvme_short_commands: the beginning of the drive
+- pass nvme_short_commands: saving
+- pass nvme_short_commands: it is on the drive, and nothing else has changed
+- pass nvme_short_commands: one start
+- pass nvme_short_commands: no more commands than needed
+- pass nvme_short_commands: without a complaint
+- pass nvme_short_commands: it does not wait for longer than the drive
+- pass nvme_short_commands: interrupts are used
+- pass nvme_short_commands: it is told that the power will go away
+- pass nvme_short_commands: and gets the time for it
+- pass nvme_short_commands: nothing is read after that
+- pass nvme_short_commands: no mistake in the use of the hardware
+- pass nvme_4096_bytes: the scene has been played
+- pass nvme_4096_bytes: it is ready as soon as it can be
+- pass nvme_4096_bytes: nothing is left lying in memory
+- pass nvme_4096_bytes: the drive is found
+- pass nvme_4096_bytes: everything can be written
+- pass nvme_4096_bytes: and read again
+- pass nvme_4096_bytes: everything can be written
+- pass nvme_4096_bytes: and read again
+- pass nvme_4096_bytes: the beginning of the drive
+- pass nvme_4096_bytes: saving
+- pass nvme_4096_bytes: it is on the drive, and nothing else has changed
+- pass nvme_4096_bytes: one start
+- pass nvme_4096_bytes: no more commands than needed
+- pass nvme_4096_bytes: without a complaint
+- pass nvme_4096_bytes: it does not wait for longer than the drive
+- pass nvme_4096_bytes: interrupts are used
+- pass nvme_4096_bytes: it is told that the power will go away
+- pass nvme_4096_bytes: and gets the time for it
+- pass nvme_4096_bytes: nothing is read after that
+- pass nvme_4096_bytes: no mistake in the use of the hardware
+- pass nvme: the scene has been played
+- pass nvme: it is ready as soon as it can be
+- pass nvme: nothing is left lying in memory
+- pass nvme: the drive is found
+- pass nvme: everything can be written
+- pass nvme: and read again
+- pass nvme: everything can be written
+- pass nvme: and read again
+- pass nvme: the beginning of the drive
+- pass nvme: saving
+- pass nvme: it is on the drive, and nothing else has changed
+- pass nvme: one start
+- pass nvme: no more commands than needed
+- pass nvme: without a complaint
+- pass nvme: it does not wait for longer than the drive
+- pass nvme: interrupts are used
+- pass nvme: it is told that the power will go away
+- pass nvme: and gets the time for it
+- pass nvme: nothing is read after that
+- pass nvme: no mistake in the use of the hardware
+- pass nvme_names: the scene has been played
+- pass nvme_names: names are taken as they are, without control characters
+- pass nvme_names: no mistake in the use of the hardware
+- pass nvme_slow_start: the scene has been played
+- pass nvme_slow_start: it gets the time that it asks for
+- pass nvme_slow_start: everything can be written
+- pass nvme_slow_start: and read again
+- pass nvme_slow_start: the beginning of the drive
+- pass nvme_slow_start: saving
+- pass nvme_slow_start: it is on the drive, and nothing else has changed
+- pass nvme_slow_start: no mistake in the use of the hardware
+- pass nvme_very_slow_start: the scene has been played
+- pass nvme_very_slow_start: also when it needs more than the old field can say
+- pass nvme_very_slow_start: everything can be written
+- pass nvme_very_slow_start: and read again
+- pass nvme_very_slow_start: the beginning of the drive
+- pass nvme_very_slow_start: saving
+- pass nvme_very_slow_start: it is on the drive, and nothing else has changed
+- pass nvme_very_slow_start: no mistake in the use of the hardware
+- pass nvme_slow_end: the scene has been played
+- pass nvme_slow_end: writing
+- pass nvme_slow_end: it gets the time that it asks for
+- pass nvme_slow_end: what was written is there
+- pass nvme_slow_end: no mistake in the use of the hardware
+- pass nvme_no_end: the scene has been played
+- pass nvme_no_end: the computer is switched off all the same
+- pass nvme_no_end: no mistake in the use of the hardware
+- pass nvme_parts: the scene has been played
+- pass nvme_parts: all parts that can be used are drives
+- pass nvme_parts: the other one is mentioned
+- pass nvme_parts: the first one: everything can be written
+- pass nvme_parts: the first one: and read again
+- pass nvme_parts: the first one: the beginning of the drive
+- pass nvme_parts: the first one: saving
+- pass nvme_parts: the first one: it is on the drive, and nothing else has changed
+- pass nvme_parts: the second one: everything can be written
+- pass nvme_parts: the second one: and read again
+- pass nvme_parts: the second one: the beginning of the drive
+- pass nvme_parts: the second one: saving
+- pass nvme_parts: the second one: it is on the drive, and nothing else has changed
+- pass nvme_parts: the last one: everything can be written
+- pass nvme_parts: the last one: and read again
+- pass nvme_parts: the last one: the beginning of the drive
+- pass nvme_parts: the last one: saving
+- pass nvme_parts: the last one: it is on the drive, and nothing else has changed
+- pass nvme_parts: no mistake in the use of the hardware
+- pass nvme_nearly_enough: the scene has been played
+- pass nvme_nearly_enough: no drive
+- pass nvme_nearly_enough: it says so
+- pass nvme_nearly_enough: it has not been touched
+- pass nvme_nearly_enough: no mistake in the use of the hardware
+- pass nvme_small_queues: the scene has been played
+- pass nvme_small_queues: no drive
+- pass nvme_small_queues: it says so
+- pass nvme_small_queues: it has not been touched
+- pass nvme_small_queues: no mistake in the use of the hardware
+- pass nvme_other_commands: the scene has been played
+- pass nvme_other_commands: no drive
+- pass nvme_other_commands: it says so
+- pass nvme_other_commands: it has not been touched
+- pass nvme_other_commands: no mistake in the use of the hardware
+- pass nvme_pages_of_8_kb: the scene has been played
+- pass nvme_pages_of_8_kb: no drive
+- pass nvme_pages_of_8_kb: it says so
+- pass nvme_pages_of_8_kb: it has not been touched
+- pass nvme_pages_of_8_kb: no mistake in the use of the hardware
+- pass nvme_large_pages: the scene has been played
+- pass nvme_large_pages: no drive
+- pass nvme_large_pages: it says so
+- pass nvme_large_pages: it has not been touched
+- pass nvme_large_pages: no mistake in the use of the hardware
+- pass nvme_breaks_at_the_start: the scene has been played
+- pass nvme_breaks_at_the_start: no drive
+- pass nvme_breaks_at_the_start: it says so
+- pass nvme_breaks_at_the_start: nobody waits for ever
+- pass nvme_breaks_at_the_start: it does not use memory any more
+- pass nvme_breaks_at_the_start: nor at the end
+- pass nvme_breaks_at_the_start: no mistake in the use of the hardware
+- pass nvme_never_stops: the scene has been played
+- pass nvme_never_stops: no drive
+- pass nvme_never_stops: it says so
+- pass nvme_never_stops: nobody waits for ever
+- pass nvme_never_stops: it does not use memory any more
+- pass nvme_never_stops: nor at the end
+- pass nvme_never_stops: no mistake in the use of the hardware
+- pass nvme_never_starts: the scene has been played
+- pass nvme_never_starts: no drive
+- pass nvme_never_starts: it says so
+- pass nvme_never_starts: nobody waits for ever
+- pass nvme_never_starts: it does not use memory any more
+- pass nvme_never_starts: nor at the end
+- pass nvme_never_starts: no mistake in the use of the hardware
+- pass nvme_errors: the scene has been played
+- pass nvme_errors: a read that fails twice
+- pass nvme_errors: a write that fails once
+- pass nvme_errors: a place that cannot be read is an error
+- pass nvme_errors: and is not tried again if the drive says so
+- pass nvme_errors: or after three times
+- pass nvme_errors: three
+- pass nvme_errors: a drive that refuses to write
+- pass nvme_errors: saving can fail
+- pass nvme_errors: afterwards: everything can be written
+- pass nvme_errors: afterwards: and read again
+- pass nvme_errors: afterwards: the beginning of the drive
+- pass nvme_errors: afterwards: saving
+- pass nvme_errors: afterwards: it is on the drive, and nothing else has changed
+- pass nvme_errors: all with one start
+- pass nvme_errors: no mistake in the use of the hardware
+- pass nvme_long_error: the scene has been played
+- pass nvme_long_error: an error in the middle of a long read
+- pass nvme_long_error: everything can be written
+- pass nvme_long_error: and read again
+- pass nvme_long_error: the beginning of the drive
+- pass nvme_long_error: saving
+- pass nvme_long_error: it is on the drive, and nothing else has changed
+- pass nvme_long_error: no mistake in the use of the hardware
+- pass nvme_silent_no_interrupts: the scene has been played
+- pass nvme_silent_no_interrupts: a read without an answer
+- pass nvme_silent_no_interrupts: takes half a minute
+- pass nvme_silent_no_interrupts: the controller has been started again
+- pass nvme_silent_no_interrupts: it says so
+- pass nvme_silent_no_interrupts: a write without an answer
+- pass nvme_silent_no_interrupts: afterwards: everything can be written
+- pass nvme_silent_no_interrupts: afterwards: and read again
+- pass nvme_silent_no_interrupts: afterwards: the beginning of the drive
+- pass nvme_silent_no_interrupts: afterwards: saving
+- pass nvme_silent_no_interrupts: afterwards: it is on the drive, and nothing else has changed
+- pass nvme_silent_no_interrupts: saving without an answer
+- pass nvme_silent_no_interrupts: it is on the drive
+- pass nvme_silent_no_interrupts: no mistake in the use of the hardware
+- pass nvme_silent: the scene has been played
+- pass nvme_silent: a read without an answer
+- pass nvme_silent: takes half a minute
+- pass nvme_silent: the controller has been started again
+- pass nvme_silent: it says so
+- pass nvme_silent: a write without an answer
+- pass nvme_silent: afterwards: everything can be written
+- pass nvme_silent: afterwards: and read again
+- pass nvme_silent: afterwards: the beginning of the drive
+- pass nvme_silent: afterwards: saving
+- pass nvme_silent: afterwards: it is on the drive, and nothing else has changed
+- pass nvme_silent: saving without an answer
+- pass nvme_silent: it is on the drive
+- pass nvme_silent: no mistake in the use of the hardware
+- pass nvme_mute: the scene has been played
+- pass nvme_mute: everything can be written
+- pass nvme_mute: and read again
+- pass nvme_mute: the beginning of the drive
+- pass nvme_mute: saving
+- pass nvme_mute: it is on the drive, and nothing else has changed
+- pass nvme_mute: without any answer there is an error
+- pass nvme_mute: after three attempts
+- pass nvme_mute: in finite time
+- pass nvme_mute: when it has come to its senses: everything can be written
+- pass nvme_mute: when it has come to its senses: and read again
+- pass nvme_mute: when it has come to its senses: the beginning of the drive
+- pass nvme_mute: when it has come to its senses: saving
+- pass nvme_mute: when it has come to its senses: it is on the drive, and nothing else has changed
+- pass nvme_mute: no mistake in the use of the hardware
+- pass nvme_fatal_no_interrupts: the scene has been played
+- pass nvme_fatal_no_interrupts: the controller fails in the middle of a write
+- pass nvme_fatal_no_interrupts: it is started again
+- pass nvme_fatal_no_interrupts: afterwards: everything can be written
+- pass nvme_fatal_no_interrupts: afterwards: and read again
+- pass nvme_fatal_no_interrupts: afterwards: the beginning of the drive
+- pass nvme_fatal_no_interrupts: afterwards: saving
+- pass nvme_fatal_no_interrupts: afterwards: it is on the drive, and nothing else has changed
+- pass nvme_fatal_no_interrupts: and when it stays broken
+- pass nvme_fatal_no_interrupts: there is only an error
+- pass nvme_fatal_no_interrupts: at once
+- pass nvme_fatal_no_interrupts: it does not use memory any more
+- pass nvme_fatal_no_interrupts: no mistake in the use of the hardware
+- pass nvme_fatal: the scene has been played
+- pass nvme_fatal: the controller fails in the middle of a write
+- pass nvme_fatal: it is started again
+- pass nvme_fatal: afterwards: everything can be written
+- pass nvme_fatal: afterwards: and read again
+- pass nvme_fatal: afterwards: the beginning of the drive
+- pass nvme_fatal: afterwards: saving
+- pass nvme_fatal: afterwards: it is on the drive, and nothing else has changed
+- pass nvme_fatal: and when it stays broken
+- pass nvme_fatal: there is only an error
+- pass nvme_fatal: at once
+- pass nvme_fatal: it does not use memory any more
+- pass nvme_fatal: no mistake in the use of the hardware
+- pass nvme_pulled_out: the scene has been played
+- pass nvme_pulled_out: everything can be written
+- pass nvme_pulled_out: and read again
+- pass nvme_pulled_out: the beginning of the drive
+- pass nvme_pulled_out: saving
+- pass nvme_pulled_out: it is on the drive, and nothing else has changed
+- pass nvme_pulled_out: a drive that is pulled out is an error
+- pass nvme_pulled_out: from now on at once
+- pass nvme_pulled_out: the other one: everything can be written
+- pass nvme_pulled_out: the other one: and read again
+- pass nvme_pulled_out: the other one: the beginning of the drive
+- pass nvme_pulled_out: the other one: saving
+- pass nvme_pulled_out: the other one: it is on the drive, and nothing else has changed
+- pass nvme_pulled_out: the end does not wait for it
+- pass nvme_pulled_out: no mistake in the use of the hardware
+- pass nvme_lost_interrupts: the scene has been played
+- pass nvme_lost_interrupts: interrupts that get lost
+- pass nvme_lost_interrupts: cost a moment
+- pass nvme_lost_interrupts: and nothing else
+- pass nvme_lost_interrupts: everything can be written
+- pass nvme_lost_interrupts: and read again
+- pass nvme_lost_interrupts: the beginning of the drive
+- pass nvme_lost_interrupts: saving
+- pass nvme_lost_interrupts: it is on the drive, and nothing else has changed
+- pass nvme_lost_interrupts: without a complaint
+- pass nvme_lost_interrupts: no mistake in the use of the hardware
+- pass nvme_power_cut: the scene has been played
+- pass nvme_power_cut: writing
+- pass nvme_power_cut: saving
+- pass nvme_power_cut: what has been saved survives when the power is cut
+- pass nvme_power_cut: no mistake in the use of the hardware
+- pass memory_1: the scene has been played
+- pass memory_1: at least three of four drives
+- pass memory_1: the request has been refused
+- pass memory_1: WD-0001: everything can be written
+- pass memory_1: WD-0001: and read again
+- pass memory_1: WD-0001: the beginning of the drive
+- pass memory_1: WD-0001: saving
+- pass memory_1: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_1: B: everything can be written
+- pass memory_1: B: and read again
+- pass memory_1: B: the beginning of the drive
+- pass memory_1: B: saving
+- pass memory_1: B: it is on the drive, and nothing else has changed
+- pass memory_1: C: everything can be written
+- pass memory_1: C: and read again
+- pass memory_1: C: the beginning of the drive
+- pass memory_1: C: saving
+- pass memory_1: C: it is on the drive, and nothing else has changed
+- pass memory_1: nothing went to the wrong drive
+- pass memory_1: no mistake in the use of the hardware
+- pass memory_2: the scene has been played
+- pass memory_2: at least three of four drives
+- pass memory_2: the request has been refused
+- pass memory_2: WD-0001: everything can be written
+- pass memory_2: WD-0001: and read again
+- pass memory_2: WD-0001: the beginning of the drive
+- pass memory_2: WD-0001: saving
+- pass memory_2: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_2: S0001: everything can be written
+- pass memory_2: S0001: and read again
+- pass memory_2: S0001: the beginning of the drive
+- pass memory_2: S0001: saving
+- pass memory_2: S0001: it is on the drive, and nothing else has changed
+- pass memory_2: B: everything can be written
+- pass memory_2: B: and read again
+- pass memory_2: B: the beginning of the drive
+- pass memory_2: B: saving
+- pass memory_2: B: it is on the drive, and nothing else has changed
+- pass memory_2: C: everything can be written
+- pass memory_2: C: and read again
+- pass memory_2: C: the beginning of the drive
+- pass memory_2: C: saving
+- pass memory_2: C: it is on the drive, and nothing else has changed
+- pass memory_2: nothing went to the wrong drive
+- pass memory_2: no mistake in the use of the hardware
+- pass memory_3: the scene has been played
+- pass memory_3: at least three of four drives
+- pass memory_3: the request has been refused
+- pass memory_3: WD-0001: everything can be written
+- pass memory_3: WD-0001: and read again
+- pass memory_3: WD-0001: the beginning of the drive
+- pass memory_3: WD-0001: saving
+- pass memory_3: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_3: S0001: everything can be written
+- pass memory_3: S0001: and read again
+- pass memory_3: S0001: the beginning of the drive
+- pass memory_3: S0001: saving
+- pass memory_3: S0001: it is on the drive, and nothing else has changed
+- pass memory_3: B: everything can be written
+- pass memory_3: B: and read again
+- pass memory_3: B: the beginning of the drive
+- pass memory_3: B: saving
+- pass memory_3: B: it is on the drive, and nothing else has changed
+- pass memory_3: C: everything can be written
+- pass memory_3: C: and read again
+- pass memory_3: C: the beginning of the drive
+- pass memory_3: C: saving
+- pass memory_3: C: it is on the drive, and nothing else has changed
+- pass memory_3: nothing went to the wrong drive
+- pass memory_3: no mistake in the use of the hardware
+- pass memory_4: the scene has been played
+- pass memory_4: at least three of four drives
+- pass memory_4: the request has been refused
+- pass memory_4: WD-0001: everything can be written
+- pass memory_4: WD-0001: and read again
+- pass memory_4: WD-0001: the beginning of the drive
+- pass memory_4: WD-0001: saving
+- pass memory_4: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_4: S0001: everything can be written
+- pass memory_4: S0001: and read again
+- pass memory_4: S0001: the beginning of the drive
+- pass memory_4: S0001: saving
+- pass memory_4: S0001: it is on the drive, and nothing else has changed
+- pass memory_4: B: everything can be written
+- pass memory_4: B: and read again
+- pass memory_4: B: the beginning of the drive
+- pass memory_4: B: saving
+- pass memory_4: B: it is on the drive, and nothing else has changed
+- pass memory_4: C: everything can be written
+- pass memory_4: C: and read again
+- pass memory_4: C: the beginning of the drive
+- pass memory_4: C: saving
+- pass memory_4: C: it is on the drive, and nothing else has changed
+- pass memory_4: nothing went to the wrong drive
+- pass memory_4: no mistake in the use of the hardware
+- pass memory_5: the scene has been played
+- pass memory_5: at least three of four drives
+- pass memory_5: the request has been refused
+- pass memory_5: WD-0001: everything can be written
+- pass memory_5: WD-0001: and read again
+- pass memory_5: WD-0001: the beginning of the drive
+- pass memory_5: WD-0001: saving
+- pass memory_5: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_5: S0001: everything can be written
+- pass memory_5: S0001: and read again
+- pass memory_5: S0001: the beginning of the drive
+- pass memory_5: S0001: saving
+- pass memory_5: S0001: it is on the drive, and nothing else has changed
+- pass memory_5: B: everything can be written
+- pass memory_5: B: and read again
+- pass memory_5: B: the beginning of the drive
+- pass memory_5: B: saving
+- pass memory_5: B: it is on the drive, and nothing else has changed
+- pass memory_5: C: everything can be written
+- pass memory_5: C: and read again
+- pass memory_5: C: the beginning of the drive
+- pass memory_5: C: saving
+- pass memory_5: C: it is on the drive, and nothing else has changed
+- pass memory_5: nothing went to the wrong drive
+- pass memory_5: no mistake in the use of the hardware
+- pass memory_6: the scene has been played
+- pass memory_6: at least three of four drives
+- pass memory_6: the request has been refused
+- pass memory_6: S0001: everything can be written
+- pass memory_6: S0001: and read again
+- pass memory_6: S0001: the beginning of the drive
+- pass memory_6: S0001: saving
+- pass memory_6: S0001: it is on the drive, and nothing else has changed
+- pass memory_6: B: everything can be written
+- pass memory_6: B: and read again
+- pass memory_6: B: the beginning of the drive
+- pass memory_6: B: saving
+- pass memory_6: B: it is on the drive, and nothing else has changed
+- pass memory_6: C: everything can be written
+- pass memory_6: C: and read again
+- pass memory_6: C: the beginning of the drive
+- pass memory_6: C: saving
+- pass memory_6: C: it is on the drive, and nothing else has changed
+- pass memory_6: nothing went to the wrong drive
+- pass memory_6: no mistake in the use of the hardware
+- pass memory_7: the scene has been played
+- pass memory_7: at least three of four drives
+- pass memory_7: the request has been refused
+- pass memory_7: WD-0001: everything can be written
+- pass memory_7: WD-0001: and read again
+- pass memory_7: WD-0001: the beginning of the drive
+- pass memory_7: WD-0001: saving
+- pass memory_7: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_7: S0001: everything can be written
+- pass memory_7: S0001: and read again
+- pass memory_7: S0001: the beginning of the drive
+- pass memory_7: S0001: saving
+- pass memory_7: S0001: it is on the drive, and nothing else has changed
+- pass memory_7: C: everything can be written
+- pass memory_7: C: and read again
+- pass memory_7: C: the beginning of the drive
+- pass memory_7: C: saving
+- pass memory_7: C: it is on the drive, and nothing else has changed
+- pass memory_7: nothing went to the wrong drive
+- pass memory_7: no mistake in the use of the hardware
+- pass memory_8: the scene has been played
+- pass memory_8: at least three of four drives
+- pass memory_8: the request has been refused
+- pass memory_8: WD-0001: everything can be written
+- pass memory_8: WD-0001: and read again
+- pass memory_8: WD-0001: the beginning of the drive
+- pass memory_8: WD-0001: saving
+- pass memory_8: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_8: S0001: everything can be written
+- pass memory_8: S0001: and read again
+- pass memory_8: S0001: the beginning of the drive
+- pass memory_8: S0001: saving
+- pass memory_8: S0001: it is on the drive, and nothing else has changed
+- pass memory_8: C: everything can be written
+- pass memory_8: C: and read again
+- pass memory_8: C: the beginning of the drive
+- pass memory_8: C: saving
+- pass memory_8: C: it is on the drive, and nothing else has changed
+- pass memory_8: nothing went to the wrong drive
+- pass memory_8: no mistake in the use of the hardware
+- pass memory_9: the scene has been played
+- pass memory_9: at least three of four drives
+- pass memory_9: the request has been refused
+- pass memory_9: WD-0001: everything can be written
+- pass memory_9: WD-0001: and read again
+- pass memory_9: WD-0001: the beginning of the drive
+- pass memory_9: WD-0001: saving
+- pass memory_9: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_9: S0001: everything can be written
+- pass memory_9: S0001: and read again
+- pass memory_9: S0001: the beginning of the drive
+- pass memory_9: S0001: saving
+- pass memory_9: S0001: it is on the drive, and nothing else has changed
+- pass memory_9: B: everything can be written
+- pass memory_9: B: and read again
+- pass memory_9: B: the beginning of the drive
+- pass memory_9: B: saving
+- pass memory_9: B: it is on the drive, and nothing else has changed
+- pass memory_9: nothing went to the wrong drive
+- pass memory_9: no mistake in the use of the hardware
+- pass memory_10: the scene has been played
+- pass memory_10: at least three of four drives
+- pass memory_10: the request has been refused
+- pass memory_10: WD-0001: everything can be written
+- pass memory_10: WD-0001: and read again
+- pass memory_10: WD-0001: the beginning of the drive
+- pass memory_10: WD-0001: saving
+- pass memory_10: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_10: S0001: everything can be written
+- pass memory_10: S0001: and read again
+- pass memory_10: S0001: the beginning of the drive
+- pass memory_10: S0001: saving
+- pass memory_10: S0001: it is on the drive, and nothing else has changed
+- pass memory_10: B: everything can be written
+- pass memory_10: B: and read again
+- pass memory_10: B: the beginning of the drive
+- pass memory_10: B: saving
+- pass memory_10: B: it is on the drive, and nothing else has changed
+- pass memory_10: nothing went to the wrong drive
+- pass memory_10: no mistake in the use of the hardware
+- pass memory_11: the scene has been played
+- pass memory_11: at least three of four drives
+- pass memory_11: the request has been refused
+- pass memory_11: S0001: everything can be written
+- pass memory_11: S0001: and read again
+- pass memory_11: S0001: the beginning of the drive
+- pass memory_11: S0001: saving
+- pass memory_11: S0001: it is on the drive, and nothing else has changed
+- pass memory_11: B: everything can be written
+- pass memory_11: B: and read again
+- pass memory_11: B: the beginning of the drive
+- pass memory_11: B: saving
+- pass memory_11: B: it is on the drive, and nothing else has changed
+- pass memory_11: C: everything can be written
+- pass memory_11: C: and read again
+- pass memory_11: C: the beginning of the drive
+- pass memory_11: C: saving
+- pass memory_11: C: it is on the drive, and nothing else has changed
+- pass memory_11: nothing went to the wrong drive
+- pass memory_11: no mistake in the use of the hardware
+- pass memory_12: the scene has been played
+- pass memory_12: at least three of four drives
+- pass memory_12: the request has been refused
+- pass memory_12: WD-0001: everything can be written
+- pass memory_12: WD-0001: and read again
+- pass memory_12: WD-0001: the beginning of the drive
+- pass memory_12: WD-0001: saving
+- pass memory_12: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_12: S0001: everything can be written
+- pass memory_12: S0001: and read again
+- pass memory_12: S0001: the beginning of the drive
+- pass memory_12: S0001: saving
+- pass memory_12: S0001: it is on the drive, and nothing else has changed
+- pass memory_12: B: everything can be written
+- pass memory_12: B: and read again
+- pass memory_12: B: the beginning of the drive
+- pass memory_12: B: saving
+- pass memory_12: B: it is on the drive, and nothing else has changed
+- pass memory_12: C: everything can be written
+- pass memory_12: C: and read again
+- pass memory_12: C: the beginning of the drive
+- pass memory_12: C: saving
+- pass memory_12: C: it is on the drive, and nothing else has changed
+- pass memory_12: nothing went to the wrong drive
+- pass memory_12: no mistake in the use of the hardware
+- pass memory_13: the scene has been played
+- pass memory_13: at least three of four drives
+- pass memory_13: the request has been refused
+- pass memory_13: S0001: everything can be written
+- pass memory_13: S0001: and read again
+- pass memory_13: S0001: the beginning of the drive
+- pass memory_13: S0001: saving
+- pass memory_13: S0001: it is on the drive, and nothing else has changed
+- pass memory_13: B: everything can be written
+- pass memory_13: B: and read again
+- pass memory_13: B: the beginning of the drive
+- pass memory_13: B: saving
+- pass memory_13: B: it is on the drive, and nothing else has changed
+- pass memory_13: C: everything can be written
+- pass memory_13: C: and read again
+- pass memory_13: C: the beginning of the drive
+- pass memory_13: C: saving
+- pass memory_13: C: it is on the drive, and nothing else has changed
+- pass memory_13: nothing went to the wrong drive
+- pass memory_13: no mistake in the use of the hardware
+- pass memory_14: the scene has been played
+- pass memory_14: at least three of four drives
+- pass memory_14: the request has been refused
+- pass memory_14: WD-0001: everything can be written
+- pass memory_14: WD-0001: and read again
+- pass memory_14: WD-0001: the beginning of the drive
+- pass memory_14: WD-0001: saving
+- pass memory_14: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_14: S0001: everything can be written
+- pass memory_14: S0001: and read again
+- pass memory_14: S0001: the beginning of the drive
+- pass memory_14: S0001: saving
+- pass memory_14: S0001: it is on the drive, and nothing else has changed
+- pass memory_14: B: everything can be written
+- pass memory_14: B: and read again
+- pass memory_14: B: the beginning of the drive
+- pass memory_14: B: saving
+- pass memory_14: B: it is on the drive, and nothing else has changed
+- pass memory_14: C: everything can be written
+- pass memory_14: C: and read again
+- pass memory_14: C: the beginning of the drive
+- pass memory_14: C: saving
+- pass memory_14: C: it is on the drive, and nothing else has changed
+- pass memory_14: nothing went to the wrong drive
+- pass memory_14: no mistake in the use of the hardware
+- pass memory_15: the scene has been played
+- pass memory_15: at least three of four drives
+- pass memory_15: the request has been refused
+- pass memory_15: WD-0001: everything can be written
+- pass memory_15: WD-0001: and read again
+- pass memory_15: WD-0001: the beginning of the drive
+- pass memory_15: WD-0001: saving
+- pass memory_15: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_15: S0001: everything can be written
+- pass memory_15: S0001: and read again
+- pass memory_15: S0001: the beginning of the drive
+- pass memory_15: S0001: saving
+- pass memory_15: S0001: it is on the drive, and nothing else has changed
+- pass memory_15: B: everything can be written
+- pass memory_15: B: and read again
+- pass memory_15: B: the beginning of the drive
+- pass memory_15: B: saving
+- pass memory_15: B: it is on the drive, and nothing else has changed
+- pass memory_15: C: everything can be written
+- pass memory_15: C: and read again
+- pass memory_15: C: the beginning of the drive
+- pass memory_15: C: saving
+- pass memory_15: C: it is on the drive, and nothing else has changed
+- pass memory_15: nothing went to the wrong drive
+- pass memory_15: no mistake in the use of the hardware
+- pass memory_16: the scene has been played
+- pass memory_16: at least three of four drives
+- pass memory_16: the request has been refused
+- pass memory_16: WD-0001: everything can be written
+- pass memory_16: WD-0001: and read again
+- pass memory_16: WD-0001: the beginning of the drive
+- pass memory_16: WD-0001: saving
+- pass memory_16: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_16: S0001: everything can be written
+- pass memory_16: S0001: and read again
+- pass memory_16: S0001: the beginning of the drive
+- pass memory_16: S0001: saving
+- pass memory_16: S0001: it is on the drive, and nothing else has changed
+- pass memory_16: B: everything can be written
+- pass memory_16: B: and read again
+- pass memory_16: B: the beginning of the drive
+- pass memory_16: B: saving
+- pass memory_16: B: it is on the drive, and nothing else has changed
+- pass memory_16: C: everything can be written
+- pass memory_16: C: and read again
+- pass memory_16: C: the beginning of the drive
+- pass memory_16: C: saving
+- pass memory_16: C: it is on the drive, and nothing else has changed
+- pass memory_16: nothing went to the wrong drive
+- pass memory_16: no mistake in the use of the hardware
+- pass memory_17: the scene has been played
+- pass memory_17: at least three of four drives
+- pass memory_17: the request has been refused
+- pass memory_17: WD-0001: everything can be written
+- pass memory_17: WD-0001: and read again
+- pass memory_17: WD-0001: the beginning of the drive
+- pass memory_17: WD-0001: saving
+- pass memory_17: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_17: S0001: everything can be written
+- pass memory_17: S0001: and read again
+- pass memory_17: S0001: the beginning of the drive
+- pass memory_17: S0001: saving
+- pass memory_17: S0001: it is on the drive, and nothing else has changed
+- pass memory_17: B: everything can be written
+- pass memory_17: B: and read again
+- pass memory_17: B: the beginning of the drive
+- pass memory_17: B: saving
+- pass memory_17: B: it is on the drive, and nothing else has changed
+- pass memory_17: C: everything can be written
+- pass memory_17: C: and read again
+- pass memory_17: C: the beginning of the drive
+- pass memory_17: C: saving
+- pass memory_17: C: it is on the drive, and nothing else has changed
+- pass memory_17: nothing went to the wrong drive
+- pass memory_17: no mistake in the use of the hardware
+- pass memory_18: the scene has been played
+- pass memory_18: at least three of four drives
+- pass memory_18: the request has been refused
+- pass memory_18: WD-0001: everything can be written
+- pass memory_18: WD-0001: and read again
+- pass memory_18: WD-0001: the beginning of the drive
+- pass memory_18: WD-0001: saving
+- pass memory_18: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_18: S0001: everything can be written
+- pass memory_18: S0001: and read again
+- pass memory_18: S0001: the beginning of the drive
+- pass memory_18: S0001: saving
+- pass memory_18: S0001: it is on the drive, and nothing else has changed
+- pass memory_18: B: everything can be written
+- pass memory_18: B: and read again
+- pass memory_18: B: the beginning of the drive
+- pass memory_18: B: saving
+- pass memory_18: B: it is on the drive, and nothing else has changed
+- pass memory_18: C: everything can be written
+- pass memory_18: C: and read again
+- pass memory_18: C: the beginning of the drive
+- pass memory_18: C: saving
+- pass memory_18: C: it is on the drive, and nothing else has changed
+- pass memory_18: nothing went to the wrong drive
+- pass memory_18: no mistake in the use of the hardware
+- pass memory_19: the scene has been played
+- pass memory_19: at least three of four drives
+- pass memory_19: the request has been refused
+- pass memory_19: S0001: everything can be written
+- pass memory_19: S0001: and read again
+- pass memory_19: S0001: the beginning of the drive
+- pass memory_19: S0001: saving
+- pass memory_19: S0001: it is on the drive, and nothing else has changed
+- pass memory_19: B: everything can be written
+- pass memory_19: B: and read again
+- pass memory_19: B: the beginning of the drive
+- pass memory_19: B: saving
+- pass memory_19: B: it is on the drive, and nothing else has changed
+- pass memory_19: C: everything can be written
+- pass memory_19: C: and read again
+- pass memory_19: C: the beginning of the drive
+- pass memory_19: C: saving
+- pass memory_19: C: it is on the drive, and nothing else has changed
+- pass memory_19: nothing went to the wrong drive
+- pass memory_19: no mistake in the use of the hardware
+- pass memory_20: the scene has been played
+- pass memory_20: at least three of four drives
+- pass memory_20: the request has been refused
+- pass memory_20: WD-0001: everything can be written
+- pass memory_20: WD-0001: and read again
+- pass memory_20: WD-0001: the beginning of the drive
+- pass memory_20: WD-0001: saving
+- pass memory_20: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_20: S0001: everything can be written
+- pass memory_20: S0001: and read again
+- pass memory_20: S0001: the beginning of the drive
+- pass memory_20: S0001: saving
+- pass memory_20: S0001: it is on the drive, and nothing else has changed
+- pass memory_20: B: everything can be written
+- pass memory_20: B: and read again
+- pass memory_20: B: the beginning of the drive
+- pass memory_20: B: saving
+- pass memory_20: B: it is on the drive, and nothing else has changed
+- pass memory_20: C: everything can be written
+- pass memory_20: C: and read again
+- pass memory_20: C: the beginning of the drive
+- pass memory_20: C: saving
+- pass memory_20: C: it is on the drive, and nothing else has changed
+- pass memory_20: nothing went to the wrong drive
+- pass memory_20: no mistake in the use of the hardware
+- pass memory_21: the scene has been played
+- pass memory_21: at least three of four drives
+- pass memory_21: the request has been refused
+- pass memory_21: WD-0001: everything can be written
+- pass memory_21: WD-0001: and read again
+- pass memory_21: WD-0001: the beginning of the drive
+- pass memory_21: WD-0001: saving
+- pass memory_21: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_21: S0001: everything can be written
+- pass memory_21: S0001: and read again
+- pass memory_21: S0001: the beginning of the drive
+- pass memory_21: S0001: saving
+- pass memory_21: S0001: it is on the drive, and nothing else has changed
+- pass memory_21: B: everything can be written
+- pass memory_21: B: and read again
+- pass memory_21: B: the beginning of the drive
+- pass memory_21: B: saving
+- pass memory_21: B: it is on the drive, and nothing else has changed
+- pass memory_21: C: everything can be written
+- pass memory_21: C: and read again
+- pass memory_21: C: the beginning of the drive
+- pass memory_21: C: saving
+- pass memory_21: C: it is on the drive, and nothing else has changed
+- pass memory_21: nothing went to the wrong drive
+- pass memory_21: no mistake in the use of the hardware
+- pass memory_22: the scene has been played
+- pass memory_22: at least three of four drives
+- pass memory_22: the request has been refused
+- pass memory_22: WD-0001: everything can be written
+- pass memory_22: WD-0001: and read again
+- pass memory_22: WD-0001: the beginning of the drive
+- pass memory_22: WD-0001: saving
+- pass memory_22: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_22: S0001: everything can be written
+- pass memory_22: S0001: and read again
+- pass memory_22: S0001: the beginning of the drive
+- pass memory_22: S0001: saving
+- pass memory_22: S0001: it is on the drive, and nothing else has changed
+- pass memory_22: B: everything can be written
+- pass memory_22: B: and read again
+- pass memory_22: B: the beginning of the drive
+- pass memory_22: B: saving
+- pass memory_22: B: it is on the drive, and nothing else has changed
+- pass memory_22: C: everything can be written
+- pass memory_22: C: and read again
+- pass memory_22: C: the beginning of the drive
+- pass memory_22: C: saving
+- pass memory_22: C: it is on the drive, and nothing else has changed
+- pass memory_22: nothing went to the wrong drive
+- pass memory_22: no mistake in the use of the hardware
+- pass memory_23: the scene has been played
+- pass memory_23: at least three of four drives
+- pass memory_23: the request has been refused
+- pass memory_23: WD-0001: everything can be written
+- pass memory_23: WD-0001: and read again
+- pass memory_23: WD-0001: the beginning of the drive
+- pass memory_23: WD-0001: saving
+- pass memory_23: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_23: S0001: everything can be written
+- pass memory_23: S0001: and read again
+- pass memory_23: S0001: the beginning of the drive
+- pass memory_23: S0001: saving
+- pass memory_23: S0001: it is on the drive, and nothing else has changed
+- pass memory_23: B: everything can be written
+- pass memory_23: B: and read again
+- pass memory_23: B: the beginning of the drive
+- pass memory_23: B: saving
+- pass memory_23: B: it is on the drive, and nothing else has changed
+- pass memory_23: C: everything can be written
+- pass memory_23: C: and read again
+- pass memory_23: C: the beginning of the drive
+- pass memory_23: C: saving
+- pass memory_23: C: it is on the drive, and nothing else has changed
+- pass memory_23: nothing went to the wrong drive
+- pass memory_23: no mistake in the use of the hardware
+- pass memory_24: the scene has been played
+- pass memory_24: at least three of four drives
+- pass memory_24: the request has been refused
+- pass memory_24: S0001: everything can be written
+- pass memory_24: S0001: and read again
+- pass memory_24: S0001: the beginning of the drive
+- pass memory_24: S0001: saving
+- pass memory_24: S0001: it is on the drive, and nothing else has changed
+- pass memory_24: B: everything can be written
+- pass memory_24: B: and read again
+- pass memory_24: B: the beginning of the drive
+- pass memory_24: B: saving
+- pass memory_24: B: it is on the drive, and nothing else has changed
+- pass memory_24: C: everything can be written
+- pass memory_24: C: and read again
+- pass memory_24: C: the beginning of the drive
+- pass memory_24: C: saving
+- pass memory_24: C: it is on the drive, and nothing else has changed
+- pass memory_24: nothing went to the wrong drive
+- pass memory_24: no mistake in the use of the hardware
+- pass memory_25: the scene has been played
+- pass memory_25: at least three of four drives
+- pass memory_25: the request has been refused
+- pass memory_25: WD-0001: everything can be written
+- pass memory_25: WD-0001: and read again
+- pass memory_25: WD-0001: the beginning of the drive
+- pass memory_25: WD-0001: saving
+- pass memory_25: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_25: B: everything can be written
+- pass memory_25: B: and read again
+- pass memory_25: B: the beginning of the drive
+- pass memory_25: B: saving
+- pass memory_25: B: it is on the drive, and nothing else has changed
+- pass memory_25: C: everything can be written
+- pass memory_25: C: and read again
+- pass memory_25: C: the beginning of the drive
+- pass memory_25: C: saving
+- pass memory_25: C: it is on the drive, and nothing else has changed
+- pass memory_25: nothing went to the wrong drive
+- pass memory_25: no mistake in the use of the hardware
+- pass memory_26: the scene has been played
+- pass memory_26: at least three of four drives
+- pass memory_26: the request has been refused
+- pass memory_26: WD-0001: everything can be written
+- pass memory_26: WD-0001: and read again
+- pass memory_26: WD-0001: the beginning of the drive
+- pass memory_26: WD-0001: saving
+- pass memory_26: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_26: B: everything can be written
+- pass memory_26: B: and read again
+- pass memory_26: B: the beginning of the drive
+- pass memory_26: B: saving
+- pass memory_26: B: it is on the drive, and nothing else has changed
+- pass memory_26: C: everything can be written
+- pass memory_26: C: and read again
+- pass memory_26: C: the beginning of the drive
+- pass memory_26: C: saving
+- pass memory_26: C: it is on the drive, and nothing else has changed
+- pass memory_26: nothing went to the wrong drive
+- pass memory_26: no mistake in the use of the hardware
+- pass memory_27: the scene has been played
+- pass memory_27: at least three of four drives
+- pass memory_27: the request has been refused
+- pass memory_27: WD-0001: everything can be written
+- pass memory_27: WD-0001: and read again
+- pass memory_27: WD-0001: the beginning of the drive
+- pass memory_27: WD-0001: saving
+- pass memory_27: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_27: B: everything can be written
+- pass memory_27: B: and read again
+- pass memory_27: B: the beginning of the drive
+- pass memory_27: B: saving
+- pass memory_27: B: it is on the drive, and nothing else has changed
+- pass memory_27: C: everything can be written
+- pass memory_27: C: and read again
+- pass memory_27: C: the beginning of the drive
+- pass memory_27: C: saving
+- pass memory_27: C: it is on the drive, and nothing else has changed
+- pass memory_27: nothing went to the wrong drive
+- pass memory_27: no mistake in the use of the hardware
+- pass memory_28: the scene has been played
+- pass memory_28: at least three of four drives
+- pass memory_28: the request has been refused
+- pass memory_28: WD-0001: everything can be written
+- pass memory_28: WD-0001: and read again
+- pass memory_28: WD-0001: the beginning of the drive
+- pass memory_28: WD-0001: saving
+- pass memory_28: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_28: B: everything can be written
+- pass memory_28: B: and read again
+- pass memory_28: B: the beginning of the drive
+- pass memory_28: B: saving
+- pass memory_28: B: it is on the drive, and nothing else has changed
+- pass memory_28: C: everything can be written
+- pass memory_28: C: and read again
+- pass memory_28: C: the beginning of the drive
+- pass memory_28: C: saving
+- pass memory_28: C: it is on the drive, and nothing else has changed
+- pass memory_28: nothing went to the wrong drive
+- pass memory_28: no mistake in the use of the hardware
+- pass memory_29: the scene has been played
+- pass memory_29: at least three of four drives
+- pass memory_29: the request has been refused
+- pass memory_29: WD-0001: everything can be written
+- pass memory_29: WD-0001: and read again
+- pass memory_29: WD-0001: the beginning of the drive
+- pass memory_29: WD-0001: saving
+- pass memory_29: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_29: S0001: everything can be written
+- pass memory_29: S0001: and read again
+- pass memory_29: S0001: the beginning of the drive
+- pass memory_29: S0001: saving
+- pass memory_29: S0001: it is on the drive, and nothing else has changed
+- pass memory_29: C: everything can be written
+- pass memory_29: C: and read again
+- pass memory_29: C: the beginning of the drive
+- pass memory_29: C: saving
+- pass memory_29: C: it is on the drive, and nothing else has changed
+- pass memory_29: nothing went to the wrong drive
+- pass memory_29: no mistake in the use of the hardware
+- pass memory_30: the scene has been played
+- pass memory_30: at least three of four drives
+- pass memory_30: the request has been refused
+- pass memory_30: WD-0001: everything can be written
+- pass memory_30: WD-0001: and read again
+- pass memory_30: WD-0001: the beginning of the drive
+- pass memory_30: WD-0001: saving
+- pass memory_30: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_30: S0001: everything can be written
+- pass memory_30: S0001: and read again
+- pass memory_30: S0001: the beginning of the drive
+- pass memory_30: S0001: saving
+- pass memory_30: S0001: it is on the drive, and nothing else has changed
+- pass memory_30: C: everything can be written
+- pass memory_30: C: and read again
+- pass memory_30: C: the beginning of the drive
+- pass memory_30: C: saving
+- pass memory_30: C: it is on the drive, and nothing else has changed
+- pass memory_30: nothing went to the wrong drive
+- pass memory_30: no mistake in the use of the hardware
+- pass memory_31: the scene has been played
+- pass memory_31: at least three of four drives
+- pass memory_31: the request has been refused
+- pass memory_31: WD-0001: everything can be written
+- pass memory_31: WD-0001: and read again
+- pass memory_31: WD-0001: the beginning of the drive
+- pass memory_31: WD-0001: saving
+- pass memory_31: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_31: S0001: everything can be written
+- pass memory_31: S0001: and read again
+- pass memory_31: S0001: the beginning of the drive
+- pass memory_31: S0001: saving
+- pass memory_31: S0001: it is on the drive, and nothing else has changed
+- pass memory_31: C: everything can be written
+- pass memory_31: C: and read again
+- pass memory_31: C: the beginning of the drive
+- pass memory_31: C: saving
+- pass memory_31: C: it is on the drive, and nothing else has changed
+- pass memory_31: nothing went to the wrong drive
+- pass memory_31: no mistake in the use of the hardware
+- pass memory_32: the scene has been played
+- pass memory_32: at least three of four drives
+- pass memory_32: the request has been refused
+- pass memory_32: WD-0001: everything can be written
+- pass memory_32: WD-0001: and read again
+- pass memory_32: WD-0001: the beginning of the drive
+- pass memory_32: WD-0001: saving
+- pass memory_32: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_32: S0001: everything can be written
+- pass memory_32: S0001: and read again
+- pass memory_32: S0001: the beginning of the drive
+- pass memory_32: S0001: saving
+- pass memory_32: S0001: it is on the drive, and nothing else has changed
+- pass memory_32: C: everything can be written
+- pass memory_32: C: and read again
+- pass memory_32: C: the beginning of the drive
+- pass memory_32: C: saving
+- pass memory_32: C: it is on the drive, and nothing else has changed
+- pass memory_32: nothing went to the wrong drive
+- pass memory_32: no mistake in the use of the hardware
+- pass memory_33: the scene has been played
+- pass memory_33: at least three of four drives
+- pass memory_33: the request has been refused
+- pass memory_33: WD-0001: everything can be written
+- pass memory_33: WD-0001: and read again
+- pass memory_33: WD-0001: the beginning of the drive
+- pass memory_33: WD-0001: saving
+- pass memory_33: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_33: S0001: everything can be written
+- pass memory_33: S0001: and read again
+- pass memory_33: S0001: the beginning of the drive
+- pass memory_33: S0001: saving
+- pass memory_33: S0001: it is on the drive, and nothing else has changed
+- pass memory_33: B: everything can be written
+- pass memory_33: B: and read again
+- pass memory_33: B: the beginning of the drive
+- pass memory_33: B: saving
+- pass memory_33: B: it is on the drive, and nothing else has changed
+- pass memory_33: nothing went to the wrong drive
+- pass memory_33: no mistake in the use of the hardware
+- pass memory_34: the scene has been played
+- pass memory_34: at least three of four drives
+- pass memory_34: the request has been refused
+- pass memory_34: WD-0001: everything can be written
+- pass memory_34: WD-0001: and read again
+- pass memory_34: WD-0001: the beginning of the drive
+- pass memory_34: WD-0001: saving
+- pass memory_34: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_34: S0001: everything can be written
+- pass memory_34: S0001: and read again
+- pass memory_34: S0001: the beginning of the drive
+- pass memory_34: S0001: saving
+- pass memory_34: S0001: it is on the drive, and nothing else has changed
+- pass memory_34: B: everything can be written
+- pass memory_34: B: and read again
+- pass memory_34: B: the beginning of the drive
+- pass memory_34: B: saving
+- pass memory_34: B: it is on the drive, and nothing else has changed
+- pass memory_34: nothing went to the wrong drive
+- pass memory_34: no mistake in the use of the hardware
+- pass memory_35: the scene has been played
+- pass memory_35: at least three of four drives
+- pass memory_35: the request has been refused
+- pass memory_35: WD-0001: everything can be written
+- pass memory_35: WD-0001: and read again
+- pass memory_35: WD-0001: the beginning of the drive
+- pass memory_35: WD-0001: saving
+- pass memory_35: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_35: S0001: everything can be written
+- pass memory_35: S0001: and read again
+- pass memory_35: S0001: the beginning of the drive
+- pass memory_35: S0001: saving
+- pass memory_35: S0001: it is on the drive, and nothing else has changed
+- pass memory_35: B: everything can be written
+- pass memory_35: B: and read again
+- pass memory_35: B: the beginning of the drive
+- pass memory_35: B: saving
+- pass memory_35: B: it is on the drive, and nothing else has changed
+- pass memory_35: nothing went to the wrong drive
+- pass memory_35: no mistake in the use of the hardware
+- pass memory_36: the scene has been played
+- pass memory_36: at least three of four drives
+- pass memory_36: the request has been refused
+- pass memory_36: WD-0001: everything can be written
+- pass memory_36: WD-0001: and read again
+- pass memory_36: WD-0001: the beginning of the drive
+- pass memory_36: WD-0001: saving
+- pass memory_36: WD-0001: it is on the drive, and nothing else has changed
+- pass memory_36: S0001: everything can be written
+- pass memory_36: S0001: and read again
+- pass memory_36: S0001: the beginning of the drive
+- pass memory_36: S0001: saving
+- pass memory_36: S0001: it is on the drive, and nothing else has changed
+- pass memory_36: B: everything can be written
+- pass memory_36: B: and read again
+- pass memory_36: B: the beginning of the drive
+- pass memory_36: B: saving
+- pass memory_36: B: it is on the drive, and nothing else has changed
+- pass memory_36: nothing went to the wrong drive
+- pass memory_36: no mistake in the use of the hardware
+- pass several: the scene has been played
+- pass several: all are found
+- pass several: sata0: everything can be written
+- pass several: sata0: and read again
+- pass several: sata0: the beginning of the drive
+- pass several: sata0: saving
+- pass several: sata0: it is on the drive, and nothing else has changed
+- pass several: nvme0: everything can be written
+- pass several: nvme0: and read again
+- pass several: nvme0: the beginning of the drive
+- pass several: nvme0: saving
+- pass several: nvme0: it is on the drive, and nothing else has changed
+- pass several: nvme1: everything can be written
+- pass several: nvme1: and read again
+- pass several: nvme1: the beginning of the drive
+- pass several: nvme1: saving
+- pass several: nvme1: it is on the drive, and nothing else has changed
+- pass several: nvme2: everything can be written
+- pass several: nvme2: and read again
+- pass several: nvme2: the beginning of the drive
+- pass several: nvme2: saving
+- pass several: nvme2: it is on the drive, and nothing else has changed
+- pass several: nothing went to the wrong drive
+- pass several: all are told that the power will go away
+- pass several: no mistake in the use of the hardware
+- pass nvme_broken_parts: the scene has been played
+- pass nvme_broken_parts: a part that does not say what it is is left out
+- pass nvme_broken_parts: no mistake in the use of the hardware
+- pass sata_one_slot: the scene has been played
+- pass sata_one_slot: it is ready as soon as it can be
+- pass sata_one_slot: nothing is left lying in memory
+- pass sata_one_slot: the drive is found
+- pass sata_one_slot: everything can be written
+- pass sata_one_slot: and read again
+- pass sata_one_slot: everything can be written
+- pass sata_one_slot: and read again
+- pass sata_one_slot: the beginning of the drive
+- pass sata_one_slot: saving
+- pass sata_one_slot: it is on the drive, and nothing else has changed
+- pass sata_one_slot: no more commands than needed
+- pass sata_one_slot: without a complaint
+- pass sata_one_slot: it does not wait for longer than the drive
+- pass sata_one_slot: the controller is not reset
+- pass sata_one_slot: interrupts are used
+- pass sata_one_slot: the heads are parked when the computer is switched off
+- pass sata_one_slot: nothing is read after that
+- pass sata_one_slot: the port is at rest
+- pass sata_one_slot: no mistake in the use of the hardware
+- pass sata_first_command_fails: the scene has been played
+- pass sata_first_command_fails: it is ready as soon as it can be
+- pass sata_first_command_fails: nothing is left lying in memory
+- pass sata_first_command_fails: the drive is found
+- pass sata_first_command_fails: everything can be written
+- pass sata_first_command_fails: and read again
+- pass sata_first_command_fails: everything can be written
+- pass sata_first_command_fails: and read again
+- pass sata_first_command_fails: the beginning of the drive
+- pass sata_first_command_fails: saving
+- pass sata_first_command_fails: it is on the drive, and nothing else has changed
+- pass sata_first_command_fails: no more commands than needed
+- pass sata_first_command_fails: without a complaint
+- pass sata_first_command_fails: it does not wait for longer than the drive
+- pass sata_first_command_fails: the controller is not reset
+- pass sata_first_command_fails: interrupts are used
+- pass sata_first_command_fails: the heads are parked when the computer is switched off
+- pass sata_first_command_fails: nothing is read after that
+- pass sata_first_command_fails: the port is at rest
+- pass sata_first_command_fails: no mistake in the use of the hardware
+- pass sata_ports_not_said: the scene has been played
+- pass sata_ports_not_said: it is ready as soon as it can be
+- pass sata_ports_not_said: nothing is left lying in memory
+- pass sata_ports_not_said: the drive is found
+- pass sata_ports_not_said: everything can be written
+- pass sata_ports_not_said: and read again
+- pass sata_ports_not_said: everything can be written
+- pass sata_ports_not_said: and read again
+- pass sata_ports_not_said: the beginning of the drive
+- pass sata_ports_not_said: saving
+- pass sata_ports_not_said: it is on the drive, and nothing else has changed
+- pass sata_ports_not_said: no more commands than needed
+- pass sata_ports_not_said: without a complaint
+- pass sata_ports_not_said: it does not wait for longer than the drive
+- pass sata_ports_not_said: the controller is not reset
+- pass sata_ports_not_said: interrupts are used
+- pass sata_ports_not_said: the heads are parked when the computer is switched off
+- pass sata_ports_not_said: nothing is read after that
+- pass sata_ports_not_said: the port is at rest
+- pass sata_ports_not_said: no mistake in the use of the hardware
+- pass sata_msi32: the scene has been played
+- pass sata_msi32: it is ready as soon as it can be
+- pass sata_msi32: nothing is left lying in memory
+- pass sata_msi32: the drive is found
+- pass sata_msi32: everything can be written
+- pass sata_msi32: and read again
+- pass sata_msi32: everything can be written
+- pass sata_msi32: and read again
+- pass sata_msi32: the beginning of the drive
+- pass sata_msi32: saving
+- pass sata_msi32: it is on the drive, and nothing else has changed
+- pass sata_msi32: no more commands than needed
+- pass sata_msi32: without a complaint
+- pass sata_msi32: it does not wait for longer than the drive
+- pass sata_msi32: the controller is not reset
+- pass sata_msi32: interrupts are used
+- pass sata_msi32: the heads are parked when the computer is switched off
+- pass sata_msi32: nothing is read after that
+- pass sata_msi32: the port is at rest
+- pass sata_msi32: no mistake in the use of the hardware
+- pass sata_no_vector: the scene has been played
+- pass sata_no_vector: it is ready as soon as it can be
+- pass sata_no_vector: nothing is left lying in memory
+- pass sata_no_vector: the drive is found
+- pass sata_no_vector: everything can be written
+- pass sata_no_vector: and read again
+- pass sata_no_vector: everything can be written
+- pass sata_no_vector: and read again
+- pass sata_no_vector: the beginning of the drive
+- pass sata_no_vector: saving
+- pass sata_no_vector: it is on the drive, and nothing else has changed
+- pass sata_no_vector: no more commands than needed
+- pass sata_no_vector: without a complaint
+- pass sata_no_vector: it does not wait for longer than the drive
+- pass sata_no_vector: the controller is not reset
+- pass sata_no_vector: interrupts are used
+- pass sata_no_vector: the heads are parked when the computer is switched off
+- pass sata_no_vector: nothing is read after that
+- pass sata_no_vector: the port is at rest
+- pass sata_no_vector: no mistake in the use of the hardware
+- pass sata_switched_off: the scene has been played
+- pass sata_switched_off: it is ready as soon as it can be
+- pass sata_switched_off: nothing is left lying in memory
+- pass sata_switched_off: the drive is found
+- pass sata_switched_off: everything can be written
+- pass sata_switched_off: and read again
+- pass sata_switched_off: everything can be written
+- pass sata_switched_off: and read again
+- pass sata_switched_off: the beginning of the drive
+- pass sata_switched_off: saving
+- pass sata_switched_off: it is on the drive, and nothing else has changed
+- pass sata_switched_off: no more commands than needed
+- pass sata_switched_off: without a complaint
+- pass sata_switched_off: it does not wait for longer than the drive
+- pass sata_switched_off: the controller is not reset
+- pass sata_switched_off: interrupts are used
+- pass sata_switched_off: the heads are parked when the computer is switched off
+- pass sata_switched_off: nothing is read after that
+- pass sata_switched_off: the port is at rest
+- pass sata_switched_off: no mistake in the use of the hardware
+- pass sata_slow: the scene has been played
+- pass sata_slow: it is ready as soon as it can be
+- pass sata_slow: nothing is left lying in memory
+- pass sata_slow: the drive is found
+- pass sata_slow: everything can be written
+- pass sata_slow: and read again
+- pass sata_slow: everything can be written
+- pass sata_slow: and read again
+- pass sata_slow: the beginning of the drive
+- pass sata_slow: saving
+- pass sata_slow: it is on the drive, and nothing else has changed
+- pass sata_slow: no more commands than needed
+- pass sata_slow: without a complaint
+- pass sata_slow: it does not wait for longer than the drive
+- pass sata_slow: the controller is not reset
+- pass sata_slow: interrupts are used
+- pass sata_slow: the heads are parked when the computer is switched off
+- pass sata_slow: nothing is read after that
+- pass sata_slow: the port is at rest
+- pass sata_slow: no mistake in the use of the hardware
+- pass sata_asleep_remembers: the scene has been played
+- pass sata_asleep_remembers: it is ready as soon as it can be
+- pass sata_asleep_remembers: nothing is left lying in memory
+- pass sata_asleep_remembers: the drive is found
+- pass sata_asleep_remembers: everything can be written
+- pass sata_asleep_remembers: and read again
+- pass sata_asleep_remembers: everything can be written
+- pass sata_asleep_remembers: and read again
+- pass sata_asleep_remembers: the beginning of the drive
+- pass sata_asleep_remembers: saving
+- pass sata_asleep_remembers: it is on the drive, and nothing else has changed
+- pass sata_asleep_remembers: no more commands than needed
+- pass sata_asleep_remembers: without a complaint
+- pass sata_asleep_remembers: it does not wait for longer than the drive
+- pass sata_asleep_remembers: the controller is not reset
+- pass sata_asleep_remembers: interrupts are used
+- pass sata_asleep_remembers: the heads are parked when the computer is switched off
+- pass sata_asleep_remembers: nothing is read after that
+- pass sata_asleep_remembers: the port is at rest
+- pass sata_asleep_remembers: no mistake in the use of the hardware
+- pass sata_asleep: the scene has been played
+- pass sata_asleep: it is ready as soon as it can be
+- pass sata_asleep: nothing is left lying in memory
+- pass sata_asleep: the drive is found
+- pass sata_asleep: everything can be written
+- pass sata_asleep: and read again
+- pass sata_asleep: everything can be written
+- pass sata_asleep: and read again
+- pass sata_asleep: the beginning of the drive
+- pass sata_asleep: saving
+- pass sata_asleep: it is on the drive, and nothing else has changed
+- pass sata_asleep: no more commands than needed
+- pass sata_asleep: without a complaint
+- pass sata_asleep: it does not wait for longer than the drive
+- pass sata_asleep: the controller is not reset
+- pass sata_asleep: interrupts are used
+- pass sata_asleep: the heads are parked when the computer is switched off
+- pass sata_asleep: nothing is read after that
+- pass sata_asleep: the port is at rest
+- pass sata_asleep: no mistake in the use of the hardware
+- pass sata_port_in_reset: the scene has been played
+- pass sata_port_in_reset: it is ready as soon as it can be
+- pass sata_port_in_reset: nothing is left lying in memory
+- pass sata_port_in_reset: the drive is found
+- pass sata_port_in_reset: everything can be written
+- pass sata_port_in_reset: and read again
+- pass sata_port_in_reset: everything can be written
+- pass sata_port_in_reset: and read again
+- pass sata_port_in_reset: the beginning of the drive
+- pass sata_port_in_reset: saving
+- pass sata_port_in_reset: it is on the drive, and nothing else has changed
+- pass sata_port_in_reset: no more commands than needed
+- pass sata_port_in_reset: without a complaint
+- pass sata_port_in_reset: it does not wait for longer than the drive
+- pass sata_port_in_reset: the controller is not reset
+- pass sata_port_in_reset: interrupts are used
+- pass sata_port_in_reset: the heads are parked when the computer is switched off
+- pass sata_port_in_reset: nothing is read after that
+- pass sata_port_in_reset: the port is at rest
+- pass sata_port_in_reset: no mistake in the use of the hardware
+- pass sata_port_disabled: the scene has been played
+- pass sata_port_disabled: it is ready as soon as it can be
+- pass sata_port_disabled: nothing is left lying in memory
+- pass sata_port_disabled: the drive is found
+- pass sata_port_disabled: everything can be written
+- pass sata_port_disabled: and read again
+- pass sata_port_disabled: everything can be written
+- pass sata_port_disabled: and read again
+- pass sata_port_disabled: the beginning of the drive
+- pass sata_port_disabled: saving
+- pass sata_port_disabled: it is on the drive, and nothing else has changed
+- pass sata_port_disabled: no more commands than needed
+- pass sata_port_disabled: without a complaint
+- pass sata_port_disabled: it does not wait for longer than the drive
+- pass sata_port_disabled: the controller is not reset
+- pass sata_port_disabled: interrupts are used
+- pass sata_port_disabled: the heads are parked when the computer is switched off
+- pass sata_port_disabled: nothing is read after that
+- pass sata_port_disabled: the port is at rest
+- pass sata_port_disabled: no mistake in the use of the hardware
+- pass sata_firmware_deaf: the scene has been played
+- pass sata_firmware_deaf: it is ready as soon as it can be
+- pass sata_firmware_deaf: nothing is left lying in memory
+- pass sata_firmware_deaf: the drive is found
+- pass sata_firmware_deaf: everything can be written
+- pass sata_firmware_deaf: and read again
+- pass sata_firmware_deaf: everything can be written
+- pass sata_firmware_deaf: and read again
+- pass sata_firmware_deaf: the beginning of the drive
+- pass sata_firmware_deaf: saving
+- pass sata_firmware_deaf: it is on the drive, and nothing else has changed
+- pass sata_firmware_deaf: no more commands than needed
+- pass sata_firmware_deaf: without a complaint
+- pass sata_firmware_deaf: it does not wait for longer than the drive
+- pass sata_firmware_deaf: the controller is not reset
+- pass sata_firmware_deaf: interrupts are used
+- pass sata_firmware_deaf: the heads are parked when the computer is switched off
+- pass sata_firmware_deaf: nothing is read after that
+- pass sata_firmware_deaf: the port is at rest
+- pass sata_firmware_deaf: no mistake in the use of the hardware
+- pass sata_firmware_stays: the scene has been played
+- pass sata_firmware_stays: it is ready as soon as it can be
+- pass sata_firmware_stays: nothing is left lying in memory
+- pass sata_firmware_stays: the drive is found
+- pass sata_firmware_stays: everything can be written
+- pass sata_firmware_stays: and read again
+- pass sata_firmware_stays: everything can be written
+- pass sata_firmware_stays: and read again
+- pass sata_firmware_stays: the beginning of the drive
+- pass sata_firmware_stays: saving
+- pass sata_firmware_stays: it is on the drive, and nothing else has changed
+- pass sata_firmware_stays: no more commands than needed
+- pass sata_firmware_stays: without a complaint
+- pass sata_firmware_stays: it does not wait for longer than the drive
+- pass sata_firmware_stays: the controller is not reset
+- pass sata_firmware_stays: interrupts are used
+- pass sata_firmware_stays: the heads are parked when the computer is switched off
+- pass sata_firmware_stays: nothing is read after that
+- pass sata_firmware_stays: the port is at rest
+- pass sata_firmware_stays: no mistake in the use of the hardware
+- pass sata_firmware_busy: the scene has been played
+- pass sata_firmware_busy: it is ready as soon as it can be
+- pass sata_firmware_busy: nothing is left lying in memory
+- pass sata_firmware_busy: the drive is found
+- pass sata_firmware_busy: everything can be written
+- pass sata_firmware_busy: and read again
+- pass sata_firmware_busy: everything can be written
+- pass sata_firmware_busy: and read again
+- pass sata_firmware_busy: the beginning of the drive
+- pass sata_firmware_busy: saving
+- pass sata_firmware_busy: it is on the drive, and nothing else has changed
+- pass sata_firmware_busy: no more commands than needed
+- pass sata_firmware_busy: without a complaint
+- pass sata_firmware_busy: it does not wait for longer than the drive
+- pass sata_firmware_busy: the controller is not reset
+- pass sata_firmware_busy: interrupts are used
+- pass sata_firmware_busy: the heads are parked when the computer is switched off
+- pass sata_firmware_busy: nothing is read after that
+- pass sata_firmware_busy: the port is at rest
+- pass sata_firmware_busy: no mistake in the use of the hardware
+- pass sata_firmware: the scene has been played
+- pass sata_firmware: it is ready as soon as it can be
+- pass sata_firmware: nothing is left lying in memory
+- pass sata_firmware: the drive is found
+- pass sata_firmware: everything can be written
+- pass sata_firmware: and read again
+- pass sata_firmware: everything can be written
+- pass sata_firmware: and read again
+- pass sata_firmware: the beginning of the drive
+- pass sata_firmware: saving
+- pass sata_firmware: it is on the drive, and nothing else has changed
+- pass sata_firmware: no more commands than needed
+- pass sata_firmware: without a complaint
+- pass sata_firmware: it does not wait for longer than the drive
+- pass sata_firmware: the controller is not reset
+- pass sata_firmware: interrupts are used
+- pass sata_firmware: the heads are parked when the computer is switched off
+- pass sata_firmware: nothing is read after that
+- pass sata_firmware: the port is at rest
+- pass sata_firmware: no mistake in the use of the hardware
+- pass sata_running: the scene has been played
+- pass sata_running: it is ready as soon as it can be
+- pass sata_running: nothing is left lying in memory
+- pass sata_running: the drive is found
+- pass sata_running: everything can be written
+- pass sata_running: and read again
+- pass sata_running: everything can be written
+- pass sata_running: and read again
+- pass sata_running: the beginning of the drive
+- pass sata_running: saving
+- pass sata_running: it is on the drive, and nothing else has changed
+- pass sata_running: no more commands than needed
+- pass sata_running: without a complaint
+- pass sata_running: it does not wait for longer than the drive
+- pass sata_running: the controller is not reset
+- pass sata_running: interrupts are used
+- pass sata_running: the heads are parked when the computer is switched off
+- pass sata_running: nothing is read after that
+- pass sata_running: the port is at rest
+- pass sata_running: no mistake in the use of the hardware
+- pass sata_huge_4096_bytes: the scene has been played
+- pass sata_huge_4096_bytes: it is ready as soon as it can be
+- pass sata_huge_4096_bytes: nothing is left lying in memory
+- pass sata_huge_4096_bytes: the drive is found
+- pass sata_huge_4096_bytes: everything can be written
+- pass sata_huge_4096_bytes: and read again
+- pass sata_huge_4096_bytes: everything can be written
+- pass sata_huge_4096_bytes: and read again
+- pass sata_huge_4096_bytes: the beginning of the drive
+- pass sata_huge_4096_bytes: saving
+- pass sata_huge_4096_bytes: it is on the drive, and nothing else has changed
+- pass sata_huge_4096_bytes: no more commands than needed
+- pass sata_huge_4096_bytes: without a complaint
+- pass sata_huge_4096_bytes: it does not wait for longer than the drive
+- pass sata_huge_4096_bytes: the controller is not reset
+- pass sata_huge_4096_bytes: interrupts are used
+- pass sata_huge_4096_bytes: the heads are parked when the computer is switched off
+- pass sata_huge_4096_bytes: nothing is read after that
+- pass sata_huge_4096_bytes: the port is at rest
+- pass sata_huge_4096_bytes: no mistake in the use of the hardware
+- pass sata_huge: the scene has been played
+- pass sata_huge: it is ready as soon as it can be
+- pass sata_huge: nothing is left lying in memory
+- pass sata_huge: the drive is found
+- pass sata_huge: everything can be written
+- pass sata_huge: and read again
+- pass sata_huge: everything can be written
+- pass sata_huge: and read again
+- pass sata_huge: the beginning of the drive
+- pass sata_huge: saving
+- pass sata_huge: it is on the drive, and nothing else has changed
+- pass sata_huge: no more commands than needed
+- pass sata_huge: without a complaint
+- pass sata_huge: it does not wait for longer than the drive
+- pass sata_huge: the controller is not reset
+- pass sata_huge: interrupts are used
+- pass sata_huge: the heads are parked when the computer is switched off
+- pass sata_huge: nothing is read after that
+- pass sata_huge: the port is at rest
+- pass sata_huge: no mistake in the use of the hardware
+- pass sata_4096_bytes: the scene has been played
+- pass sata_4096_bytes: it is ready as soon as it can be
+- pass sata_4096_bytes: nothing is left lying in memory
+- pass sata_4096_bytes: the drive is found
+- pass sata_4096_bytes: everything can be written
+- pass sata_4096_bytes: and read again
+- pass sata_4096_bytes: everything can be written
+- pass sata_4096_bytes: and read again
+- pass sata_4096_bytes: the beginning of the drive
+- pass sata_4096_bytes: saving
+- pass sata_4096_bytes: it is on the drive, and nothing else has changed
+- pass sata_4096_bytes: no more commands than needed
+- pass sata_4096_bytes: without a complaint
+- pass sata_4096_bytes: it does not wait for longer than the drive
+- pass sata_4096_bytes: the controller is not reset
+- pass sata_4096_bytes: interrupts are used
+- pass sata_4096_bytes: the heads are parked when the computer is switched off
+- pass sata_4096_bytes: nothing is read after that
+- pass sata_4096_bytes: the port is at rest
+- pass sata_4096_bytes: no mistake in the use of the hardware
+- pass sata: the scene has been played
+- pass sata: it is ready as soon as it can be
+- pass sata: nothing is left lying in memory
+- pass sata: the drive is found
+- pass sata: everything can be written
+- pass sata: and read again
+- pass sata: everything can be written
+- pass sata: and read again
+- pass sata: the beginning of the drive
+- pass sata: saving
+- pass sata: it is on the drive, and nothing else has changed
+- pass sata: no more commands than needed
+- pass sata: without a complaint
+- pass sata: it does not wait for longer than the drive
+- pass sata: the controller is not reset
+- pass sata: interrupts are used
+- pass sata: the heads are parked when the computer is switched off
+- pass sata: nothing is read after that
+- pass sata: the port is at rest
+- pass sata: no mistake in the use of the hardware
+- pass sata_few_registers: the scene has been played
+- pass sata_few_registers: it is found
+- pass sata_few_registers: everything can be written
+- pass sata_few_registers: and read again
+- pass sata_few_registers: the beginning of the drive
+- pass sata_few_registers: saving
+- pass sata_few_registers: it is on the drive, and nothing else has changed
+- pass sata_few_registers: no mistake in the use of the hardware
+- pass sata_ports_not_said_3: the scene has been played
+- pass sata_ports_not_said_3: it is found
+- pass sata_ports_not_said_3: everything can be written
+- pass sata_ports_not_said_3: and read again
+- pass sata_ports_not_said_3: the beginning of the drive
+- pass sata_ports_not_said_3: saving
+- pass sata_ports_not_said_3: it is on the drive, and nothing else has changed
+- pass sata_ports_not_said_3: no mistake in the use of the hardware
+- pass sata_last_port: the scene has been played
+- pass sata_last_port: it is found
+- pass sata_last_port: everything can be written
+- pass sata_last_port: and read again
+- pass sata_last_port: the beginning of the drive
+- pass sata_last_port: saving
+- pass sata_last_port: it is on the drive, and nothing else has changed
+- pass sata_last_port: no mistake in the use of the hardware
+- pass sata_two_controllers: the scene has been played
+- pass sata_two_controllers: both are found
+- pass sata_two_controllers: everything can be written
+- pass sata_two_controllers: and read again
+- pass sata_two_controllers: the beginning of the drive
+- pass sata_two_controllers: saving
+- pass sata_two_controllers: it is on the drive, and nothing else has changed
+- pass sata_two_controllers: everything can be written
+- pass sata_two_controllers: and read again
+- pass sata_two_controllers: the beginning of the drive
+- pass sata_two_controllers: saving
+- pass sata_two_controllers: it is on the drive, and nothing else has changed
+- pass sata_two_controllers: nothing went to the wrong drive
+- pass sata_two_controllers: both are parked
+- pass sata_two_controllers: no mistake in the use of the hardware
+- pass sata_names: the scene has been played
+- pass sata_names: names are taken as they are, without control characters
+- pass sata_names: no mistake in the use of the hardware
+- pass sata_restart: the scene has been played
+- pass sata_restart: the disk goes on turning when the computer only starts again
+- pass sata_restart: no mistake in the use of the hardware
+- pass sata_ports: the scene has been played
+- pass sata_ports: two drives of five
+- pass sata_ports: the others are mentioned
+- pass sata_ports: the first one: everything can be written
+- pass sata_ports: the first one: and read again
+- pass sata_ports: the first one: the beginning of the drive
+- pass sata_ports: the first one: saving
+- pass sata_ports: the first one: it is on the drive, and nothing else has changed
+- pass sata_ports: the second one: everything can be written
+- pass sata_ports: the second one: and read again
+- pass sata_ports: the second one: the beginning of the drive
+- pass sata_ports: the second one: saving
+- pass sata_ports: the second one: it is on the drive, and nothing else has changed
+- pass sata_ports: nothing went to the wrong drive
+- pass sata_ports: the CD drive was left alone
+- pass sata_ports: no mistake in the use of the hardware
+- pass sata_strange_drives: the scene has been played
+- pass sata_strange_drives: only what can be understood is a drive
+- pass sata_strange_drives: everything can be written
+- pass sata_strange_drives: and read again
+- pass sata_strange_drives: the beginning of the drive
+- pass sata_strange_drives: saving
+- pass sata_strange_drives: it is on the drive, and nothing else has changed
+- pass sata_strange_drives: no mistake in the use of the hardware
+- pass sata_nothing: the scene has been played
+- pass sata_nothing: no drive
+- pass sata_nothing: a controller that reaches only a part of the memory is not used
+- pass sata_nothing: nobody waits
+- pass sata_nothing: no mistake in the use of the hardware
+- pass sata_narrow: the scene has been played
+- pass sata_narrow: it is used when all memory can be reached
+- pass sata_narrow: everything can be written
+- pass sata_narrow: and read again
+- pass sata_narrow: the beginning of the drive
+- pass sata_narrow: saving
+- pass sata_narrow: it is on the drive, and nothing else has changed
+- pass sata_narrow: no mistake in the use of the hardware
+- pass sata_hangs_badly: the scene has been played
+- pass sata_hangs_badly: the drive is found
+- pass sata_hangs_badly: after a reset
+- pass sata_hangs_badly: everything can be written
+- pass sata_hangs_badly: and read again
+- pass sata_hangs_badly: the beginning of the drive
+- pass sata_hangs_badly: saving
+- pass sata_hangs_badly: it is on the drive, and nothing else has changed
+- pass sata_hangs_badly: no mistake in the use of the hardware
+- pass sata_hangs: the scene has been played
+- pass sata_hangs: the drive is found
+- pass sata_hangs: after a reset
+- pass sata_hangs: everything can be written
+- pass sata_hangs: and read again
+- pass sata_hangs: the beginning of the drive
+- pass sata_hangs: saving
+- pass sata_hangs: it is on the drive, and nothing else has changed
+- pass sata_hangs: no mistake in the use of the hardware
+- pass sata_hopeless: the scene has been played
+- pass sata_hopeless: no drive
+- pass sata_hopeless: it says so
+- pass sata_hopeless: it does not use memory any more
+- pass sata_hopeless: in finite time
+- pass sata_hopeless: no mistake in the use of the hardware
+- pass sata_errors_no_interrupts: the scene has been played
+- pass sata_errors_no_interrupts: data that the drive has not accepted, while reading
+- pass sata_errors_no_interrupts: data that the drive has not accepted, while writing
+- pass sata_errors_no_interrupts: data that the drive has not accepted, again and again
+- pass sata_errors_no_interrupts: afterwards
+- pass sata_errors_no_interrupts: and it is there
+- pass sata_errors_no_interrupts: data that the cable has spoiled, while reading
+- pass sata_errors_no_interrupts: data that the cable has spoiled, while writing
+- pass sata_errors_no_interrupts: data that the cable has spoiled, again and again
+- pass sata_errors_no_interrupts: afterwards
+- pass sata_errors_no_interrupts: and it is there
+- pass sata_errors_no_interrupts: a fault inside the drive, while reading
+- pass sata_errors_no_interrupts: a fault inside the drive, while writing
+- pass sata_errors_no_interrupts: a fault inside the drive, again and again
+- pass sata_errors_no_interrupts: afterwards
+- pass sata_errors_no_interrupts: and it is there
+- pass sata_errors_no_interrupts: a drive that is still waiting for its data gets a new link
+- pass sata_errors_no_interrupts: a read that fails twice
+- pass sata_errors_no_interrupts: a write that fails once
+- pass sata_errors_no_interrupts: a place that cannot be read is an error
+- pass sata_errors_no_interrupts: after three attempts
+- pass sata_errors_no_interrupts: a drive that refuses to write
+- pass sata_errors_no_interrupts: saving can fail
+- pass sata_errors_no_interrupts: afterwards: everything can be written
+- pass sata_errors_no_interrupts: afterwards: and read again
+- pass sata_errors_no_interrupts: afterwards: the beginning of the drive
+- pass sata_errors_no_interrupts: afterwards: saving
+- pass sata_errors_no_interrupts: afterwards: it is on the drive, and nothing else has changed
+- pass sata_errors_no_interrupts: no new link was needed
+- pass sata_errors_no_interrupts: it says so
+- pass sata_errors_no_interrupts: no mistake in the use of the hardware
+- pass sata_errors: the scene has been played
+- pass sata_errors: data that the drive has not accepted, while reading
+- pass sata_errors: data that the drive has not accepted, while writing
+- pass sata_errors: data that the drive has not accepted, again and again
+- pass sata_errors: afterwards
+- pass sata_errors: and it is there
+- pass sata_errors: data that the cable has spoiled, while reading
+- pass sata_errors: data that the cable has spoiled, while writing
+- pass sata_errors: data that the cable has spoiled, again and again
+- pass sata_errors: afterwards
+- pass sata_errors: and it is there
+- pass sata_errors: a fault inside the drive, while reading
+- pass sata_errors: a fault inside the drive, while writing
+- pass sata_errors: a fault inside the drive, again and again
+- pass sata_errors: afterwards
+- pass sata_errors: and it is there
+- pass sata_errors: a drive that is still waiting for its data gets a new link
+- pass sata_errors: a read that fails twice
+- pass sata_errors: a write that fails once
+- pass sata_errors: a place that cannot be read is an error
+- pass sata_errors: after three attempts
+- pass sata_errors: a drive that refuses to write
+- pass sata_errors: saving can fail
+- pass sata_errors: afterwards: everything can be written
+- pass sata_errors: afterwards: and read again
+- pass sata_errors: afterwards: the beginning of the drive
+- pass sata_errors: afterwards: saving
+- pass sata_errors: afterwards: it is on the drive, and nothing else has changed
+- pass sata_errors: no new link was needed
+- pass sata_errors: it says so
+- pass sata_errors: no mistake in the use of the hardware
+- pass sata_silent_no_interrupts: the scene has been played
+- pass sata_silent_no_interrupts: a read without an answer
+- pass sata_silent_no_interrupts: takes half a minute
+- pass sata_silent_no_interrupts: the drive has got a new link
+- pass sata_silent_no_interrupts: a write that hangs
+- pass sata_silent_no_interrupts: afterwards: everything can be written
+- pass sata_silent_no_interrupts: afterwards: and read again
+- pass sata_silent_no_interrupts: afterwards: the beginning of the drive
+- pass sata_silent_no_interrupts: afterwards: saving
+- pass sata_silent_no_interrupts: afterwards: it is on the drive, and nothing else has changed
+- pass sata_silent_no_interrupts: all the time it is the same drive
+- pass sata_silent_no_interrupts: no mistake in the use of the hardware
+- pass sata_silent: the scene has been played
+- pass sata_silent: a read without an answer
+- pass sata_silent: takes half a minute
+- pass sata_silent: the drive has got a new link
+- pass sata_silent: a write that hangs
+- pass sata_silent: afterwards: everything can be written
+- pass sata_silent: afterwards: and read again
+- pass sata_silent: afterwards: the beginning of the drive
+- pass sata_silent: afterwards: saving
+- pass sata_silent: afterwards: it is on the drive, and nothing else has changed
+- pass sata_silent: all the time it is the same drive
+- pass sata_silent: no mistake in the use of the hardware
+- pass sata_mute: the scene has been played
+- pass sata_mute: everything can be written
+- pass sata_mute: and read again
+- pass sata_mute: the beginning of the drive
+- pass sata_mute: saving
+- pass sata_mute: it is on the drive, and nothing else has changed
+- pass sata_mute: a drive that never answers again
+- pass sata_mute: in finite time
+- pass sata_mute: from now on at once
+- pass sata_mute: the end does not wait for it
+- pass sata_mute: no mistake in the use of the hardware
+- pass sata_pulled_out_no_interrupts: the scene has been played
+- pass sata_pulled_out_no_interrupts: everything can be written
+- pass sata_pulled_out_no_interrupts: and read again
+- pass sata_pulled_out_no_interrupts: the beginning of the drive
+- pass sata_pulled_out_no_interrupts: saving
+- pass sata_pulled_out_no_interrupts: it is on the drive, and nothing else has changed
+- pass sata_pulled_out_no_interrupts: pulled out while it reads
+- pass sata_pulled_out_no_interrupts: is noticed soon
+- pass sata_pulled_out_no_interrupts: from now on at once
+- pass sata_pulled_out_no_interrupts: the other one: everything can be written
+- pass sata_pulled_out_no_interrupts: the other one: and read again
+- pass sata_pulled_out_no_interrupts: the other one: the beginning of the drive
+- pass sata_pulled_out_no_interrupts: the other one: saving
+- pass sata_pulled_out_no_interrupts: the other one: it is on the drive, and nothing else has changed
+- pass sata_pulled_out_no_interrupts: and the first one has got nothing more
+- pass sata_pulled_out_no_interrupts: no mistake in the use of the hardware
+- pass sata_pulled_out: the scene has been played
+- pass sata_pulled_out: everything can be written
+- pass sata_pulled_out: and read again
+- pass sata_pulled_out: the beginning of the drive
+- pass sata_pulled_out: saving
+- pass sata_pulled_out: it is on the drive, and nothing else has changed
+- pass sata_pulled_out: pulled out while it reads
+- pass sata_pulled_out: is noticed soon
+- pass sata_pulled_out: from now on at once
+- pass sata_pulled_out: the other one: everything can be written
+- pass sata_pulled_out: the other one: and read again
+- pass sata_pulled_out: the other one: the beginning of the drive
+- pass sata_pulled_out: the other one: saving
+- pass sata_pulled_out: the other one: it is on the drive, and nothing else has changed
+- pass sata_pulled_out: and the first one has got nothing more
+- pass sata_pulled_out: no mistake in the use of the hardware
+- pass sata_exchanged_no_interrupts: the scene has been played
+- pass sata_exchanged_no_interrupts: everything can be written
+- pass sata_exchanged_no_interrupts: and read again
+- pass sata_exchanged_no_interrupts: the beginning of the drive
+- pass sata_exchanged_no_interrupts: saving
+- pass sata_exchanged_no_interrupts: it is on the drive, and nothing else has changed
+- pass sata_exchanged_no_interrupts: writing to it is an error
+- pass sata_exchanged_no_interrupts: the new drive was only asked who it is
+- pass sata_exchanged_no_interrupts: it says so
+- pass sata_exchanged_no_interrupts: nor is anything read from it
+- pass sata_exchanged_no_interrupts: nor is it put to sleep
+- pass sata_exchanged_no_interrupts: no mistake in the use of the hardware
+- pass sata_exchanged: the scene has been played
+- pass sata_exchanged: everything can be written
+- pass sata_exchanged: and read again
+- pass sata_exchanged: the beginning of the drive
+- pass sata_exchanged: saving
+- pass sata_exchanged: it is on the drive, and nothing else has changed
+- pass sata_exchanged: writing to it is an error
+- pass sata_exchanged: the new drive was only asked who it is
+- pass sata_exchanged: it says so
+- pass sata_exchanged: nor is anything read from it
+- pass sata_exchanged: nor is it put to sleep
+- pass sata_exchanged: no mistake in the use of the hardware
+- pass sata_exchanged_at_work_no_interrupts: the scene has been played
+- pass sata_exchanged_at_work_no_interrupts: exchanged while it writes
+- pass sata_exchanged_at_work_no_interrupts: the new drive was only asked who it is
+- pass sata_exchanged_at_work_no_interrupts: before that everything arrived
+- pass sata_exchanged_at_work_no_interrupts: no mistake in the use of the hardware
+- pass sata_exchanged_at_work: the scene has been played
+- pass sata_exchanged_at_work: exchanged while it writes
+- pass sata_exchanged_at_work: the new drive was only asked who it is
+- pass sata_exchanged_at_work: before that everything arrived
+- pass sata_exchanged_at_work: no mistake in the use of the hardware
+- pass sata_loose_cable_no_interrupts: the scene has been played
+- pass sata_loose_cable_no_interrupts: the same drive after a short break
+- pass sata_loose_cable_no_interrupts: and a break during work
+- pass sata_loose_cable_no_interrupts: afterwards: everything can be written
+- pass sata_loose_cable_no_interrupts: afterwards: and read again
+- pass sata_loose_cable_no_interrupts: afterwards: the beginning of the drive
+- pass sata_loose_cable_no_interrupts: afterwards: saving
+- pass sata_loose_cable_no_interrupts: afterwards: it is on the drive, and nothing else has changed
+- pass sata_loose_cable_no_interrupts: it is still the same
+- pass sata_loose_cable_no_interrupts: no mistake in the use of the hardware
+- pass sata_loose_cable: the scene has been played
+- pass sata_loose_cable: the same drive after a short break
+- pass sata_loose_cable: and a break during work
+- pass sata_loose_cable: afterwards: everything can be written
+- pass sata_loose_cable: afterwards: and read again
+- pass sata_loose_cable: afterwards: the beginning of the drive
+- pass sata_loose_cable: afterwards: saving
+- pass sata_loose_cable: afterwards: it is on the drive, and nothing else has changed
+- pass sata_loose_cable: it is still the same
+- pass sata_loose_cable: no mistake in the use of the hardware
+- pass sata_lost_interrupts: the scene has been played
+- pass sata_lost_interrupts: interrupts that get lost
+- pass sata_lost_interrupts: cost a moment
+- pass sata_lost_interrupts: everything can be written
+- pass sata_lost_interrupts: and read again
+- pass sata_lost_interrupts: the beginning of the drive
+- pass sata_lost_interrupts: saving
+- pass sata_lost_interrupts: it is on the drive, and nothing else has changed
+- pass sata_lost_interrupts: without a complaint
+- pass sata_lost_interrupts: no mistake in the use of the hardware
+- pass sata_power_cut: the scene has been played
+- pass sata_power_cut: writing
+- pass sata_power_cut: saving
+- pass sata_power_cut: what has been saved survives when the power is cut
+- pass sata_power_cut: no mistake in the use of the hardware
+- pass vmd_lengths: the scene has been played
+- pass vmd_lengths: both drives are found
+- pass vmd_lengths: SATA: everything can be written
+- pass vmd_lengths: SATA: and read again
+- pass vmd_lengths: SATA: the beginning of the drive
+- pass vmd_lengths: SATA: saving
+- pass vmd_lengths: SATA: it is on the drive, and nothing else has changed
+- pass vmd_lengths: NVMe: everything can be written
+- pass vmd_lengths: NVMe: and read again
+- pass vmd_lengths: NVMe: the beginning of the drive
+- pass vmd_lengths: NVMe: saving
+- pass vmd_lengths: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_lengths: nothing went to the wrong drive
+- pass vmd_lengths: without a complaint
+- pass vmd_lengths: no interrupts
+- pass vmd_lengths: the end
+- pass vmd_lengths: no mistake in the use of the hardware
+- pass vmd_running: the scene has been played
+- pass vmd_running: both drives are found
+- pass vmd_running: SATA: everything can be written
+- pass vmd_running: SATA: and read again
+- pass vmd_running: SATA: the beginning of the drive
+- pass vmd_running: SATA: saving
+- pass vmd_running: SATA: it is on the drive, and nothing else has changed
+- pass vmd_running: NVMe: everything can be written
+- pass vmd_running: NVMe: and read again
+- pass vmd_running: NVMe: the beginning of the drive
+- pass vmd_running: NVMe: saving
+- pass vmd_running: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_running: nothing went to the wrong drive
+- pass vmd_running: without a complaint
+- pass vmd_running: no interrupts
+- pass vmd_running: the end
+- pass vmd_running: no mistake in the use of the hardware
+- pass vmd_asleep: the scene has been played
+- pass vmd_asleep: both drives are found
+- pass vmd_asleep: SATA: everything can be written
+- pass vmd_asleep: SATA: and read again
+- pass vmd_asleep: SATA: the beginning of the drive
+- pass vmd_asleep: SATA: saving
+- pass vmd_asleep: SATA: it is on the drive, and nothing else has changed
+- pass vmd_asleep: NVMe: everything can be written
+- pass vmd_asleep: NVMe: and read again
+- pass vmd_asleep: NVMe: the beginning of the drive
+- pass vmd_asleep: NVMe: saving
+- pass vmd_asleep: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_asleep: nothing went to the wrong drive
+- pass vmd_asleep: without a complaint
+- pass vmd_asleep: no interrupts
+- pass vmd_asleep: the end
+- pass vmd_asleep: no mistake in the use of the hardware
+- pass vmd_from_224: the scene has been played
+- pass vmd_from_224: both drives are found
+- pass vmd_from_224: SATA: everything can be written
+- pass vmd_from_224: SATA: and read again
+- pass vmd_from_224: SATA: the beginning of the drive
+- pass vmd_from_224: SATA: saving
+- pass vmd_from_224: SATA: it is on the drive, and nothing else has changed
+- pass vmd_from_224: NVMe: everything can be written
+- pass vmd_from_224: NVMe: and read again
+- pass vmd_from_224: NVMe: the beginning of the drive
+- pass vmd_from_224: NVMe: saving
+- pass vmd_from_224: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_from_224: nothing went to the wrong drive
+- pass vmd_from_224: without a complaint
+- pass vmd_from_224: no interrupts
+- pass vmd_from_224: the end
+- pass vmd_from_224: no mistake in the use of the hardware
+- pass vmd_from_128: the scene has been played
+- pass vmd_from_128: both drives are found
+- pass vmd_from_128: SATA: everything can be written
+- pass vmd_from_128: SATA: and read again
+- pass vmd_from_128: SATA: the beginning of the drive
+- pass vmd_from_128: SATA: saving
+- pass vmd_from_128: SATA: it is on the drive, and nothing else has changed
+- pass vmd_from_128: NVMe: everything can be written
+- pass vmd_from_128: NVMe: and read again
+- pass vmd_from_128: NVMe: the beginning of the drive
+- pass vmd_from_128: NVMe: saving
+- pass vmd_from_128: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_from_128: nothing went to the wrong drive
+- pass vmd_from_128: without a complaint
+- pass vmd_from_128: no interrupts
+- pass vmd_from_128: the end
+- pass vmd_from_128: no mistake in the use of the hardware
+- pass vmd: the scene has been played
+- pass vmd: both drives are found
+- pass vmd: SATA: everything can be written
+- pass vmd: SATA: and read again
+- pass vmd: SATA: the beginning of the drive
+- pass vmd: SATA: saving
+- pass vmd: SATA: it is on the drive, and nothing else has changed
+- pass vmd: NVMe: everything can be written
+- pass vmd: NVMe: and read again
+- pass vmd: NVMe: the beginning of the drive
+- pass vmd: NVMe: saving
+- pass vmd: NVMe: it is on the drive, and nothing else has changed
+- pass vmd: nothing went to the wrong drive
+- pass vmd: without a complaint
+- pass vmd: no interrupts
+- pass vmd: the end
+- pass vmd: no mistake in the use of the hardware
+- pass vmd_answers_everywhere: the scene has been played
+- pass vmd_answers_everywhere: every drive is found once
+- pass vmd_answers_everywhere: SATA: everything can be written
+- pass vmd_answers_everywhere: SATA: and read again
+- pass vmd_answers_everywhere: SATA: the beginning of the drive
+- pass vmd_answers_everywhere: SATA: saving
+- pass vmd_answers_everywhere: SATA: it is on the drive, and nothing else has changed
+- pass vmd_answers_everywhere: NVMe: everything can be written
+- pass vmd_answers_everywhere: NVMe: and read again
+- pass vmd_answers_everywhere: NVMe: the beginning of the drive
+- pass vmd_answers_everywhere: NVMe: saving
+- pass vmd_answers_everywhere: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_answers_everywhere: no mistake in the use of the hardware
+- pass vmd_functions: the scene has been played
+- pass vmd_functions: every drive is found once
+- pass vmd_functions: SATA: everything can be written
+- pass vmd_functions: SATA: and read again
+- pass vmd_functions: SATA: the beginning of the drive
+- pass vmd_functions: SATA: saving
+- pass vmd_functions: SATA: it is on the drive, and nothing else has changed
+- pass vmd_functions: NVMe: everything can be written
+- pass vmd_functions: NVMe: and read again
+- pass vmd_functions: NVMe: the beginning of the drive
+- pass vmd_functions: NVMe: saving
+- pass vmd_functions: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_functions: NVMe: everything can be written
+- pass vmd_functions: NVMe: and read again
+- pass vmd_functions: NVMe: the beginning of the drive
+- pass vmd_functions: NVMe: saving
+- pass vmd_functions: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_functions: no mistake in the use of the hardware
+- pass vmd_two: the scene has been played
+- pass vmd_two: drives behind both controllers
+- pass vmd_two: WD-0001: everything can be written
+- pass vmd_two: WD-0001: and read again
+- pass vmd_two: WD-0001: the beginning of the drive
+- pass vmd_two: WD-0001: saving
+- pass vmd_two: WD-0001: it is on the drive, and nothing else has changed
+- pass vmd_two: WD-0002: everything can be written
+- pass vmd_two: WD-0002: and read again
+- pass vmd_two: WD-0002: the beginning of the drive
+- pass vmd_two: WD-0002: saving
+- pass vmd_two: WD-0002: it is on the drive, and nothing else has changed
+- pass vmd_two: S0001: everything can be written
+- pass vmd_two: S0001: and read again
+- pass vmd_two: S0001: the beginning of the drive
+- pass vmd_two: S0001: saving
+- pass vmd_two: S0001: it is on the drive, and nothing else has changed
+- pass vmd_two: S0002: everything can be written
+- pass vmd_two: S0002: and read again
+- pass vmd_two: S0002: the beginning of the drive
+- pass vmd_two: S0002: saving
+- pass vmd_two: S0002: it is on the drive, and nothing else has changed
+- pass vmd_two: nothing went to the wrong drive
+- pass vmd_two: no mistake in the use of the hardware
+- pass vmd_large_registers: the scene has been played
+- pass vmd_large_registers: those with room
+- pass vmd_large_registers: the others are mentioned
+- pass vmd_large_registers: everything can be written
+- pass vmd_large_registers: and read again
+- pass vmd_large_registers: the beginning of the drive
+- pass vmd_large_registers: saving
+- pass vmd_large_registers: it is on the drive, and nothing else has changed
+- pass vmd_large_registers: no mistake in the use of the hardware
+- pass vmd_leftovers_0: the scene has been played
+- pass vmd_leftovers_0: whatever the firmware has left behind
+- pass vmd_leftovers_0: writing
+- pass vmd_leftovers_0: reading
+- pass vmd_leftovers_0: writing
+- pass vmd_leftovers_0: reading
+- pass vmd_leftovers_0: writing
+- pass vmd_leftovers_0: reading
+- pass vmd_leftovers_0: writing
+- pass vmd_leftovers_0: reading
+- pass vmd_leftovers_0: no mistake in the use of the hardware
+- pass vmd_leftovers_1: the scene has been played
+- pass vmd_leftovers_1: whatever the firmware has left behind
+- pass vmd_leftovers_1: writing
+- pass vmd_leftovers_1: reading
+- pass vmd_leftovers_1: writing
+- pass vmd_leftovers_1: reading
+- pass vmd_leftovers_1: writing
+- pass vmd_leftovers_1: reading
+- pass vmd_leftovers_1: writing
+- pass vmd_leftovers_1: reading
+- pass vmd_leftovers_1: no mistake in the use of the hardware
+- pass vmd_leftovers_2: the scene has been played
+- pass vmd_leftovers_2: whatever the firmware has left behind
+- pass vmd_leftovers_2: writing
+- pass vmd_leftovers_2: reading
+- pass vmd_leftovers_2: writing
+- pass vmd_leftovers_2: reading
+- pass vmd_leftovers_2: writing
+- pass vmd_leftovers_2: reading
+- pass vmd_leftovers_2: writing
+- pass vmd_leftovers_2: reading
+- pass vmd_leftovers_2: no mistake in the use of the hardware
+- pass vmd_leftovers_3: the scene has been played
+- pass vmd_leftovers_3: whatever the firmware has left behind
+- pass vmd_leftovers_3: writing
+- pass vmd_leftovers_3: reading
+- pass vmd_leftovers_3: writing
+- pass vmd_leftovers_3: reading
+- pass vmd_leftovers_3: writing
+- pass vmd_leftovers_3: reading
+- pass vmd_leftovers_3: writing
+- pass vmd_leftovers_3: reading
+- pass vmd_leftovers_3: no mistake in the use of the hardware
+- pass vmd_leftovers_4: the scene has been played
+- pass vmd_leftovers_4: whatever the firmware has left behind
+- pass vmd_leftovers_4: writing
+- pass vmd_leftovers_4: reading
+- pass vmd_leftovers_4: writing
+- pass vmd_leftovers_4: reading
+- pass vmd_leftovers_4: writing
+- pass vmd_leftovers_4: reading
+- pass vmd_leftovers_4: writing
+- pass vmd_leftovers_4: reading
+- pass vmd_leftovers_4: no mistake in the use of the hardware
+- pass vmd_leftovers_5: the scene has been played
+- pass vmd_leftovers_5: whatever the firmware has left behind
+- pass vmd_leftovers_5: writing
+- pass vmd_leftovers_5: reading
+- pass vmd_leftovers_5: writing
+- pass vmd_leftovers_5: reading
+- pass vmd_leftovers_5: writing
+- pass vmd_leftovers_5: reading
+- pass vmd_leftovers_5: writing
+- pass vmd_leftovers_5: reading
+- pass vmd_leftovers_5: no mistake in the use of the hardware
+- pass vmd_leftovers_6: the scene has been played
+- pass vmd_leftovers_6: whatever the firmware has left behind
+- pass vmd_leftovers_6: writing
+- pass vmd_leftovers_6: reading
+- pass vmd_leftovers_6: writing
+- pass vmd_leftovers_6: reading
+- pass vmd_leftovers_6: writing
+- pass vmd_leftovers_6: reading
+- pass vmd_leftovers_6: writing
+- pass vmd_leftovers_6: reading
+- pass vmd_leftovers_6: no mistake in the use of the hardware
+- pass vmd_leftovers_7: the scene has been played
+- pass vmd_leftovers_7: whatever the firmware has left behind
+- pass vmd_leftovers_7: writing
+- pass vmd_leftovers_7: reading
+- pass vmd_leftovers_7: writing
+- pass vmd_leftovers_7: reading
+- pass vmd_leftovers_7: writing
+- pass vmd_leftovers_7: reading
+- pass vmd_leftovers_7: writing
+- pass vmd_leftovers_7: reading
+- pass vmd_leftovers_7: no mistake in the use of the hardware
+- pass vmd_leftovers_8: the scene has been played
+- pass vmd_leftovers_8: whatever the firmware has left behind
+- pass vmd_leftovers_8: writing
+- pass vmd_leftovers_8: reading
+- pass vmd_leftovers_8: writing
+- pass vmd_leftovers_8: reading
+- pass vmd_leftovers_8: writing
+- pass vmd_leftovers_8: reading
+- pass vmd_leftovers_8: writing
+- pass vmd_leftovers_8: reading
+- pass vmd_leftovers_8: no mistake in the use of the hardware
+- pass vmd_leftovers_9: the scene has been played
+- pass vmd_leftovers_9: whatever the firmware has left behind
+- pass vmd_leftovers_9: writing
+- pass vmd_leftovers_9: reading
+- pass vmd_leftovers_9: writing
+- pass vmd_leftovers_9: reading
+- pass vmd_leftovers_9: writing
+- pass vmd_leftovers_9: reading
+- pass vmd_leftovers_9: writing
+- pass vmd_leftovers_9: reading
+- pass vmd_leftovers_9: no mistake in the use of the hardware
+- pass vmd_leftovers_10: the scene has been played
+- pass vmd_leftovers_10: whatever the firmware has left behind
+- pass vmd_leftovers_10: writing
+- pass vmd_leftovers_10: reading
+- pass vmd_leftovers_10: writing
+- pass vmd_leftovers_10: reading
+- pass vmd_leftovers_10: writing
+- pass vmd_leftovers_10: reading
+- pass vmd_leftovers_10: writing
+- pass vmd_leftovers_10: reading
+- pass vmd_leftovers_10: no mistake in the use of the hardware
+- pass vmd_leftovers_11: the scene has been played
+- pass vmd_leftovers_11: whatever the firmware has left behind
+- pass vmd_leftovers_11: writing
+- pass vmd_leftovers_11: reading
+- pass vmd_leftovers_11: writing
+- pass vmd_leftovers_11: reading
+- pass vmd_leftovers_11: writing
+- pass vmd_leftovers_11: reading
+- pass vmd_leftovers_11: writing
+- pass vmd_leftovers_11: reading
+- pass vmd_leftovers_11: no mistake in the use of the hardware
+- pass vmd_switch: the scene has been played
+- pass vmd_switch: drives on every level
+- pass vmd_switch: WD-0001: everything can be written
+- pass vmd_switch: WD-0001: and read again
+- pass vmd_switch: WD-0001: the beginning of the drive
+- pass vmd_switch: WD-0001: saving
+- pass vmd_switch: WD-0001: it is on the drive, and nothing else has changed
+- pass vmd_switch: Z: everything can be written
+- pass vmd_switch: Z: and read again
+- pass vmd_switch: Z: the beginning of the drive
+- pass vmd_switch: Z: saving
+- pass vmd_switch: Z: it is on the drive, and nothing else has changed
+- pass vmd_switch: P0: everything can be written
+- pass vmd_switch: P0: and read again
+- pass vmd_switch: P0: the beginning of the drive
+- pass vmd_switch: P0: saving
+- pass vmd_switch: P0: it is on the drive, and nothing else has changed
+- pass vmd_switch: P1: everything can be written
+- pass vmd_switch: P1: and read again
+- pass vmd_switch: P1: the beginning of the drive
+- pass vmd_switch: P1: saving
+- pass vmd_switch: P1: it is on the drive, and nothing else has changed
+- pass vmd_switch: P2: everything can be written
+- pass vmd_switch: P2: and read again
+- pass vmd_switch: P2: the beginning of the drive
+- pass vmd_switch: P2: saving
+- pass vmd_switch: P2: it is on the drive, and nothing else has changed
+- pass vmd_switch: X: everything can be written
+- pass vmd_switch: X: and read again
+- pass vmd_switch: X: the beginning of the drive
+- pass vmd_switch: X: saving
+- pass vmd_switch: X: it is on the drive, and nothing else has changed
+- pass vmd_switch: Y: everything can be written
+- pass vmd_switch: Y: and read again
+- pass vmd_switch: Y: the beginning of the drive
+- pass vmd_switch: Y: saving
+- pass vmd_switch: Y: it is on the drive, and nothing else has changed
+- pass vmd_switch: nothing went to the wrong drive
+- pass vmd_switch: no mistake in the use of the hardware
+- pass vmd_little_room: the scene has been played
+- pass vmd_little_room: what fits is used
+- pass vmd_little_room: the rest is mentioned
+- pass vmd_little_room: P0: everything can be written
+- pass vmd_little_room: P0: and read again
+- pass vmd_little_room: P0: the beginning of the drive
+- pass vmd_little_room: P0: saving
+- pass vmd_little_room: P0: it is on the drive, and nothing else has changed
+- pass vmd_little_room: P1: everything can be written
+- pass vmd_little_room: P1: and read again
+- pass vmd_little_room: P1: the beginning of the drive
+- pass vmd_little_room: P1: saving
+- pass vmd_little_room: P1: it is on the drive, and nothing else has changed
+- pass vmd_little_room: P2: everything can be written
+- pass vmd_little_room: P2: and read again
+- pass vmd_little_room: P2: the beginning of the drive
+- pass vmd_little_room: P2: saving
+- pass vmd_little_room: P2: it is on the drive, and nothing else has changed
+- pass vmd_little_room: P3: everything can be written
+- pass vmd_little_room: P3: and read again
+- pass vmd_little_room: P3: the beginning of the drive
+- pass vmd_little_room: P3: saving
+- pass vmd_little_room: P3: it is on the drive, and nothing else has changed
+- pass vmd_little_room: no mistake in the use of the hardware
+- pass vmd_few_buses: the scene has been played
+- pass vmd_few_buses: there are numbers for three
+- pass vmd_few_buses: everything can be written
+- pass vmd_few_buses: and read again
+- pass vmd_few_buses: the beginning of the drive
+- pass vmd_few_buses: saving
+- pass vmd_few_buses: it is on the drive, and nothing else has changed
+- pass vmd_few_buses: no mistake in the use of the hardware
+- pass vmd_strange_setting: the scene has been played
+- pass vmd_strange_setting: no drive
+- pass vmd_strange_setting: it says so
+- pass vmd_strange_setting: no mistake in the use of the hardware
+- pass vmd_high: the scene has been played
+- pass vmd_high: no drive
+- pass vmd_high: it says so
+- pass vmd_high: no mistake in the use of the hardware
+- pass vmd_empty: the scene has been played
+- pass vmd_empty: a drive beside it
+- pass vmd_empty: everything can be written
+- pass vmd_empty: and read again
+- pass vmd_empty: the beginning of the drive
+- pass vmd_empty: saving
+- pass vmd_empty: it is on the drive, and nothing else has changed
+- pass vmd_empty: no mistake in the use of the hardware
+- pass vmd_faults: the scene has been played
+- pass vmd_faults: both drives hang and come back
+- pass vmd_faults: and have errors
+- pass vmd_faults: SATA: everything can be written
+- pass vmd_faults: SATA: and read again
+- pass vmd_faults: SATA: the beginning of the drive
+- pass vmd_faults: SATA: saving
+- pass vmd_faults: SATA: it is on the drive, and nothing else has changed
+- pass vmd_faults: NVMe: everything can be written
+- pass vmd_faults: NVMe: and read again
+- pass vmd_faults: NVMe: the beginning of the drive
+- pass vmd_faults: NVMe: saving
+- pass vmd_faults: NVMe: it is on the drive, and nothing else has changed
+- pass vmd_faults: no mistake in the use of the hardware
+
+## program_model (32.4 s)
+
+- pass scenes
+- pass install: the scene has been played
+- pass install: it is installed
+- pass install: nothing is left in the cache
+- pass install: partitions
+- pass install: the partition for the firmware
+- pass install: boot loader and kernel are the ones from the medium
+- pass install: settings of the kernel
+- pass install: the volume fills the rest
+- pass install: the volume is in order
+- pass install: all files, and no others
+- pass install: the computer is told where to start from
+- pass install: no mistake in the use of the hardware
+- pass install_sectors_of_4096: the scene has been played
+- pass install_sectors_of_4096: it is installed
+- pass install_sectors_of_4096: nothing is left in the cache
+- pass install_sectors_of_4096: partitions
+- pass install_sectors_of_4096: the partition for the firmware
+- pass install_sectors_of_4096: boot loader and kernel are the ones from the medium
+- pass install_sectors_of_4096: settings of the kernel
+- pass install_sectors_of_4096: the volume fills the rest
+- pass install_sectors_of_4096: the volume is in order
+- pass install_sectors_of_4096: all files, and no others
+- pass install_sectors_of_4096: the computer is told where to start from
+- pass install_sectors_of_4096: no mistake in the use of the hardware
+- pass install_as_delivered: the scene has been played
+- pass install_as_delivered: it is installed
+- pass install_as_delivered: nothing is left in the cache
+- pass install_as_delivered: partitions
+- pass install_as_delivered: the partition for the firmware
+- pass install_as_delivered: boot loader and kernel are the ones from the medium
+- pass install_as_delivered: settings of the kernel
+- pass install_as_delivered: the volume fills the rest
+- pass install_as_delivered: the volume is in order
+- pass install_as_delivered: all files, and no others
+- pass install_as_delivered: the computer is told where to start from
+- pass install_as_delivered: no mistake in the use of the hardware
+- pass install_odd_size: the scene has been played
+- pass install_odd_size: it is installed
+- pass install_odd_size: nothing is left in the cache
+- pass install_odd_size: partitions
+- pass install_odd_size: the partition for the firmware
+- pass install_odd_size: boot loader and kernel are the ones from the medium
+- pass install_odd_size: settings of the kernel
+- pass install_odd_size: the volume fills the rest
+- pass install_odd_size: the volume is in order
+- pass install_odd_size: all files, and no others
+- pass install_odd_size: the computer is told where to start from
+- pass install_odd_size: no mistake in the use of the hardware
+- pass install_odd_size_4096: the scene has been played
+- pass install_odd_size_4096: it is installed
+- pass install_odd_size_4096: nothing is left in the cache
+- pass install_odd_size_4096: partitions
+- pass install_odd_size_4096: the partition for the firmware
+- pass install_odd_size_4096: boot loader and kernel are the ones from the medium
+- pass install_odd_size_4096: settings of the kernel
+- pass install_odd_size_4096: the volume fills the rest
+- pass install_odd_size_4096: the volume is in order
+- pass install_odd_size_4096: all files, and no others
+- pass install_odd_size_4096: the computer is told where to start from
+- pass install_odd_size_4096: no mistake in the use of the hardware
+- pass install_larger: the scene has been played
+- pass install_larger: it is installed
+- pass install_larger: nothing is left in the cache
+- pass install_larger: partitions
+- pass install_larger: the partition for the firmware
+- pass install_larger: boot loader and kernel are the ones from the medium
+- pass install_larger: settings of the kernel
+- pass install_larger: the volume fills the rest
+- pass install_larger: the volume is in order
+- pass install_larger: all files, and no others
+- pass install_larger: the computer is told where to start from
+- pass install_larger: no mistake in the use of the hardware
+- pass install_8_tb: the scene has been played
+- pass install_8_tb: it is installed
+- pass install_8_tb: nothing is left in the cache
+- pass install_8_tb: partitions
+- pass install_8_tb: the partition for the firmware
+- pass install_8_tb: boot loader and kernel are the ones from the medium
+- pass install_8_tb: settings of the kernel
+- pass install_8_tb: the volume fills the rest
+- pass install_8_tb: what is in use
+- pass install_8_tb: all files, and no others
+- pass install_8_tb: the computer is told where to start from
+- pass install_8_tb: no mistake in the use of the hardware
+- pass install_12_tb_4096: the scene has been played
+- pass install_12_tb_4096: it is installed
+- pass install_12_tb_4096: nothing is left in the cache
+- pass install_12_tb_4096: partitions
+- pass install_12_tb_4096: the partition for the firmware
+- pass install_12_tb_4096: boot loader and kernel are the ones from the medium
+- pass install_12_tb_4096: settings of the kernel
+- pass install_12_tb_4096: the volume fills the rest
+- pass install_12_tb_4096: what is in use
+- pass install_12_tb_4096: all files, and no others
+- pass install_12_tb_4096: the computer is told where to start from
+- pass install_12_tb_4096: no mistake in the use of the hardware
+- pass install_short_steps: the scene has been played
+- pass install_short_steps: it is installed
+- pass install_short_steps: nothing is left in the cache
+- pass install_short_steps: partitions
+- pass install_short_steps: the partition for the firmware
+- pass install_short_steps: boot loader and kernel are the ones from the medium
+- pass install_short_steps: settings of the kernel
+- pass install_short_steps: the volume fills the rest
+- pass install_short_steps: the volume is in order
+- pass install_short_steps: all files, and no others
+- pass install_short_steps: the computer is told where to start from
+- pass install_short_steps: no mistake in the use of the hardware
+- pass install_settings: the scene has been played
+- pass install_settings: b''
+- pass install_settings: b'live timer=hpet x2apic swap-colours sum='
+- pass install_settings: b'  live  safe nogui selftest x2apicx root'
+- pass install_settings: b'live resolution=999999999999999999999999'
+- pass install_settings: b'live timer=acpi timer=acpi timer=acpi ti'
+- pass install_settings: no mistake in the use of the hardware
+- pass install_refused: the scene has been played
+- pass install_refused: a drive that is too small
+- pass install_refused: no medium
+- pass install_refused: a damaged medium
+- pass install_refused: a system that is not live
+- pass install_refused: garbage as medium
+- pass install_refused: the drive has gone
+- pass install_refused: another drive with the same name
+- pass install_refused: the same kind, but another size
+- pass install_refused: a drive that is in use
+- pass install_refused: the drive with the original
+- pass install_refused: too many files
+- pass install_refused: too much for the drive
+- pass install_refused: no mistake in the use of the hardware
+- pass install_changing: the scene has been played
+- pass install_changing: written once
+- pass install_changing: nothing is left in the cache
+- pass install_changing: partitions
+- pass install_changing: the partition for the firmware
+- pass install_changing: boot loader and kernel are the ones from the medium
+- pass install_changing: settings of the kernel
+- pass install_changing: the volume fills the rest
+- pass install_changing: the volume is in order
+- pass install_changing: all files, and no others
+- pass install_changing: the computer is told where to start from
+- pass install_changing: shorter now
+- pass install_changing: nothing is left in the cache
+- pass install_changing: partitions
+- pass install_changing: the partition for the firmware
+- pass install_changing: boot loader and kernel are the ones from the medium
+- pass install_changing: settings of the kernel
+- pass install_changing: the volume fills the rest
+- pass install_changing: the volume is in order
+- pass install_changing: all files, and no others
+- pass install_changing: the computer is told where to start from
+- pass install_changing: deleted
+- pass install_changing: nothing is left in the cache
+- pass install_changing: partitions
+- pass install_changing: the partition for the firmware
+- pass install_changing: boot loader and kernel are the ones from the medium
+- pass install_changing: settings of the kernel
+- pass install_changing: the volume fills the rest
+- pass install_changing: the volume is in order
+- pass install_changing: all files, and no others
+- pass install_changing: the computer is told where to start from
+- pass install_changing: a new folder
+- pass install_changing: nothing is left in the cache
+- pass install_changing: partitions
+- pass install_changing: the partition for the firmware
+- pass install_changing: boot loader and kernel are the ones from the medium
+- pass install_changing: settings of the kernel
+- pass install_changing: the volume fills the rest
+- pass install_changing: the volume is in order
+- pass install_changing: all files, and no others
+- pass install_changing: the computer is told where to start from
+- pass install_changing: four times
+- pass install_changing: nothing is left in the cache
+- pass install_changing: partitions
+- pass install_changing: the partition for the firmware
+- pass install_changing: boot loader and kernel are the ones from the medium
+- pass install_changing: settings of the kernel
+- pass install_changing: the volume fills the rest
+- pass install_changing: the volume is in order
+- pass install_changing: all files, and no others
+- pass install_changing: the computer is told where to start from
+- pass install_changing: all the time
+- pass install_changing: nothing is left that looks like a system
+- pass install_changing: it says what has become of the drive
+- pass install_changing: no mistake in the use of the hardware
+- pass install_forgetful: the scene has been played
+- pass install_forgetful: one wrong bit at 0
+- pass install_forgetful: nothing is left that looks like a system
+- pass install_forgetful: one wrong bit at 101388
+- pass install_forgetful: nothing is left that looks like a system
+- pass install_forgetful: one wrong bit at 201000
+- pass install_forgetful: nothing is left that looks like a system
+- pass install_forgetful: one wrong bit at 10500000
+- pass install_forgetful: nothing is left that looks like a system
+- pass install_forgetful: one wrong bit at 10e00000
+- pass install_forgetful: nothing is left that looks like a system
+- pass install_forgetful: no mistake in the use of the hardware
+- pass install_fault_0: the scene has been played
+- pass install_fault_0: 58 faults, one at a time: each is reported as what it is
+- pass install_fault_0: of every kind
+- pass install_fault_0: no mistake in the use of the hardware
+- pass install_lasting_fault_0: the scene has been played
+- pass install_lasting_fault_0: 58 faults, one at a time: each is reported as what it is
+- pass install_lasting_fault_0: of every kind
+- pass install_lasting_fault_0: no mistake in the use of the hardware
+- pass install_fault_1: the scene has been played
+- pass install_fault_1: 57 faults, one at a time: each is reported as what it is
+- pass install_fault_1: of every kind
+- pass install_fault_1: no mistake in the use of the hardware
+- pass install_lasting_fault_1: the scene has been played
+- pass install_lasting_fault_1: 57 faults, one at a time: each is reported as what it is
+- pass install_lasting_fault_1: of every kind
+- pass install_lasting_fault_1: no mistake in the use of the hardware
+- pass install_fault_2: the scene has been played
+- pass install_fault_2: 57 faults, one at a time: each is reported as what it is
+- pass install_fault_2: of every kind
+- pass install_fault_2: no mistake in the use of the hardware
+- pass install_lasting_fault_2: the scene has been played
+- pass install_lasting_fault_2: 57 faults, one at a time: each is reported as what it is
+- pass install_lasting_fault_2: of every kind
+- pass install_lasting_fault_2: no mistake in the use of the hardware
+- pass install_fault_3: the scene has been played
+- pass install_fault_3: 57 faults, one at a time: each is reported as what it is
+- pass install_fault_3: of every kind
+- pass install_fault_3: no mistake in the use of the hardware
+- pass install_lasting_fault_3: the scene has been played
+- pass install_lasting_fault_3: 57 faults, one at a time: each is reported as what it is
+- pass install_lasting_fault_3: of every kind
+- pass install_lasting_fault_3: no mistake in the use of the hardware
+- pass install_little_memory: the scene has been played
+- pass install_little_memory: 92 of 92 requests
+- pass install_little_memory: no mistake in the use of the hardware
+- pass install_power_cut: the scene has been played
+- pass install_power_cut: the same installation once more
+- pass install_power_cut: 237 moments
+- pass install_power_cut: with, without and with half a partition table
+- pass install_power_cut: no mistake in the use of the hardware
+- pass recognise: the scene has been played
+- pass recognise: drive 0
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 1
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 2
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 3
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 4
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 5
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 6
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 7
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 8
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 9
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 10
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: drive 11
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: in little room
+- pass recognise: no mistake in the use of the hardware
+- pass damaged_0: the scene has been played
+- pass damaged_0: 9307 damaged drives, 513 ways through the program
+- pass damaged_0: enough of them
+- pass damaged_0: no way takes long
+- pass damaged_0: no mistake in the use of the hardware
+- pass damaged_1: the scene has been played
+- pass damaged_1: 11015 damaged drives, 517 ways through the program
+- pass damaged_1: enough of them
+- pass damaged_1: no way takes long
+- pass damaged_1: no mistake in the use of the hardware
+- pass damaged_2: the scene has been played
+- pass damaged_2: 9623 damaged drives, 511 ways through the program
+- pass damaged_2: enough of them
+- pass damaged_2: no way takes long
+- pass damaged_2: no mistake in the use of the hardware
+- pass damaged_3: the scene has been played
+- pass damaged_3: 9681 damaged drives, 503 ways through the program
+- pass damaged_3: enough of them
+- pass damaged_3: no way takes long
+- pass damaged_3: no mistake in the use of the hardware
+- pass unreadable: the scene has been played
+- pass unreadable: 452 faults, one at a time
+- pass unreadable: more drives than there is room for
+- pass unreadable: everything is closed
+- pass unreadable: no mistake in the use of the hardware
+
+## live_image (14.2 s)
 
 - pass volume of a CD
 - pass its files
@@ -1925,7 +4761,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass an incomplete copy is explained
 - pass and a key leads back to the firmware
 
-## live_cd (10.2 s)
+## live_cd (14.2 s)
 
 - pass it runs from memory and leaves the disks alone
 - pass a notification tells what that means
@@ -1937,7 +4773,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass it switches off
 - pass both disks are exactly as before
 
-## live_usb (11.7 s)
+## live_usb (13.9 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -1950,7 +4786,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 100 %)
 
-## live_usb_old (13.0 s)
+## live_usb_old (16.7 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -1963,33 +4799,33 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 50 %)
 
-## clocks (10.6 s)
+## clocks (11.9 s)
 
 - pass without HPET: ACPI timer
 - pass only the old PIT
 - pass HPET
 - pass full emulation
-- pass three seconds are three seconds (PIT)
 - pass three seconds are three seconds (ACPI timer)
+- pass three seconds are three seconds (PIT)
 - pass three seconds are three seconds (HPET)
 - pass three seconds are three seconds (HPET)
 
-## computers (10.7 s)
+## computers (16.6 s)
 
 - pass nothing but a CD and a screen
-- pass 6 GB of memory and 4 processors
 - pass sound: a second controller has the speakers
+- pass 6 GB of memory and 4 processors
 - pass a remapping unit for devices
 - pass a processor without newer features
 - pass an interrupt controller in its newer mode
 - pass interrupts of USB arrive there too
 
-## other_screens (18.5 s)
+## other_screens (24.4 s)
 
 - pass red and blue the other way round
 - pass a screen whose size cannot be changed
 
-## own_clock (11.7 s)
+## own_clock (14.9 s)
 
 - pass the notification is shown completely
 - pass summer time, the clock is right
@@ -1997,7 +4833,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass switched to UTC: two hours later
 - pass and back
 
-## power_button (18.1 s)
+## power_button (19.5 s)
 
 - pass without a desktop it switches off
 - pass an installed system asks as well
@@ -2008,11 +4844,189 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a missing keyboard and mouse are reported
 - pass without them there is no question
 
-## messages (27.5 s)
+## messages (29.1 s)
 
 - pass "verbose" shows it from the beginning
 - pass the keys S and V at the start
 - pass S: the drivers for network and sound are left out
 - pass System Settings says why
 - pass no desktop after 20 seconds: the log appears
+
+## drives (17.1 s)
+
+- pass the drivers for disks have not even been started
+- pass Windows
+- pass an old partition table
+- pass NovaOS
+- pass a drive without partitions
+- pass a part of a RAID volume
+- pass all kinds of volumes
+- pass only the copy of the table is in order
+- pass an empty drive
+- pass a drive full of something else, with sectors of 4096 bytes
+- pass no others
+- pass the same again
+- pass nothing was allowed to write
+- pass it switches off
+- pass all drives are exactly as before
+
+## install (50.7 s)
+
+- pass a setting is changed
+- pass the icon is on the desktop
+- pass its window opens and finds the drives
+- pass no drive is chosen beforehand
+- pass Cancel
+- pass the warning
+- pass without the word the button does nothing
+- pass nor with a wrong one
+- pass the Enter key does not start it
+- pass Esc leads back
+- pass the next time the word has to be typed again
+- pass until here not a single byte has changed
+- pass and nothing was allowed to write
+- pass it begins
+- pass the window cannot be closed now
+- pass commands cannot switch the computer off
+- pass nor can the menu
+- pass a second installer does not open
+- pass installed
+- pass only this drive was released, and it is protected again
+- pass the question before switching off knows it
+- pass the button restarts the computer
+- pass the other drive and the stick are untouched
+- pass both volumes on the drive are in order
+- pass the boot loader, under both names
+- pass the kernel
+- pass its settings
+- pass all system files, exactly as delivered
+- pass and besides them only what belongs to the user
+- pass the files of the user are complete
+- pass NovaOS starts from the drive
+- pass there is no icon for installing any more
+- pass and no notice
+- pass settings, files and the added program are there
+- pass nor is it among the applications
+- pass the drive is in use
+- pass the program is not installed
+- pass the usual question
+- pass it switches off
+- pass the volume is in order
+- pass what has been changed is still there after the restart
+
+## install_nvme (23.0 s)
+
+- pass a click on the notice opens the installer, too
+- pass a drive that is too small is not offered
+- pass the arrow keys skip a drive that is too small
+- pass installed
+- pass it switches off
+- pass exactly the delivered system
+- pass it is the first on the list of systems
+- pass the entry names partition and file
+- pass the firmware starts it, although there is another system
+- pass nothing of the session is on it
+- pass what it writes is in order, too
+- pass the new system is recognised
+- pass installed once more
+- pass its old entry is used again, now as the last one
+- pass the session has been copied this time
+- pass the other drive has not been changed
+
+## install_faults (39.5 s)
+
+- pass four fit into the window
+- pass the fifth is reached with the wheel
+- pass LOCKED: The drive reports an error when it is written to.
+- pass nothing at all has been changed on it
+- pass BROKEN: The drive reports an error when it is written to.
+- pass UNREADABLE: The drive reports an error when it is read.
+- pass FORGETFUL: The drive does not return what was written to it.
+- pass no half finished system is left on broken
+- pass no half finished system is left on unreadable
+- pass files that are being changed all the time
+- pass a file that is changed once
+- pass Later closes the window
+- pass is copied as it is in the end
+
+## live_reset (15.5 s)
+
+- pass the image can be read and not written
+- pass the session works with what it has changed
+- pass the image has not changed
+- pass the question before a restart says what is lost
+- pass it starts again
+- pass exactly the files from before
+- pass also in their contents
+- pass stick and disk are exactly as before
+
+## live_damaged (13.7 s)
+
+- pass a single wrong bit is noticed
+- pass an image that is no volume is explained on the screen
+- pass and reported
+- pass it is not installed like that
+- pass Close
+- pass drives have not even been looked for
+
+## install_source (22.2 s)
+
+- pass nobody writes to a drive by accident
+- pass the drive it was started from is known
+- pass and cannot be chosen
+- pass not even with a click
+- pass another one can
+- pass and is in order
+- pass a drive without a number of its own is recognised, and no other is taken for it
+- pass after a start from a stick no drive is taken for it, not even an exact copy
+
+## install_files (21.6 s)
+
+- pass installed (session)
+- pass installed (medium)
+- pass every file has arrived (medium)
+- pass the new one only from the session
+- pass every file has arrived (session)
+- pass the new one only from the session
+- pass NovaOS can read and write all of it
+- pass NovaOS can read and write all of it
+- pass and what it has written is in order
+- pass and what it has written is in order
+
+## hidden_bus (18.0 s)
+
+- pass at first there is no trace of them
+- pass the drives behind it are found, one of them at the end of a switch
+- pass without interrupts
+- pass installed
+- pass it switches off
+- pass the volumes are in order
+- pass the other drive is untouched
+- pass NovaOS starts from there
+- pass 34 MB are written in 0.7 s
+- pass and it ends properly
+- pass what has been written is in order
+
+## installer_window (11.6 s)
+
+- pass a small screen
+- pass all of it is on the screen
+- pass System Settings offers it
+- pass and brings the open window to the front
+- pass where nothing has changed
+- pass minimised
+- pass the icon brings it back
+- pass the warning is on the screen
+- pass there is a way back
+- pass while it works there is no second one either
+- pass NovaOS is installed
+- pass the end is on the screen
+- pass Later
+- pass the drive is in order
+
+## no_drives (7.0 s)
+
+- pass no drive
+- pass there is no way on
+- pass Cancel
 
