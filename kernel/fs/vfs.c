@@ -5,7 +5,7 @@
 
 /* ---- mounts and paths ---- */
 struct mount { char path[64]; size_t len; struct fs *fs; };
-static struct mount mounts[8];
+static struct mount mounts[24];
 static int nmounts;
 static u32 next_dev = 1;
 
@@ -19,6 +19,38 @@ int vfs_mount(const char *path, struct fs *fs) {
     nmounts++;
     klog("vfs: mounted %s on %s\n", fs->name, path);
     return 0;
+}
+
+/* Every call works like this: find the file system, then lock it. In between it may be unmounted; then it is still there, but gone. */
+static void fs_lock(struct fs *fs) { fs->users++; mutex_lock(&fs->lock); }
+static void fs_unlock(struct fs *fs) {
+    bool last = false;
+    if (fs->gone && fs->users == 1) {
+        last = fs->root->refs == 1;
+        for (struct inode *i = fs->cache; i; i = i->next) last &= i == fs->root;
+    }
+    mutex_unlock(&fs->lock);
+    fs->users--;
+    if (!last || fs->users) return;
+    inode_put(fs->root);
+    fs->ops->release(fs);
+}
+int vfs_unmount(struct fs *fs, bool force) {
+    fs_lock(fs);
+    int e = fs->gone ? -ENOENT : !force && fs->root->refs > 1 ? -EBUSY : 0;
+    for (struct inode *i = fs->cache; i && !e && !force; i = i->next) if (i != fs->root) e = -EBUSY;
+    if (!e && fs->ops->sync) e = fs->ops->sync(fs);
+    if (force && !fs->gone) e = 0;
+    if (!e) {
+        for (int i = 0; i < nmounts; i++) if (mounts[i].fs == fs) {
+            klog("vfs: unmounted %s\n", mounts[i].path);
+            memmove(&mounts[i], &mounts[i + 1], (size_t)(--nmounts - i) * sizeof *mounts);
+            break;
+        }
+        fs->gone = true;
+    }
+    fs_unlock(fs);
+    return e;
 }
 
 int vfs_canon(char *out, const char *cwd, const char *path) {
@@ -70,7 +102,7 @@ static int real_path(char *out, const char *path, bool write) {
     if (home && strlen(p->cred.home) + strlen(path + 5) >= PATH_MAX) return -ENAMETOOLONG;
     strlcpy(out, home ? p->cred.home : path, PATH_MAX);
     if (home) strlcat(out, path + 5, PATH_MAX);
-    if (!(p->cred.deny & DENY_FILES) || strncmp(out, "/users/", 7)) return 0;
+    if (!(p->cred.deny & DENY_FILES) || (strncmp(out, "/users/", 7) && strncmp(out, "/volumes/", 9))) return 0;
     size_t n = strlen(p->confine), h = strlen(p->cred.home), g = strlen(p->ground);
     if (n && !strncmp(out, p->confine, n) && (out[n] == '/' || !out[n])) return 0;
     if (*p->granted && !strcmp(out, p->granted)) return 0;
@@ -95,12 +127,14 @@ static struct fs *fs_for(const char *path, const char **rest) {
 /* Walk to an inode (referenced). With `last` set, stop at the parent and return the final name. */
 static int walk(struct fs *fs, const char *rest, struct inode **out, const char **last) {
     struct inode *i = fs->root;
+    if (fs->gone) return -ENOENT;
     inode_ref(i);
     while (*rest) {
         char name[NAME_MAX + 1];
         size_t l = 0;
         while (rest[l] && rest[l] != '/') l++;
         if (i->type != FT_DIR) { inode_put(i); return -ENOTDIR; }
+        if (fs->moving && i->ino == fs->moving) { inode_put(i); return -EINVAL; }
         if (!may(i, S_IX)) { inode_put(i); return -EACCES; }
         if (last && !rest[l]) { *last = rest; *out = i; return 0; }
         memcpy(name, rest, l);
@@ -156,9 +190,9 @@ void file_put(struct file *f) {
     if (f->ops && f->ops->release) f->ops->release(f);
     if (f->inode) {
         struct fs *fs = f->inode->fs;
-        mutex_lock(&fs->lock);
+        fs_lock(fs);
         inode_put(f->inode);
-        mutex_unlock(&fs->lock);
+        fs_unlock(fs);
     }
     kfree(f);
 }
@@ -171,7 +205,7 @@ int vfs_open(const char *given, u32 flags, struct file **out) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i = NULL;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, rest, &i, NULL);
     bool made = false;
     if (!e && (flags & O_CREAT) && (flags & O_EXCL)) { inode_put(i); e = -EEXIST; }
@@ -198,7 +232,7 @@ int vfs_open(const char *given, u32 flags, struct file **out) {
         if (e) inode_put(i);
         else { f->inode = i; *out = f; }
     }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 
@@ -207,10 +241,10 @@ ssize_t file_read(struct file *f, void *buf, size_t n) {
     if (f->ops) return f->ops->read ? f->ops->read(f, buf, n) : -EINVAL;
     if (f->type != FT_FILE) return -EISDIR;
     struct fs *fs = f->inode->fs;
-    mutex_lock(&fs->lock);
-    ssize_t r = fs->ops->read(f->inode, buf, n, f->pos);
+    fs_lock(fs);
+    ssize_t r = fs->gone ? -EIO : fs->ops->read(f->inode, buf, n, f->pos);
     if (r > 0) f->pos += (u64)r;
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return r;
 }
 ssize_t file_write(struct file *f, const void *buf, size_t n) {
@@ -218,11 +252,11 @@ ssize_t file_write(struct file *f, const void *buf, size_t n) {
     if (f->ops) return f->ops->write ? f->ops->write(f, buf, n) : -EINVAL;
     if (f->type != FT_FILE) return -EISDIR;
     struct fs *fs = f->inode->fs;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     if (f->flags & O_APPEND) f->pos = f->inode->size;
-    ssize_t r = fs->ops->write(f->inode, buf, n, f->pos);
+    ssize_t r = fs->gone ? -EIO : fs->ops->write(f->inode, buf, n, f->pos);
     if (r > 0) { f->pos += (u64)r; f->inode->mtime = realtime(); }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return r;
 }
 i64 file_seek(struct file *f, i64 off, int whence) {
@@ -241,9 +275,9 @@ int file_stat(struct file *f, struct stat *st) {
 int file_readdir(struct file *f, struct dirent *d) {
     if (f->type != FT_DIR) return -ENOTDIR;
     struct fs *fs = f->inode->fs;
-    mutex_lock(&fs->lock);
-    int r = fs->ops->readdir(f->inode, &f->pos, d);
-    mutex_unlock(&fs->lock);
+    fs_lock(fs);
+    int r = fs->gone ? -EIO : fs->ops->readdir(f->inode, &f->pos, d);
+    fs_unlock(fs);
     return r;
 }
 int file_poll(struct file *f) { return f->ops && f->ops->poll ? f->ops->poll(f) : POLLIN | POLLOUT; }
@@ -257,10 +291,10 @@ int vfs_stat(const char *given, struct stat *st) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, rest, &i, NULL);
     if (!e) { fill_stat(i, st); inode_put(i); }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 int vfs_mkdir(const char *given) {
@@ -271,7 +305,7 @@ int vfs_mkdir(const char *given) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *dir, *i;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, rest, &dir, &name);
     if (e == -EBUSY) e = -EEXIST;
     if (!e) {
@@ -283,7 +317,7 @@ int vfs_mkdir(const char *given) {
         }
         inode_put(dir);
     }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 static int removable(struct inode *dir, const char *name, bool maybe) { /* maybe: it is fine when there is no such thing */
@@ -304,13 +338,13 @@ int vfs_unlink(const char *given, bool want_dir) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *dir;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, rest, &dir, &name);
     if (!e) {
         if (!(e = removable(dir, name, false))) e = fs->ops->unlink ? fs->ops->unlink(dir, name, want_dir) : -EROFS;
         inode_put(dir);
     }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 int vfs_rename(const char *given, const char *given_to) {
@@ -332,17 +366,25 @@ int vfs_rename(const char *given, const char *given_to) {
     e = 0;
     if (!strcmp(from, to)) goto out;
     struct inode *d1, *d2;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, r1, &d1, &n1);
     if (!e) {
-        e = walk(fs, r2, &d2, &n2);
+        struct inode *s;
+        char name[NAME_MAX + 1];
+        strlcpy(name, n1, sizeof name);
+        if (!(e = fs->ops->lookup(d1, name, &s))) { /* its path need not begin the same: some do not care about capital letters */
+            if (s->type == FT_DIR) fs->moving = s->ino;
+            e = walk(fs, r2, &d2, &n2);
+            fs->moving = 0;
+            inode_put(s);
+        }
         if (!e) {
             if (!(e = removable(d1, n1, false)) && !(e = removable(d2, n2, true))) e = fs->ops->rename ? fs->ops->rename(d1, n1, d2, n2) : -EROFS;
             inode_put(d2);
         }
         inode_put(d1);
     }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
 out:
     kfree(from);
     return e;
@@ -355,18 +397,18 @@ int vfs_truncate(const char *given, u64 size) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = walk(fs, rest, &i, NULL);
     if (!e) { e = i->type != FT_FILE ? -EISDIR : !may(i, S_IW) ? -EACCES : fs->ops->truncate(i, size); inode_put(i); }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 int file_truncate(struct file *f, u64 size) {
     if ((f->flags & O_ACCMODE) == O_RDONLY || f->ops || f->type != FT_FILE) return -EINVAL;
     struct fs *fs = f->inode->fs;
-    mutex_lock(&fs->lock);
-    int e = fs->ops->truncate(f->inode, size);
-    mutex_unlock(&fs->lock);
+    fs_lock(fs);
+    int e = fs->gone ? -EIO : fs->ops->truncate(f->inode, size);
+    fs_unlock(fs);
     return e;
 }
 int vfs_statfs(const char *given, struct statfs *out) {
@@ -378,9 +420,9 @@ int vfs_statfs(const char *given, struct statfs *out) {
     if (!fs) return -ENOENT;
     memset(out, 0, sizeof *out);
     strlcpy(out->type, fs->name, sizeof out->type);
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     e = fs->ops->statfs ? fs->ops->statfs(fs, out) : 0;
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 int vfs_sync(void) {
@@ -388,9 +430,9 @@ int vfs_sync(void) {
     for (int i = 0; i < nmounts; i++) {
         struct fs *fs = mounts[i].fs;
         if (!fs->ops->sync) continue;
-        mutex_lock(&fs->lock);
+        fs_lock(fs);
         int e = fs->ops->sync(fs);
-        mutex_unlock(&fs->lock);
+        fs_unlock(fs);
         if (e) r = e;
     }
     return r;
@@ -404,7 +446,7 @@ int vfs_chown(const char *given, u32 uid, u32 gid, u32 mode) {
     struct fs *fs = fs_for(path, &rest);
     if (!fs) return -ENOENT;
     struct inode *i;
-    mutex_lock(&fs->lock);
+    fs_lock(fs);
     if (!(e = walk(fs, rest, &i, NULL))) {
         struct owner o = {uid == ~0u ? i->own.uid : uid, gid == ~0u ? i->own.gid : gid, mode == ~0u ? i->own.mode : mode & 07777};
         if (!is_system() && (i->own.uid != self()->cred.uid || o.uid != i->own.uid || (o.gid != i->own.gid && o.gid != self()->cred.gid) || o.mode & S_SETUID)) e = -EPERM;
@@ -412,7 +454,7 @@ int vfs_chown(const char *given, u32 uid, u32 gid, u32 mode) {
         else { if (uid != ~0u && mode == ~0u) o.mode &= ~(u32)S_SETUID; if (!(e = fs->ops->chown(i, &o))) i->own = o; }
         inode_put(i);
     }
-    mutex_unlock(&fs->lock);
+    fs_unlock(fs);
     return e;
 }
 int vfs_program(const char *path, u8 **data, size_t *size, struct owner *own) {

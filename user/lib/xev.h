@@ -112,6 +112,11 @@ int  thread_start(struct thread *t, void (*fn)(void *), void *arg);
 void thread_join(struct thread *t);
 struct mutex { volatile u32 v; };
 void mutex_lock(struct mutex *m);
+int  volume_find(const char *what, struct volumeinfo *out); /* "usb0p1", its label or folder, or a file in it; 0 or an error */
+int  volumes_get(struct volumeinfo *out, int max); /* what is on sticks and cards */
+int  volumes_mine(struct volumeinfo *out, int max); /* only those that are mounted and belong to this user */
+size_t volume_part(const char *path);       /* how much of a path is the place of a volume, "/volumes/STICK"; 0: it is not on one */
+int  volume_eject(const char *what, bool force); /* as for volume_find; -EBUSY: files are open */
 void mutex_unlock(struct mutex *m);
 
 /* ---- memory ---- */

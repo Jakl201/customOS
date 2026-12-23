@@ -147,6 +147,20 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *The last full run* had 5519 of 5520 checks passed. The failure is the scheduler test under full emulation (`kernel_tcg`): a delay of 52 ms with 40 allowed, while four other machines were running. Alone, the group passed five times out of five, and the kernel differs from version 0.7 only in its version number. The same was seen with version 0.7.
    - *Not tested:* the official test suite of Lua, whole foreign games in WAD files, and how the game feels on a real computer.
 
+### All processor cores
+
+   - *One lock.* Until now the kernel relied on running on one core. It still runs on one at a time, and whoever enters takes a lock; programs run on all cores. This keeps every assumption that is written into the kernel, and a program that calculates does not notice the lock.
+   - *What had to change* was what several cores see at the same time without entering the kernel: translations of addresses that a core remembers, the timer, the clock, the choice of the next thread, and the way a program is stopped while it runs somewhere else.
+   - *Tests* run with two cores from now on, `cores` with up to eight.
+
+### Sticks, cards and drives at USB
+
+   - *Who mounts.* The kernel only finds out what is on a stick. The desktop asks for it to be mounted, so it belongs to the user who sits there, and nothing happens while the screen is locked.
+   - *A model that pulls the plug.* The model of the controller got sticks that answer wrongly, late or not at all, and that disappear in the middle of a transfer. It found three faults: a stick that had been ejected appeared again, an answer about an error that belonged to the command before, and packets that were counted wrongly after a timeout.
+   - *Written twice.* `tools/fatkit.py` knows the four formats as well, and was written from the specifications without a look at the driver. Every test ends with its examination of the stick, and with a comparison with what should be there.
+   - *A test that was too old.* In `live_usb` three devices are unplugged, and the test counted three messages. The stick the system was started from has a driver now and says goodbye as well.
+   - *Not tested:* real sticks, and drives larger than those in the tests.
+
 ### Not explained yet
 
 - QEMU prints `Ignoring request for interrupt vector 0` once per start under WHPX. No effect was seen. It is not known whether the firmware or the kernel causes it.

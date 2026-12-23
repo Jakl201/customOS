@@ -149,7 +149,7 @@ static int from_session(struct node *up, const char *path, bool fresh, int depth
     int fd = open(path, O_RDONLY | O_DIRECTORY), e = 0, r = 0;
     if (fd < 0) return fd == -ENOENT && depth ? 0 : fail(F_FILE, path);
     while (!e && (r = readdir(fd, &d)) == 1) {
-        if (!strcmp(d.name, ".") || !strcmp(d.name, "..") || (!up->up && (!strcmp(d.name, "tmp") || !strcmp(d.name, "dev") || !strcmp(d.name, "run")))) continue;
+        if (!strcmp(d.name, ".") || !strcmp(d.name, "..") || (!up->up && (!strcmp(d.name, "tmp") || !strcmp(d.name, "dev") || !strcmp(d.name, "run") || !strcmp(d.name, "volumes")))) continue;
         if ((!strcmp(path, "/apps") && !strcmp(d.name, "installer")) || (!strcmp(path, "/sys") && !strcmp(d.name, "boot"))) continue;
         struct node *n = fresh ? NULL : child(up, d.name);
         path_join(p, sizeof p, path, d.name);

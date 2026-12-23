@@ -6,11 +6,11 @@ About 26,100 lines of C with some x86-64 assembly, and 5,600 lines of Python for
 |---|---|
 | `boot/` | UEFI loader and `boot.cfg` |
 | `include/xevyron/` | Definitions shared by loader, kernel, programs and tools: system calls, disk format, boot hand-off |
-| `kernel/arch` | CPU setup, interrupts, ACPI, firmware services, remapping units, timers, entry code |
+| `kernel/arch` | CPU setup, starting the other cores, interrupts, ACPI, firmware services, remapping units, timers, entry code |
 | `kernel/mm` | Physical pages, page tables, kernel heap |
 | `kernel/core` | Scheduler, processes, system calls, IPC, terminals, log, self-tests |
-| `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice), virtio-input |
-| `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, memory file system, drives and partitions; network stack |
+| `kernel/drivers` | Drives (SATA through AHCI, NVMe, Intel VMD), network adapters (Intel e1000e family, I219), framebuffer, Intel HD Audio, PCI, PS/2, RAM disk, serial, USB (xHCI, hubs, keyboards and mice, sticks and drives), virtio-input |
+| `kernel/fs`, `kernel/net` | Virtual file system, NovaFS, FAT and exFAT, memory file system, drives, partitions and volumes that come and go; network stack |
 | `user/lib` | C library and POSIX, maths, HTTP and DNS, sound, accounts, applications and packages, debugger, projects, recognition of what is on a drive; drawing, text, icons, wallpapers, toolkit |
 | `third_party` | Libraries of other projects, unchanged, with their licences; `config` holds what was set for Xevyron OS |
 | `user/bin`, `user/apps` | Commands, among them the compiler `xcc`; desktop, applications, Studio and installer |
@@ -38,7 +38,8 @@ Words in `boot.cfg`, separated by spaces:
 | `sum=1a2b3c4d` | Checksum of `root.img`, to notice a damaged stick |
 | `root=GUID` | Mount the partition with this GUID as `/`. Written by the installer. |
 | `verbose` | Show the messages of the kernel, as the key `V` does |
-| `safe` | Start without the drivers for network and sound, as the key `S` does |
+| `safe` | Start on one core and without the drivers for network and sound, as the key `S` does |
+| `cpus=4` | Use at most this many processor cores |
 | `swap-colours` | Red and blue the other way round, for firmware that names them wrongly |
 | `timer=hpet`, `acpi`, `pit` or `cpu` | Measure the time with this clock only |
 | `x2apic` | Use the newer mode of the interrupt controller, even if the firmware did not switch it on |
@@ -106,7 +107,10 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 ## Processes and scheduling
 
 - The scheduler has four priority levels. A thread that uses up its time slice moves down, one that pauses for 4 ms or more returns to its base level, and every 800 ms all are lifted back so none starves. A program's slices grow from 8 ms to 40 ms on the way down; the timer runs at 250 Hz.
-- **One processor, and the kernel is not preemptible.** Switches happen when returning to a program or when a thread waits. Kernel data therefore needs no locks unless code sleeps while using it. The price is that long loops in the kernel delay everything, and that several processors would need a new locking design.
+- **Programs run on all cores, the kernel on one at a time.** Whoever enters the kernel takes one lock and gives it back on the way out (`smp.c`). The kernel is not preemptible: switches happen when returning to a program or when a thread waits. So everything that was written for one core stays right, and data needs no locks unless code sleeps while using it. The price is that programs which do little but call the kernel wait for each other. The alternative, a lock for every part of the kernel, is much more code that can go wrong in ways tests rarely show, and can still come step by step.
+- **Cores and threads.** There is one queue for all cores, so none has nothing to do while threads wait. A thread goes back to the core it was on if that one is free. A core that wakes a thread interrupts another one that is idle or does something less important. Cores without work sleep, without a timer.
+- **Memory of a program on several cores.** Each core remembers translations of addresses. When a page is taken away, the cores that run the same program are told and answer before the page is used for something else.
+- **Starting the cores.** The ACPI tables list them. Each begins in 16-bit code below 1 MB, a copy of which the kernel puts there. A core that does not answer is left out. The key `S` starts with one core only.
 - Programs enter the kernel with `SYSCALL`. A crash in a program ends that program only.
 - Programs are static ELF files. `spawn` starts a program directly; there is no `fork`, so no copy-on-write is needed.
 
@@ -141,6 +145,14 @@ A program with `S_SETUID` does not become its owner when anything is denied to t
 - `xhci.c` runs the controller. Driver and controller exchange blocks of 16 bytes through rings in memory. If the controller reports a failure, it is started again, up to five times.
 - `usb.c` finds out what was plugged in, also behind hubs, and cleans up when something is pulled out. One thread per controller does this and may wait. A device that does not answer correctly is tried several times and then switched off, so that it cannot disturb its neighbours.
 - `usb_hid.c` reads the description that keyboards and mice give of their reports. That is why wheels, additional buttons and keyboards with unusual reports work. Reports arrive in the interrupt handler.
+- `usb_disk.c` talks to sticks, drives and card readers with the commands of SCSI disks. Whoever reads or writes does so in his own thread; only the thread of the controller puts things right after an error. A device can be pulled out at any moment. Everybody who waits for it then gets an error, and the last one frees the memory.
+
+### Sticks and drives
+
+- **The kernel looks, the desktop mounts.** `volumes.c` finds out what is on a stick. Only when somebody who sits at the computer asks for it, the volume appears in `/volumes` and belongs to this user. The desktop does it by itself for everything new, but not while the screen is locked. Until something is written to a volume, nothing on it changes.
+- **`fat.c` reads and writes FAT12, FAT16, FAT32 and exFAT.** They are what sticks and cards come with, and Windows, macOS and Linux read them too. Every value on a stick can be wrong, so every one is checked: chains that go in circles, sizes that cannot be, folders inside themselves.
+- **Pulled out without asking.** What changes is written after a second at the latest, first the contents of files, then the table, then the folders. A mark on the volume tells other systems when there was no time for that. The desktop says which stick was missing something.
+- **The stick the system was started from** is not shown and cannot be written to.
 
 The devices connected to the model described below misbehave on purpose: they answer slowly or not at all, describe themselves with nonsense, or disappear in the middle of a question.
 
@@ -273,7 +285,9 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 - **Installation** (`tools/test_install.py`): complete installations on SATA and NVMe drives, then a start from the drive without the stick. The volumes are checked from outside, file by file. Other drives have to be the same byte for byte afterwards. Further tests let the drive fail at every stage, damage the stick, change files during the installation and look at drives with everything other systems leave there.
 - **Users and applications** (`tools/test_users.py`, `tools/test_apps.py`): what somebody without rights tries is refused, by the command line, by the desktop and by an application that was not given a permission.
 - **Development** (`tools/test_developer.py`): compiler, debugger, projects and Studio; all templates and examples are built and used; the C library with one program from two compilers; numbers against a calculation with 60 digits.
-- **Models** (`usb_model`, `nic_model`, `disk_model`, `program_model`): 13 scenes for USB, 88 for the network adapters, 158 for drives and 29 for the installer with the strict models described above, without a virtual machine.
+- **Models** (`usb_model`, `nic_model`, `disk_model`, `program_model`): 19 scenes for USB, 88 for the network adapters, 158 for drives and 29 for the installer with the strict models described above, without a virtual machine.
+- **Several cores** (`cores`): programs and threads on two to eight cores that share memory, take it away from each other, end each other and wake each other. All other tests run with two cores.
+- **USB sticks** (`tools/test_usb.py`): all four formats at three kinds of controllers; long series of random changes that are compared with what should be on the stick; names in all languages, full sticks, sticks that are pulled out at every moment, damaged ones. `tools/fatkit.py` makes the sticks and examines them afterwards; it was written separately from the driver.
 - **Network** (`net_*`): downloads with three kinds of adapters, a cable that is pulled out and plugged in, and a router made for the tests that is slow, refuses addresses or falls silent.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
 - **Fuzz tests** make random system calls with hostile arguments and start damaged programs.

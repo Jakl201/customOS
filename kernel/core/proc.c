@@ -29,6 +29,8 @@ static void user_thread_main(void *arg) {
     r.ss = SEL_UDATA;
     r.rflags = RFLAGS_IF | 2;
     if (current->proc->killed) thread_exit();
+    cli();
+    kernel_unlock();
     enter_user(&r);
 }
 
@@ -170,6 +172,15 @@ bool proc_may_control(const struct proc *p) { return is_system() || (current->pr
 
 /* ---- stopping and debugging ---- */
 static void resume(struct proc *p) { p->stopped = p->stop_asked = false; wq_wake_all(&p->resume); }
+/* Threads that are in their program on other cores stop as well, when they look into the kernel. The debugger hears nothing before that. */
+static void settle(struct proc *p) {
+    for (int i = 0; i < 100; i++) {
+        bool any = false;
+        for (struct thread *t = p->threads; t; t = t->pnext) if (t != current && t->state == T_RUNNING) { any = true; thread_interrupt(t); }
+        if (!any) return;
+        wq_wait_io(NULL, now_ns() + 1000000);
+    }
+}
 /* A thread that is about to go back to its program waits here for as long as its process is stopped. */
 void proc_stop_here(struct regs *r, u32 kind, int vec, u64 addr) {
     struct proc *p = current->proc;
@@ -181,6 +192,7 @@ void proc_stop_here(struct regs *r, u32 kind, int vec, u64 addr) {
     if (!p->killed && (kind || p->stop_asked)) {
         p->stop_asked = false;
         p->stopped = true;
+        settle(p);
         if (p->tracer) {
             if (!kind) kind = p->nthreads == 1 && r->rip == current->uentry ? DBG_STARTED : DBG_STOPPED;
             p->event = (struct dbgevent){.kind = kind, .tid = (u32)current->tid, .vec = vec, .addr = addr, .err = r->err};
@@ -334,7 +346,7 @@ void proc_thread_gone(struct thread *t) {
     }
     cli();
     t->proc = NULL;
-    write_cr3(kernel_pml4);
+    cpu_load_space(kernel_pml4);
     vmspace_destroy(p->vm);
     p->vm = NULL;
     p->cpu_ns += now_ns() - t->last_in;
@@ -409,9 +421,10 @@ int futex_wait(u64 uaddr, u32 val, u64 timeout) {
 int futex_wake(u64 uaddr, int n) {
     int woken = 0;
     u64 f = irq_save();
-    for (struct thread *t = futex_q.head; t && woken < n; t = t->qnext)
-        if (t->futex == uaddr && t->proc == current->proc) { t->futex = 0; woken++; }
-    if (woken) wq_wake_all(&futex_q);
+    for (struct thread *t = futex_q.head, *next; t && woken < n; t = next) { /* nobody else: who is awake for a moment for nothing would miss the next call */
+        next = t->qnext;
+        if (t->futex == uaddr && t->proc == current->proc) { t->futex = 0; woken++; wq_wake_thread(&futex_q, t); }
+    }
     irq_restore(f);
     return woken;
 }

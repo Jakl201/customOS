@@ -46,7 +46,7 @@ static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
         if (r <= 0) break;
         done += r;
         if ((size_t)r < c || (!write && f->type != FT_FILE && f->type != FT_DISK)) break; /* short transfer: report it */
-        if (need_resched) yield(); /* gigabytes must not keep everybody else waiting */
+        if (need_resched) yield(); else kernel_breathe(); /* gigabytes must not keep everybody else waiting */
         if (current->proc->killed) break;
     }
     if (k != small) kfree(k);
@@ -205,6 +205,23 @@ static i64 two_fds(int e, struct file *a, struct file *b, u64 u) {
     fd[1] = fd_install(b);
     if (fd[1] < 0) { file_put(a); current->proc->fds[fd[0]] = NULL; return fd[1]; }
     return copy_to_user((void *)u, fd, sizeof fd);
+}
+
+static i64 sys_volume(int op, u64 u, u64 x) {
+    char name[16];
+    if (op == VOLUME_CHANGED) return volumes_changed;
+    if (op == VOLUME_LOST) return volumes_lost;
+    if (denied(DENY_FILES) || (op != VOLUME_LIST && denied(DENY_SYSTEM))) return -EPERM;
+    if (op == VOLUME_LIST) {
+        struct volumeinfo *k = kzalloc(16 * sizeof *k);
+        int n = k ? volumes_list(k, (int)MIN(x, 16ul)) : -ENOMEM;
+        if (n > 0 && copy_to_user((void *)u, k, (size_t)n * sizeof *k)) n = -EFAULT;
+        kfree(k);
+        return n;
+    }
+    int e = strncpy_from_user(name, (char *)u, sizeof name);
+    if (e < 0) return e;
+    return op == VOLUME_MOUNT ? volume_mount(name, (i32)x) : op == VOLUME_EJECT ? volumes_eject(name, x & 1) : -EINVAL;
 }
 
 static i64 sys_disk(int op, u64 u, u64 max) {
@@ -408,6 +425,11 @@ static i64 dispatch(struct regs *r) {
         return e ? e : (i64)n;
     }
     case SYS_hwinfo: { struct hwinfo hw; machine_info(&hw); return copy_to_user((void *)a, &hw, sizeof hw); }
+    case SYS_cpuload: {
+        u64 idle[MAX_CPUS];
+        for (int i = 0; i < cpus_online; i++) idle[i] = sched_cpu_idle_ns(i);
+        return copy_to_user((void *)a, idle, MIN(b, (u64)cpus_online) * 8) ? -EFAULT : cpus_online;
+    }
     case SYS_settime: return is_system() ? realtime_set((i64)a) : -EPERM;
     case SYS_audio: {
         struct audioinfo ai;
@@ -419,6 +441,7 @@ static i64 dispatch(struct regs *r) {
         return copy_to_user((void *)b, &ai, sizeof ai);
     }
     case SYS_disk: return sys_disk((int)a, b, c);
+    case SYS_volume: return sys_volume((int)a, b, c);
     case SYS_cred: return copy_to_user((void *)a, &current->proc->cred, sizeof current->proc->cred);
     case SYS_chmod: return (e = upath(path, a)) ? e : vfs_chown(path, ~0u, ~0u, (u32)b);
     case SYS_chown: return (e = upath(path, a)) ? e : vfs_chown(path, (u32)b, (u32)c, ~0u);
@@ -473,9 +496,12 @@ static i64 dispatch(struct regs *r) {
     return -ENOSYS;
 }
 
-void syscall_dispatch(struct regs *r) {
+void syscall_dispatch(struct regs *r) { /* interrupts are off, before and after */
+    kernel_lock();
+    sti();
     nsyscalls++;
     r->rax = (u64)dispatch(r);
     cli();
     return_to_user_work(r);
+    kernel_unlock();
 }

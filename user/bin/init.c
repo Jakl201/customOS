@@ -66,17 +66,10 @@ static void service_ended(struct service *s, int status) {
         s->wanted = false;
     }
 }
-static bool from_system(int pid) {
-    static struct procinfo p[256];
-    int n = (int)SC(proclist, p, 256);
-    for (int i = 0; i < n; i++) if (p[i].pid == pid) return !p[i].uid;
-    return false;
-}
 static void requests(void) {
     struct msg m;
     while (!port_recv(P.fd, &m, 0)) {
         m.s[sizeof m.s - 1] = 0;
-        if (!from_system(m.pid)) continue;
         if (m.type == INIT_RELOAD) services_load();
         for (int i = 0; i < nsv; i++) if (!strcmp(sv[i].name, m.s)) {
             if (m.type == INIT_START || m.type == INIT_RESTART) sv[i].fails = 0;
@@ -196,7 +189,7 @@ int main(void) {
     if (conf_get(CONFIG_SYSTEM, "keymap", v, sizeof v)) SC(keymap, !strcmp(v, "de") ? KEYMAP_DE : KEYMAP_US);
     clock_apply();
     chdir("/home");
-    if (port_open(&P, INIT_PORT, PORT_EXITS)) printf("init: there is another one\n");
+    if (port_open(&P, INIT_PORT, PORT_EXITS | PORT_SYSTEM)) printf("init: there is another one\n");
     services_load();
     gui = !(cmd && strstr(cmd, "nogui")) && !stat("/apps/desktop", &st);
     serial_start();

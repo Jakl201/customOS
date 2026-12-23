@@ -104,7 +104,7 @@ What they need, and whether it is there:
 | Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
 | Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | PNG, JPEG, BMP and WAV |
 | Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
-| Several processor cores | useful | useful | nearly necessary | one core is used |
+| Several processor cores | useful | useful | nearly necessary | programs and threads use all of them |
 | Size of the volume and number of files | some 100 MB | some 100 MB | some 100 MB | 256 MB in the image for QEMU, 32,768 files |
 
 Even with all of that they would be compiled on another computer: their build needs Python, Meson or `mach`, CMake and several gigabytes of memory.
@@ -118,6 +118,6 @@ Each step is useful by itself, and each can be tested.
 3. **C++:** `libunwind`, `libc++abi` and `libc++` from LLVM, compiled with `tools/xevcc.py` extended by C++. Exceptions need `.eh_frame`, which the linker script drops today.
 4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
 5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
-6. **Several cores, TLS, Rust with a target for Xevyron OS**, a policy for generated code: the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
+6. **TLS, Rust with a target for Xevyron OS**, a policy for generated code: the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
 
 What makes these ports hard is not the window system but the hundred libraries below them. For this reason the C library, the package format and the permissions came first.

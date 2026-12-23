@@ -86,9 +86,49 @@ extern struct cpu_info cpu;
 static inline void user_access_begin(void) { if (cpu.smap) __asm__ volatile("stac" ::: "memory"); }
 static inline void user_access_end(void)   { if (cpu.smap) __asm__ volatile("clac" ::: "memory"); }
 
-void gdt_init(void);
+/* ---- one core ---- */
+#define MAX_CPUS 64
+#define IST_STACK 8192
+struct thread;
+struct tss { u32 r0; u64 rsp[3], r1, ist[7], r2; u16 r3, iomap; } PACKED;
+struct percpu {                                 /* reachable through GS while in the kernel; the first places are known to entry.asm */
+    u64 kstack, user_rsp;
+    struct percpu *self;
+    struct thread *cur;
+    struct thread *idle;
+    u32 id, apic;                               /* counted from 0, the one that has started the computer; its number in the hardware */
+    volatile bool online, resched, flush;       /* flush: another core waits until this one has forgotten its addresses */
+    bool locked, timer_off;                     /* locked: it is in the kernel, and nobody else is */
+    u64 pml4, table_seen;
+    i64 tsc_shift;
+    struct percpu *twin;                        /* another thread of the same core */
+    u8 *ist;
+    struct tss tss;
+    u64 gdt[7];
+};
+extern struct percpu *cpus[MAX_CPUS];
+extern int cpus_online;
+static inline struct percpu *this_cpu(void) { struct percpu *c; __asm__ volatile("movq %%gs:16, %0" : "=r"(c)); return c; }
+static inline struct thread *this_thread(void) { struct thread *t; __asm__ volatile("movq %%gs:24, %0" : "=r"(t)); return t; }
+
+void gdt_init(struct percpu *c);                /* NULL: the first one */
 void idt_init(void);
+void idt_load(void);
 void cpu_init_features(void);
+void cpu_init_registers(void);                  /* what every core needs */
 void cpu_init_syscall(void);
 void cpu_set_kernel_stack(u64 rsp);
 void syscall_entry(void);
+
+/* smp.c */
+void smp_start(void);
+void kernel_lock(void);                         /* both with interrupts off */
+void kernel_unlock(void);
+void kernel_breathe(void);
+void cpu_kick(struct percpu *c);                /* it shall look whether there is something to do */
+void cpu_load_space(u64 pml4);
+void tlb_answer(void);
+void tlb_flush_space(u64 pml4);
+void tlb_kernel_changed(void);
+void cpu_halt_others(void);
+extern volatile bool cpus_halted;

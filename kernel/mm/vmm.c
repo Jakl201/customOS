@@ -42,8 +42,10 @@ bool vmm_map(phys_t pml4, u64 va, phys_t pa, u64 flags) {
     u64 *e = walk(pml4, va, true);
     if (!e) return false;
     if (!cpu.nx) flags &= ~PTE_NX;
+    bool other = *e & PTE_P && va >= USER_TOP;
     *e = pa | flags | PTE_P;
     invlpg(va);
+    if (other) tlb_kernel_changed();
     return true;
 }
 phys_t vmm_unmap(phys_t pml4, u64 va) {
@@ -52,6 +54,7 @@ phys_t vmm_unmap(phys_t pml4, u64 va) {
     phys_t pa = *e & PTE_ADDR;
     *e = 0;
     invlpg(va);
+    if (va >= USER_TOP) tlb_kernel_changed(); /* for addresses of programs the caller tells the other cores, once for all pages */
     return pa;
 }
 u64 vmm_lookup(phys_t pml4, u64 va) {
@@ -255,12 +258,14 @@ static u64 skip_unmapped(phys_t pml4, u64 a, u64 end) {
     return end;
 }
 
+/* The pages are free then, but nobody can get them before the kernel is left or somebody else is let in; until then all cores know it. */
 static void vma_release(struct vmspace *vs, struct vma *v, u64 s, u64 e) {
     for (u64 a = s; a < e; a += PAGE_SIZE) {
         if ((a == s || !(a & ((1ull << 21) - 1))) && (a = skip_unmapped(vs->pml4, a, e)) >= e) break;
         phys_t p = vmm_unmap(vs->pml4, a);
         if (p && v->kind == VMA_ANON) { pmm_free(p); vs->anon_pages--; }
     }
+    tlb_flush_space(vs->pml4);
 }
 
 int vm_unmap(struct vmspace *vs, u64 addr, size_t size) {
@@ -312,6 +317,7 @@ bool vm_fault(struct vmspace *vs, u64 addr, u64 err) {
     if (err & 1) return false;                         /* protection violation, not a missing page */
     if ((err & 2) && !(v->prot & VMA_W)) return false;
     if ((err & 16) && !(v->prot & VMA_X)) return false;
+    if (vmm_lookup(vs->pml4, addr)) return true;       /* another thread needed it at the same moment and was first */
     phys_t p = pmm_alloc_zero();
     if (!p) { klog("vm: out of memory\n"); return false; }
     if (!vmm_map(vs->pml4, addr & ~PAGE_MASK, p, pte_flags(v->prot))) { pmm_free(p); return false; }

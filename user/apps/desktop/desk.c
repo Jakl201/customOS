@@ -6,7 +6,7 @@
 #define CH 98
 static struct layer bg;
 static struct icon { char path[PATH_MAX], name[NAME_MAX + 1]; u32 type; bool sel; } *ic;
-static int n, own;                      /* own: the first ones are no files, they always stay: the volume and, in a live system, the installer */
+static int n, own;                      /* own: the first ones are no files: the system, sticks and, in a live system, the installer */
 static bool band;                       /* rubber band selection */
 static int bx, by, pressed = -1;
 static struct panel name_p;
@@ -31,15 +31,19 @@ void desk_reload(void) {
     if (k < 0) k = 0;
     u64 sum = (u64)k;
     for (int i = 0; i < k; i++) for (const char *p = l[i].name; *p; p++) sum = sum * 31 + (u8)*p;
+    static struct volumeinfo vol[16];
+    int nv = volumes_mine(vol, (int)ARRAY_LEN(vol));
+    for (int i = 0; i < nv; i++) sum = sum * 31 + vol[i].number;
     if (k == had && (i64)sum == seen) { if (k) free(l); return; }
     had = k; seen = (i64)sum;
     free(ic);
-    ic = calloc((size_t)k + 2, sizeof *ic);
+    ic = calloc((size_t)(k + nv) + 2, sizeof *ic);
     n = 0;
     if (!ic) return;
     struct hwinfo hw;
     ic[n++] = (struct icon){.path = "/", .name = "Xevyron OS", .type = FT_DIR};
     if (!SC(hwinfo, &hw) && hw.live) ic[n++] = (struct icon){.path = INSTALLER, .name = "Install to Disk", .type = FT_FILE};
+    for (int i = 0; i < nv; i++) { strlcpy(ic[n].path, vol[i].path, PATH_MAX); strlcpy(ic[n].name, path_base(vol[i].path), sizeof ic->name); ic[n++].type = FT_DIR; }
     own = n;
     for (int i = 0; i < k; i++) { path_join(ic[n].path, PATH_MAX, DIR, l[i].name); strlcpy(ic[n].name, l[i].name, sizeof ic->name); ic[n++].type = l[i].type; }
     if (k) free(l);
@@ -85,11 +89,37 @@ static void select(int i, bool add) {
 void desk_unselect(void) { bool any = false; for (int i = 0; i < n; i++) any |= ic[i].sel; if (any) select(-1, false); }
 static int selected(void) { for (int i = 0; i < n; i++) if (ic[i].sel) return i; return -1; }
 bool desk_has(struct layer *l) { return l == &bg; }
+static struct { struct thread th; bool on; char *list; int err; } copy; /* from a stick: that can take long */
+static void copy_all(void *arg) {
+    char to[PATH_MAX], path[PATH_MAX];
+    const char *l = copy.list;
+    while (!copy.err && next_path(&l, path, sizeof path)) {
+        unique_path(to, sizeof to, DIR, path_base(path));
+        if ((copy.err = copy_tree(path, to))) remove_tree(to); /* rather nothing than half of it */
+    }
+}
+static void copy_done(void) {
+    if (copy.th.done == 1) thread_join(&copy.th);
+    copy.on = false;
+    if (copy.err) toast("Not everything was copied", error_text(copy.err));
+    desk_reload();
+}
+void desk_finish(void) { while (copy.on && !copy.th.done) sleep_ms(20); if (copy.on) copy_done(); }
+static bool copy_start(const char *paths) {
+    if (copy.on) { toast("The Desktop is still copying", "Try again when that is finished."); return false; }
+    free(copy.list);
+    copy.list = strdup(paths);
+    copy.err = copy.list ? 0 : -ENOMEM;
+    copy.on = true;
+    if (thread_start(&copy.th, copy_all, NULL) < 0) { copy_all(NULL); copy.th.done = 2; }
+    return true;
+}
 bool desk_drop(const char *paths) {
     char to[PATH_MAX], path[PATH_MAX];
     size_t d = strlen(DIR);
     int e = 0;
     mkdir(DIR);
+    if (volume_part(paths)) return copy_start(paths);
     while (!e && next_path(&paths, path, sizeof path)) {
         if (!strncmp(path, DIR "/", d + 1) && !strchr(path + d + 1, '/')) continue; /* it is already here */
         unique_path(to, sizeof to, DIR, path_base(path));
@@ -152,6 +182,7 @@ static void new_folder(void) {
 }
 void desk_command(const char *menu, const char *l) {
     int i = selected();
+    if (!strcmp(l, "Eject")) { if (i >= 0 && volume_part(ic[i].path)) stick_eject(ic[i].path); return; }
     static const struct { const char *label, *exec, *arg; } go[] = {
         {"New Finder Window", "/apps/files", NULL}, {"Home", "/apps/files", "/home"}, {"Desktop", "/apps/files", DIR}, {"Documents", "/apps/files", "/home/Documents"}, {"Downloads", "/apps/files", "/home/Downloads"},
         {"Pictures", "/apps/files", "/home/Pictures"}, {"Applications", "/apps/files", "/apps"}, {"Computer", "/apps/files", "/"}, {"Trash", "/apps/files", TRASH}, {"Open Terminal", "/apps/terminal", NULL}, {"Change Wallpaper…", "/apps/settings", "desktop"},
@@ -170,10 +201,10 @@ void desk_command(const char *menu, const char *l) {
 static void pick(const char *l) { desk_command("", l); }
 const char *desk_menus(void) {
     static char s[1200];
-    int i = selected(), o = i < 0 ? CMD_OFF : 0, f = i < own ? CMD_OFF : 0;
-    snprintf(s, sizeof s, "0M0File\t\n1I0New Finder Window\t\n1I0New Folder\t\n1-0\t\n1I%dOpen\tEnter\n1I%dGet Info\t\n1I%dRename\tF2\n1-0\t\n1I%dMove to Trash\tDelete\n"
+    int i = selected(), o = i < 0 ? CMD_OFF : 0, f = i < own ? CMD_OFF : 0, e = i >= 0 && volume_part(ic[i].path) ? 0 : CMD_OFF;
+    snprintf(s, sizeof s, "0M0File\t\n1I0New Finder Window\t\n1I0New Folder\t\n1-0\t\n1I%dOpen\tEnter\n1I%dGet Info\t\n1I%dRename\tF2\n1-0\t\n1I%dEject\t\n1I%dMove to Trash\tDelete\n"
         "0M0Edit\t\n1I0Select All\tCtrl+A\n0M0View\t\n1I%dShow Widgets\t\n1I0Edit Widgets…\t\n1-0\t\n1I0Show Desktop\tSuper+D\n1-0\t\n1I0Change Wallpaper…\t\n"
-        "0M0Go\t\n1I0Home\t\n1I0Desktop\t\n1I0Documents\t\n1I0Downloads\t\n1I0Pictures\t\n1-0\t\n1I0Applications\t\n1I0Computer\t\n1I0Trash\t\n", o, o, f, f, widgets_shown() ? CMD_ON : 0);
+        "0M0Go\t\n1I0Home\t\n1I0Desktop\t\n1I0Documents\t\n1I0Downloads\t\n1I0Pictures\t\n1-0\t\n1I0Applications\t\n1I0Computer\t\n1I0Trash\t\n", o, o, f, e, f, widgets_shown() ? CMD_ON : 0);
     return s;
 }
 bool desk_key(const struct key_event *k) {
@@ -207,7 +238,8 @@ static void mouse(struct layer *l, int kind, int x, int y, int btn, int wheel, i
         if (btn & 2) {
             if (i >= 0 && !ic[i].sel) select(i, false); else if (i < 0) desk_unselect();
             static char s[512];
-            if (i >= 0) snprintf(s, sizeof s, "1I0Open\t\n1I0Get Info\t\n1I%dRename\t\n1-0\t\n1I%dMove to Trash\t\n", i < own ? CMD_OFF : 0, i < own ? CMD_OFF : 0);
+            if (i >= 0 && volume_part(ic[i].path)) strlcpy(s, "1I0Open\t\n1I0Get Info\t\n1-0\t\n1I0Eject\t\n", sizeof s);
+            else if (i >= 0) snprintf(s, sizeof s, "1I0Open\t\n1I0Get Info\t\n1I%dRename\t\n1-0\t\n1I%dMove to Trash\t\n", i < own ? CMD_OFF : 0, i < own ? CMD_OFF : 0);
             else snprintf(s, sizeof s, "1I0New Folder\t\n1I0New Finder Window\t\n1I0Open Terminal\t\n1-0\t\n1I%dShow Widgets\t\n1I0Edit Widgets…\t\n1I0Change Wallpaper…\t\n", widgets_shown() ? CMD_ON : 0);
             menu_popup(s, mx, my, NULL, pick);
             return;
@@ -320,6 +352,7 @@ void desk_tick(void) {
     static u64 idle, at_ns, count;
     struct sysinfo s;
     struct statfs f;
+    if (copy.on && copy.th.done) copy_done();
     if (count++ % 2 == 0) desk_reload();
     if (widgets_shown() && count % 2 == 0 && !sysinfo(&s)) {
         if (at_ns && s.uptime_ns > at_ns) cpu = 1 - (float)(s.idle_ns - idle) / (float)(s.uptime_ns - at_ns);

@@ -203,6 +203,62 @@ static void t_sched(void) {
     for (int i = 0; i < 3; i++) { CHECK(!kill(pid[i])); CHECK(waitpid(pid[i], &st, 0) == pid[i] && st == 137); }
     CHECK(waitpid(-1, &st, 0) == -ECHILD);
 }
+/* Several cores: threads of one program run at the same time, see the same memory, and never a page that has been taken away. */
+static volatile u32 rounds;
+static volatile u64 *volatile page;
+static u64 burn(u64 n) { volatile u64 x = 1; for (u64 i = 0; i < n; i++) x = x * 3 + i; return x; }
+static void burner(void *a) { burn(*(u64 *)a); }
+#define TOUCH 1000
+static volatile u32 arrived;
+static struct mutex counting;
+static void wait_for(volatile u32 *v, u32 want) { for (int i = 0; *v != want; i++) if (i > 3000) { SC(yield); i = 0; } } /* together to the nanosecond, if there are enough cores */
+static void toucher(void *a) { /* all want the same new page at the same moment: it must exist once only */
+    u64 me = (u64)a;
+    for (u32 r = 1; r <= TOUCH; r++) {
+        wait_for(&rounds, r);
+        page[me] = r;
+        mutex_lock(&counting);
+        arrived++;
+        mutex_unlock(&counting);
+    }
+}
+/* A page is taken away while another core writes to it all the time. That core has to notice at once, or it goes on writing to memory that belongs to somebody else by then. */
+static void writer(void *a) { for (volatile u64 *p = a;; (*p)++) rounds = 1; }
+static int stale(void) {
+    struct thread t;
+    void *p = mmap(PAGE_SIZE);
+    thread_start(&t, writer, p);
+    wait_for(&rounds, 1);
+    munmap(p, PAGE_SIZE);
+    for (u64 end = clock_ns() + 300000000; clock_ns() < end;) {}
+    return 0; /* nobody has stopped it */
+}
+static void t_cores(void) {
+    u64 idle[64];
+    int n = (int)SC(cpuload, idle, ARRAY_LEN(idle)), use = MIN(n, 4);
+    struct thread t[4];
+    CHECK(n >= 1 && n <= 64 && SC(cpuload, idle, 0) == n && SC(cpuload, 8, 1) == -EFAULT);
+    u64 work = 1 << 20, a, one, all;
+    for (;; work *= 2) { a = clock_ns(); burn(work); if ((one = clock_ns() - a) > 60000000) break; }
+    a = clock_ns();
+    for (int i = 0; i < use; i++) CHECK(thread_start(&t[i], burner, &work) > 0);
+    for (int i = 0; i < use; i++) thread_join(&t[i]);
+    all = clock_ns() - a;
+    printf("  %d cores; the work of one thread takes %lu ms, that of %d threads %lu ms\n", n, one / 1000000, use, all / 1000000);
+    for (int i = 0; i < 4; i++) CHECK(thread_start(&t[i], toucher, (void *)(u64)i) > 0);
+    int wrong = 0;
+    for (u32 r = 1; r <= TOUCH; r++) {
+        page = mmap(PAGE_SIZE);
+        arrived = 0;
+        rounds = r;
+        wait_for(&arrived, 4);
+        for (int i = 0; i < 4; i++) wrong += page[i] != r;
+        munmap((void *)page, PAGE_SIZE);
+    }
+    CHECK(!wrong);
+    for (int i = 0; i < 4; i++) thread_join(&t[i]);
+    for (int i = 0; i < 5; i++) CHECK(run("stale") == 139);
+}
 static void t_math(void) {
     char b[64];
     CHECK(fabs(sin(1) - 0.8414709848078965) < 1e-14 && fabs(cos(100) - 0.8623188722876839) < 1e-12);
@@ -236,11 +292,98 @@ static int original(void) {
     return fails != 0;
 }
 
+/* Puts a file system through random work and compares it with what should be there. The same numbers always lead to the same work, so
+ * that a second run with "check", perhaps on another day, only looks whether everything is still the same. */
+#define VFILES 24
+#define VMAX 400000
+static u64 vseed;
+static u32 vrand(u32 n) { vseed = vseed * 6364136223846793005ull + 1442695040888963407ull; return (u32)(vseed >> 33) % n; }
+static int volume_test(const char *dir, u64 seed, int steps, bool check) {
+    static struct { u8 *data; u32 size, name, sub; } f[VFILES];
+    static const char *const kind[] = {"%s/%sf%u.dat", "%s/%sA rather long name with \303\234ml\303\244uts and a number %u.text", "%s/%sFILE%u", "%s/%s.hidden %u"};
+    char p[PATH_MAX], q[PATH_MAX];
+    u8 *b = malloc(VMAX);
+    vseed = seed;
+#define VNAME(o, i) snprintf(o, sizeof o, kind[f[i].name % 4], dir, (const char *[]){"", "sub/", "sub/Another Folder/"}[f[i].sub], f[i].name)
+    if (!check) { snprintf(p, sizeof p, "%s/sub", dir); CHECK(!mkdir(p)); snprintf(p, sizeof p, "%s/sub/Another Folder", dir); CHECK(!mkdir(p)); }
+    u32 names = 0;
+    for (int s = 0; s < steps && fails < 5; s++) {
+        int i = (int)vrand(VFILES), op = (int)vrand(10);
+        if (!f[i].data) {                                       /* a new one */
+            f[i].data = malloc(VMAX); f[i].size = 0; f[i].name = names++; f[i].sub = vrand(3);
+            VNAME(p, i);
+            if (!check) { int fd = open(p, O_RDWR | O_CREAT | O_EXCL); CHECK(fd >= 0); close(fd); }
+        } else if (op == 0) {                                   /* away with it, sometimes while it is still open */
+            VNAME(p, i);
+            bool held = vrand(2);
+            if (!check) {
+                int fd = held ? open(p, O_RDWR) : -1;
+                CHECK(!unlink(p) && open(p, O_RDONLY) == -ENOENT);
+                if (held) { u32 n = MIN(f[i].size, 5000u); CHECK(read(fd, b, n) == n && !memcmp(b, f[i].data, n) && write(fd, "x", 1) == 1); close(fd); }
+            }
+            free(f[i].data); f[i].data = NULL;
+        } else if (op == 1) {                                   /* another name, perhaps in another folder, perhaps in the place of another file */
+            int k = (int)vrand(VFILES);
+            VNAME(p, i);
+            if (k != i && f[k].data && vrand(2)) {
+                VNAME(q, k);
+                if (!check) CHECK(!rename(p, q));
+                free(f[k].data); f[k].data = NULL;
+                f[i].name = f[k].name; f[i].sub = f[k].sub;
+            } else {
+                f[i].name = names++; f[i].sub = vrand(3);
+                VNAME(q, i);
+                if (!check) CHECK(!rename(p, q));
+            }
+        } else if (op == 2) {                                   /* shorter or longer */
+            u32 n = vrand(VMAX);
+            VNAME(p, i);
+            if (n > f[i].size) memset(f[i].data + f[i].size, 0, n - f[i].size);
+            f[i].size = n;
+            if (!check) CHECK(!SC(truncate, p, n));
+        } else if (op < 8) {                                    /* write somewhere, also beyond the end */
+            u32 at = vrand(3) ? vrand(f[i].size + 1) : vrand(VMAX - 1), n = 1 + vrand(vrand(4) ? 3000 : 100000), from = vrand(1000);
+            n = MIN(n, VMAX - at);
+            VNAME(p, i);
+            if (at > f[i].size) memset(f[i].data + f[i].size, 0, at - f[i].size);
+            for (u32 k = 0; k < n; k++) f[i].data[at + k] = (u8)((k + from) * 2654435761u >> 13);
+            f[i].size = MAX(f[i].size, at + n);
+            if (!check) { int fd = open(p, O_RDWR); CHECK(fd >= 0 && seek(fd, at, SEEK_SET) == at && write(fd, f[i].data + at, n) == n); close(fd); }
+        } else if (!check) {                                    /* read a piece */
+            u32 at = vrand(f[i].size + 1), n = MIN(f[i].size - at, 50000u);
+            VNAME(p, i);
+            int fd = open(p, O_RDONLY);
+            CHECK(fd >= 0 && seek(fd, at, SEEK_SET) == at && read(fd, b, n) == n && !memcmp(b, f[i].data + at, n));
+            close(fd);
+        } else vrand(f[i].size + 1);
+    }
+    int count = 0, there = 0;
+    for (int i = 0; i < VFILES; i++) if (f[i].data) {
+        struct stat st;
+        VNAME(p, i);
+        count++;
+        int fd = open(p, O_RDONLY);
+        CHECK(fd >= 0 && !stat(p, &st) && st.size == f[i].size && read(fd, b, VMAX) == f[i].size && !memcmp(b, f[i].data, f[i].size));
+        close(fd);
+    }
+    for (int i = 0; i < 3; i++) {
+        struct dirent d;
+        snprintf(p, sizeof p, "%s%s", dir, (const char *[]){"", "/sub", "/sub/Another Folder"}[i]);
+        int fd = open(p, O_RDONLY | O_DIRECTORY);
+        while (readdir(fd, &d) == 1) there += d.type == FT_FILE;
+        close(fd);
+    }
+    CHECK(there == count);
+    printf("utest: volume %s, %d files\n", fails ? "FAILED" : "ok", count);
+    return fails != 0;
+}
+
 static int recurse(volatile int n) { volatile char pad[512]; pad[0] = (char)n; return recurse(n + 1) + pad[0]; }
 
 int main(int argc, char **argv) {
     if (argc > 1) {
         char *a = argv[1];
+        if (!strcmp(a, "volume") && argc > 4) return volume_test(argv[2], (u64)strtol(argv[3], NULL, 10), atoi(argv[4]), argc > 5);
         if (!strcmp(a, "null")) *(volatile int *)8 = 1;
         if (!strcmp(a, "kernel")) return *(volatile int *)0xFFFFFFFF80000000ull;
         if (!strcmp(a, "text")) *(volatile u8 *)(u64)main = 0;
@@ -261,13 +404,14 @@ int main(int argc, char **argv) {
             return n == -EFAULT && sum > 32 << 20 ? 0 : 1;
         }
         if (!strcmp(a, "spin")) for (;;) {}
+        if (!strcmp(a, "stale")) return stale();
         if (!strcmp(a, "original")) return original();
         if (!strncmp(a, "shm", 3)) return (int)-SC(shm_map, atoi(a + 3));
         return 1;
     }
     static const struct { const char *n; void (*f)(void); } t[] = {
         {"isolation", t_isolation}, {"syscalls", t_syscalls}, {"limits", t_limits}, {"memory", t_memory}, {"files", t_files}, {"disks", t_disks},
-        {"ipc", t_ipc}, {"threads", t_threads}, {"scheduler", t_sched}, {"math", t_math},
+        {"ipc", t_ipc}, {"threads", t_threads}, {"scheduler", t_sched}, {"cores", t_cores}, {"math", t_math},
     };
     for (u32 i = 0; i < ARRAY_LEN(t); i++) { int f = fails; t[i].f(); printf("utest: %-10s %s\n", t[i].n, f == fails ? "ok" : "FAILED"); }
     printf("utest: %s (%d checks, %d failed)\n", fails ? "FAIL" : "PASS", checks, fails);

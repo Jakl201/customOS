@@ -15,9 +15,10 @@
 ## Known limits
 
 **Hardware**
-- One processor core; further cores stay unused.
-- Drives: SATA (AHCI) and NVMe, also behind Intel's VMD controller. No IDE, no other RAID controllers, no memory cards, no drives over USB. They are looked for once per start; one that is plugged in later appears after a restart. Network: some Intel adapters (I219, I210, 82574L and older ones), one at a time, by cable only; no Realtek, no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
-- USB: controllers of the xHCI type only. Keyboards and mice, directly or behind hubs; no sticks, disks, sound devices or game controllers. Devices behind a USB 3 hub are reached through its USB 2 half.
+- Programs use up to 64 processor cores. The kernel runs on one core at a time, so programs that do little but call it do not get faster. Fast and slow cores of the same processor are treated alike. Interrupts of devices go to the first core.
+- Drives: SATA (AHCI) and NVMe, also behind Intel's VMD controller. No IDE, no other RAID controllers, no card readers other than those at USB. They are looked for once per start; one that is plugged in later appears after a restart. Only USB drives can be plugged in at any time. Network: some Intel adapters (I219, I210, 82574L and older ones), one at a time, by cable only; no Realtek, no Wi-Fi. Sound: Intel HD Audio with analogue outputs, playback only; no sound through HDMI. No 3D acceleration.
+- USB: controllers of the xHCI type only. Keyboards, mice, sticks, drives and card readers, directly or behind hubs; no sound devices, game controllers, printers or cameras. Devices behind a USB 3 hub are reached through its USB 2 half, so a stick there is slower than it could be. Drives are used with one command at a time ("bulk only"), not with the faster UAS.
+- Sticks, cards and USB drives: FAT12, FAT16, FAT32 and exFAT. NTFS, ext4, APFS, XFS, BitLocker and NovaFS are recognized by name, but not opened. They cannot be formatted, checked or repaired. Rights and owners do not exist on them: everything belongs to whoever is logged in.
 - No sleep mode. The lid and the brightness of a notebook are not handled.
 - The size of the screen can be changed in QEMU only. On a real computer it is the one the firmware sets at the start.
 - The live system forgets everything when the computer is switched off. That is its purpose, and "Install to Disk" is the way to keep things.

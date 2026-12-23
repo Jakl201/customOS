@@ -164,7 +164,7 @@ const char *error_text(int e) {
         {EPERM, "This is not permitted."}, {EACCES, "This is not permitted."}, {ENOENT, "There is no item with this name."}, {EEXIST, "There is already an item with this name."},
         {EIO, "The disk reported an error."}, {ENOSPC, "The disk is full."}, {EROFS, "This place can only be read."}, {ENOMEM, "There is not enough free memory."},
         {ENOEXEC, "This is not a program for Xevyron OS."}, {EBUSY, "It is in use."}, {ENODEV, "The device is not available."}, {ENOTDIR, "It is not a folder."}, {EISDIR, "It is a folder."},
-        {ENOTEMPTY, "The folder is not empty."}, {EFBIG, "The file is too big."}, {ENAMETOOLONG, "The name is too long."}, {EINVAL, "This is not possible."},
+        {ENOTEMPTY, "The folder is not empty."}, {EFBIG, "The file is too big."}, {ENAMETOOLONG, "The name is too long."}, {EINVAL, "This is not possible."}, {EXDEV, "Items on sticks and cards do not go to the Trash. They can be deleted for good in the Finder."},
         {ENETDOWN, "There is no connection to the network."}, {ENETUNREACH, "There is no connection to the network."}, {EHOSTUNREACH, "The server cannot be reached."},
         {ETIMEDOUT, "The server does not answer."}, {ECONNREFUSED, "The server refused the connection."}, {ECONNRESET, "The connection was interrupted."}, {EPIPE, "The connection was interrupted."},
     };

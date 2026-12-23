@@ -12,6 +12,8 @@
 | Shutdown and reboot | `persistence` |
 | Keyboard and mouse | `windows`, `ps2_mouse` |
 | USB: xHCI, hubs, keyboards, mice | `usb_model`, `live_usb`, `live_usb_old` |
+| USB sticks, drives and cards: FAT12, FAT16, FAT32, exFAT | `usb_model`, `usb_files`, `usb_random`, `usb_names`, `usb_full`, `usb_pull`, `usb_damaged`, `usb_ports`, `usb_desktop`, `usb_live` |
+| Several processor cores | `cores`, `kernel_*`, and every other group, with two cores |
 | Live system for CD and USB stick | `live_image`, `live_cd` |
 | A session lives in a RAM disk, the original never changes | `live_reset`, `live_damaged` |
 | Drives: SATA, NVMe, behind Intel's VMD controller | `drives`, `hidden_bus`, `no_drives`, `disk_model` |
@@ -37,10 +39,10 @@
 
 In this order, because each step makes the later ones safer or possible:
 
-1. **Real hardware:** reports from physical computers come first. Then more network adapters (Intel I225, Realtek), USB sticks and disks, and an installation that leaves other systems on the drive alone.
+1. **Real hardware:** reports from physical computers come first. Then more network adapters (Intel I225, Realtek), and an installation that leaves other systems on the drive alone.
 2. **For large ports:** files in memory, thread-local variables, then C++ with its library, then FFmpeg. The small libraries in C are done. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
 3. **TLS:** opens most of the web to `wget` and the Web Viewer, and allows signed packages.
-4. **Several processor cores:** the kernel relies on running on one core without preemption. This needs a locking design first.
+4. **Several cores inside the kernel:** programs run on all cores, but the kernel on one at a time. Locks of its own for memory, files and the network would let programs that call the kernel often run faster.
 5. **Notebooks:** an interpreter for ACPI's byte code to read the battery, then Wi-Fi.
 6. **Desktop:** text through FreeType, more writing systems, several workspaces, a screen reader on top of `windows -l`.
 7. **Security:** encrypted drives, programs at random addresses.

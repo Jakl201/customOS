@@ -103,6 +103,7 @@ int efi_startup(const u8 guid[16], u32 part, u64 start, u64 sectors, bool first)
     int e = -ENOSYS, n;
     if (!table || broken) return -ENOSYS;
     mutex_lock(&lock);
+    thread_pin(0); /* some firmware expects the core that has started the computer */
     /* Firmware has been seen that did not start any more after its memory for variables had been filled up. */
     if (*(u32 *)(vmm_table(table, 136) + 8) >= 2u << 16) {
         u64 r = call(INFO, KEEP, at(&par->max), at(&par->left), at(&par->longest), 0);
@@ -155,6 +156,7 @@ int efi_startup(const u8 guid[16], u32 part, u64 start, u64 sectors, bool first)
     e = set("BootOrder", k * 2ul) && get("BootOrder") == (int)(k * 2) ? 0 : -EIO;
     if (!e) klog("efi: %s starts Xevyron OS from partition %u, %s\n", var, part, first ? "before everything else" : "after everything else");
 out:
+    thread_pin(-1);
     mutex_unlock(&lock);
     return broken ? -ENOSYS : e;
 }

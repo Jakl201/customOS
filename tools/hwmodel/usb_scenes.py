@@ -16,7 +16,7 @@ def took(m, what, want): # what has arrived since the last time
 def computer(m):
     """Sockets and devices as in a real desktop computer: a hub that translates for a slow keyboard, two mice, a radio, a fast stick."""
     k, h, g, e = keyboard(), hub(4), gaming_mouse(), mouse(); h.ports[4].dev = k; base = {}
-    stick = Dev('stick', 4, (0, 0x1009, 9), config((8, 6, 0x50, None, [(0x81, 2, 1024, 0)]))[0])
+    stick = Dev('camera', SUPER, (0, 0x1009, 9), config((14, 1, 0, None, [(0x81, 2, 1024, 0, 7)]))[0])
     m.connect(20, stick)
     def plug_all(): base.update(pages=num(m, 'shim_pages'), heap=num(m, 'shim_heap')); m.connect(9, g); m.connect(10, e); m.connect(11, h); m.connect(14, radio())
     def found():
@@ -196,5 +196,77 @@ def bounce(m):
         d = (30 + i * 23) * MS; m.at(t, m.connect, 8, h); m.at(t + d, m.disconnect, 8); t += d + 900 * MS
     m.at(t, m.connect, 8, h); t += 2 * S
     return do(m, t, 40 * MS, lambda: ok('found in the end', m.lines[-1][1].endswith('port 8.1: 1001:0001, low speed, keyboard'), m.lines[-4:]), m.inputs.clear, lambda: m.send(k, 0x81, keys(0, 4)), took(m, 'and it works', [(A, 1)]), lambda: eq('nothing is counted twice', (num(m, 'shim_keyboards'), num(m, 'shim_mice')), (1, 1)), lambda: [m.disconnect(p) for p in (7, 8)], *[lambda: None] * 5, lambda: eq('no memory is lost', (num(m, 'shim_pages'), num(m, 'shim_heap')), (base['pages'], base['heap'])))
+
+# ---------------------------------------------------------------- sticks
+def reads(m, what, name, disk, lba, n, lun=0): return lambda: m.job('read', name, lba, n), lambda: eq(what, (m.result()[1], m.result(n)[2] == bytes(disk.luns[lun].data[lba * 512:(lba + n) * 512])), (0, True))
+def writes(m, what, name, disk, lba, n, seed, lun=0):
+    d = bytes((i * seed + (i >> 9)) & 255 for i in range(n * 512)); return lambda: m.job('write', name, lba, n, d), lambda: eq(what, (m.result()[1], bytes(disk.luns[lun].data[lba * 512:(lba + n) * 512]) == d), (0, True))
+def fails(m, what, op, name, want, lba=0, n=8): return lambda: m.job(op, name, lba, n), lambda: eq(what, m.result()[1], want)
+EIO, ENODEV, EROFS = -5, -19, -30
+
+@scene()
+def sticks(m):
+    """Sticks of three speeds, a drive with blocks of 4 KB, one with more than two billion of them; used, ejected and pulled out."""
+    a, b, c, d, e = Disk(), Disk('high', HIGH, no_luns=True, no_sync=True, serial=''), Disk('full', FULL), Disk('drive', luns=[Lun(block=4096, removable=False)]), Disk('large', blocks=(1 << 32) + 8192); base = {}
+    m.at(S, lambda: base.update(pages=num(m, 'shim_pages'), heap=num(m, 'shim_heap')))
+    for i, (p, x) in enumerate(((17, a), (1, b), (2, c), (18, d), (19, e))): m.at((2 + i) * S, m.connect, p, x)
+    t = do(m, 8 * S, 700 * MS, lambda: ok('found', said(m, 'port 17: 1009:0009, super speed, storage') and said(m, 'port 1: 1009:0009, high speed, storage') and said(m, 'port 2: 1009:0009, full speed, storage'), m.lines), lambda: eq('as disks', [l for _, l in m.lines if l.startswith('disk')], ['disk: usb0 “ACME Model Stick” no. ABC123, 8192 sectors, blocks of 512', 'disk: usb1 “ACME Model Stick” no. , 8192 sectors, blocks of 512', 'disk: usb2 “ACME Model Stick” no. ABC123, 8192 sectors, blocks of 512', 'disk: usb3 “ACME Model Stick” no. ABC123, 8192 sectors, blocks of 4096', 'disk: usb4 “ACME Model Stick” no. ABC123, 4294975488 sectors, blocks of 512']),
+        *[f for n, x in (('usb0', a), ('usb1', b), ('usb2', c), ('usb3', d)) for f in (*reads(m, n + ': read', n, x, 0, 8), *writes(m, n + ': write', n, x, 800, 400, 7), *reads(m, n + ': read again', n, x, 704, 600), *fails(m, n + ': flush', 'flush', n, 0))],
+        lambda: m.job('read', 'usb4', (1 << 32) + 8, 128), lambda: eq('beyond two terabytes', (m.result()[1], m.result(128)[2] == bytes(e.luns[0].data[8 * 512:136 * 512]), e.ops[-1] in (0x88, 0)), (0, True, True)))
+    for i in range(300): m.at(t + i * 20 * MS, m.job, 'read', 'usb0', i * 8, 128) # more than once round the ring
+    t = do(m, t + 6500 * MS, 3 * S, lambda: eq('three hundred times in a row', m.result()[:2], (17 + 300, 0)), lambda: m.job('eject', 'usb0'), lambda: m.job('eject', 'usb1'), lambda: m.job('eject', 'usb3'), lambda: eq('ejected: stopped, and no disk any more', (a.luns[0].stopped, b.luns[0].stopped, d.luns[0].stopped, num(m, 'shim_disks')), (True, True, True, 2)), lambda: [m.disconnect(p) for p in (17, 1, 2, 18, 19)], lambda: eq('all gone', num(m, 'shim_disks'), 0))
+    return do(m, t, 3 * S, lambda: eq('no memory is lost', (num(m, 'shim_pages'), num(m, 'shim_heap')), (base['pages'], base['heap'])), lambda: m.connect(17, a), lambda: a.luns[0].__setattr__('stopped', False), lambda: None, *reads(m, 'plugged in again', 'usb0', a, 16, 8))
+
+@scene()
+def grumpy(m):
+    """Everything that sticks do and that virtual ones never do."""
+    kinds = {'stall': 'refuses once', 'stall csw': 'refuses to say how it went', 'hang': 'does not answer for half a minute', 'dead': 'swallows a command', 'tag': 'answers something else', 'phase': 'has lost the thread', 'short': 'answers half'}; t = 1 * S; port = 0
+    for speed in (SUPER, HIGH):
+        for k, text in kinds.items():
+            port += 1; p = 16 + port if speed == SUPER else port; x = Disk(k, speed, vid=0x1100 + port); what = '%s, %s speed: ' % (text, 'super' if speed == SUPER else 'high'); m.at(t, m.connect, p, x)
+            def later(x=x, k=k): x.script[x.count + 1] = k # the next command that comes along; for the disk's own look or for a program, both have to do
+            t = do(m, t + 2 * S, 90 * S if k == 'hang' else 3 * S, *reads(m, what + 'it works', 'usb0', x, 0, 64), later, *reads(m, what + 'reading goes on', 'usb0', x, 64, 256), later, *writes(m, what + 'writing goes on', 'usb0', x, 64, 256, 5), later, *fails(m, what + 'flushing', 'flush', 'usb0', 0), *reads(m, what + 'and all is well', 'usb0', x, 0, 512), lambda p=p: m.disconnect(p), lambda: None)
+    return t
+
+@scene()
+def refusing(m):
+    """Bad places, write protection, drives that need time to start, and one that never works."""
+    a, b, c, d, e = Disk('bad place', bad=100), Disk('protected', luns=[Lun(ro=True)]), Disk('late', luns=[Lun(removable=False)]), Disk('odd blocks', luns=[Lun(block=2048)]), Disk('no answers', stalls=False, no_mode=True); c.luns[0].soon = 9 * S
+    for i, x in enumerate((a, b, c, d, e)): m.at((1 + i) * S / 2, m.connect, 17 + i, x)
+    t = do(m, 6 * S, 3 * S, lambda: ok('blocks of 2048 bytes', said(m, 'blocks of 2048 bytes, which is not supported') or said(m, 'of 2048 bytes'), m.lines), *fails(m, 'a bad place', 'read', 'usb0', EIO, 96), *reads(m, 'the places next to it', 'usb0', a, 104, 64), *fails(m, 'write protection', 'write', 'usb1', EROFS))
+    return do(m, t, 3 * S, lambda: ok('a drive that needed time', sum(l.startswith('disk') for _, l in m.lines) == 4, m.lines), *reads(m, 'one that never refuses aloud', 'usb2', e, 0, 8), *reads(m, 'the late one', 'usb3', c, 0, 64), lambda: ok('write protection is seen', said(m, 'read-only'), m.lines))
+
+@scene()
+def cards(m):
+    """A card reader with four slots: cards come and go."""
+    x = Disk('reader', HIGH, luns=[Lun(seed=i) for i in range(4)])
+    for l in x.luns[1:]: l.there = False
+    def put(i, seed=None):
+        if seed: x.luns[i] = Lun(seed=seed)
+        x.luns[i].there = True; x.luns[i].sense = (6, 0x28, 0)
+    def take(i): x.luns[i].there = False
+    m.at(1 * S, m.connect, 3, x)
+    return do(m, 4 * S, 5 * S, lambda: eq('one card', num(m, 'shim_disks'), 1), lambda: put(2), lambda: eq('two cards', num(m, 'shim_disks'), 2), *reads(m, 'the second one', 'usb1', x, 0, 64, 2), lambda: take(0), lambda: eq('one taken out', (num(m, 'shim_disks'), said(m, 'usb0 has been taken out')), (1, True)), *fails(m, 'it is not there any more', 'read', 'usb0', -2), lambda: put(2, 77), lambda: None, *reads(m, 'one changed for another', 'usb0', x, 0, 64, 2), lambda: m.job('eject', 'usb0'), lambda: eq('ejected', num(m, 'shim_disks'), 0), lambda: take(2), lambda: [setattr(x.luns[2], 'stopped', False), put(2)], lambda: None, *reads(m, 'and put in again', 'usb0', x, 8, 8, 2), lambda: m.disconnect(3), lambda: eq('the reader is gone', num(m, 'shim_disks'), 0))
+
+@scene()
+def pulled(m):
+    """Sticks that are pulled out at any moment, also while they are being read and written."""
+    base = {}; t = 2 * S; m.at(t - 1, lambda: base.update(pages=num(m, 'shim_pages'), heap=num(m, 'shim_heap')))
+    for i in range(60):
+        speed = SUPER if i % 2 else HIGH; x = Disk('pulled', speed); p = 20 if i % 2 else 4; d = int((5 + i * 13.37) * MS) if i < 30 else int(1500 * MS + (i - 30) * 0.31 * MS); m.at(t, m.connect, p, x)
+        if i >= 30: m.at(t + 1500 * MS, m.job, 'write' if i % 3 else 'read', 'usb0', 0, 2000)
+        m.at(t + d, m.disconnect, p); t += d + 2 * S
+    return do(m, t, 2 * S, lambda: eq('no disk is left', num(m, 'shim_disks'), 0), lambda: eq('all programs have got their answer', m.result()[0], 30), lambda: eq('no memory is lost', (num(m, 'shim_pages'), num(m, 'shim_heap')), (base['pages'], base['heap'])), lambda: m.connect(4, Disk('last')) if 0 else m.connect(20, setattr(m, 'last', Disk('last')) or m.last), lambda: m.job('read', 'usb0', 0, 64), lambda: eq('the next one works', (m.result()[1], m.result(64)[2] == bytes(m.last.luns[0].data[:32768])), (0, True)))
+
+@scene()
+def fast(m):
+    """The USB 3 side: links that hang, hubs, and a controller that breaks down in the middle of the work."""
+    a, b, h, inner, c, d = Disk('inactive', stuck=6), Disk('compliance', stuck=10), hub3(4), hub3(2), Disk('behind hubs'), Disk('in a hub'); h.ports[2].dev = inner; inner.ports[1].dev = c; h.ports[4].dev = d
+    m.connect(17, a); m.connect(18, b); m.at(2 * S, m.connect, 19, h)
+    t = do(m, 9 * S, 2 * S, lambda: ok('links that hang are made anew', said(m, 'port 17: 1009') and said(m, 'port 18: 1009'), m.lines), lambda: ok('hubs of USB 3', said(m, 'port 19: 1006:0006, super speed, hub with 4 ports') and said(m, 'port 19.2.1: 1009') and said(m, 'port 19.4: 1009'), m.lines), lambda: eq('four disks', num(m, 'shim_disks'), 4), lambda: eq('each hub knows its place', (h.depth, inner.depth), (0, 1)))
+    for i, n in enumerate(('usb0', 'usb1', 'usb2', 'usb3')): t = do(m, t, 2 * S, lambda n=n: m.job('read', n, 0, 128), lambda n=n: eq(n + ' can be read', m.result()[1], 0))
+    m.at(t, m.job, 'write', 'usb2', 0, 2000, bytes(2000 * 512)); m.at(t + MS, m.error)
+    t = do(m, t + 9 * S, 2 * S, lambda: ok('the program hears about it', m.result()[1] in (ENODEV, EIO), m.result()[:2]), lambda: eq('all of them are found again', num(m, 'shim_disks'), 4), lambda: m.job('read', 'usb3', 0, 128), lambda: eq('and work', m.result()[1], 0), lambda: m.pull(h, 2), lambda: eq('a hub pulled out with what is behind it', num(m, 'shim_disks'), 3), lambda: m.disconnect(19), lambda: eq('and the other one', num(m, 'shim_disks'), 2))
+    return t
 
 if __name__ == '__main__': main(Model)

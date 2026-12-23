@@ -1,5 +1,19 @@
 # Changelog
 
+## Not released yet
+
+### Added
+
+- **All processor cores:** programs and their threads run at the same time on up to 64 cores. System Monitor shows each of them.
+- **USB sticks, drives and memory cards** at USB 2 and USB 3, with FAT12, FAT16, FAT32 and exFAT, for reading and writing. They appear in the Finder and on the desktop when they are plugged in, and are ejected there. Sticks with another format are shown with its name.
+- Commands `mount` and `eject`; `df` and `disks` show sticks too
+- `python run.py --cpus 4`, and the word `cpus=4` in `boot.cfg`
+- For programs: `SYS_cpuload`, `SYS_volume`, `volumes_get`, `volume_eject` and `PORT_SYSTEM`
+
+### Changed
+
+- The key `S` at the start also leaves the other cores switched off.
+
 ## 0.8 (2026-12-23)
 
 The first two programs of other projects can be installed, a game and a programming language.

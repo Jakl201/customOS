@@ -5,8 +5,8 @@
 #include <mm.h>
 
 /* ---- wait queues ----
- * The kernel is single-CPU and not preemptible, so only interrupt handlers can race
- * with a sleeper. Pattern: irq_save(); while (!cond) wq_wait(); irq_restore(); */
+ * Only one core is in the kernel at a time (smp.c) and it is not preemptible, so only interrupt
+ * handlers can race with a sleeper. Pattern: irq_save(); while (!cond) wq_wait(); irq_restore(); */
 struct thread;
 struct waitq { struct thread *head, *tail; };
 #define FOREVER (~0ull)
@@ -17,6 +17,7 @@ void wq_wait_uninterruptible(struct waitq *q);
 int  wq_wait_io(struct waitq *q, u64 deadline);   /* not interruptible, for device completions */
 void wq_wake_all(struct waitq *q);
 void wq_wake_one(struct waitq *q);
+void wq_wake_thread(struct waitq *q, struct thread *t);  /* this one, wherever it is in the queue */
 /* For devices that do not say when they are done: call it between two looks. since: when the waiting has begun. */
 void io_pause(u64 since);
 
@@ -44,6 +45,7 @@ struct thread {
     bool interruptible;
     int wake_reason;
     int slice;                  /* ticks left */
+    u32 cpu, only;              /* the core it runs on, or did last; 1 + the only one it may run on, 0: any */
     u64 wake_at;
     struct waitq *waiting;
     struct thread *qnext;       /* run queue / wait queue link */
@@ -56,12 +58,17 @@ struct thread {
     u64 uentry, uarg, ustack;
     struct regs *uregs;         /* while it is stopped */
     bool step;
+    bool trusted;               /* for a moment it does something for the system, whoever has called it */
 };
-extern struct thread *current;
-extern bool need_resched;
+#define current this_thread()
+#define need_resched (this_cpu()->resched)
 
 void sched_init(void);
 NORETURN void sched_start(void);
+NORETURN void sched_idle(void);
+bool sched_new_idle(struct percpu *c);
+bool sched_nothing_to_do(const struct regs *r); /* a tick or a kick that needs nothing of the kernel */
+void thread_pin(int core);                      /* the current one goes on there, -1: anywhere */
 void sched_tick(void);
 void schedule(void);
 void yield(void);
@@ -71,7 +78,8 @@ void thread_ready(struct thread *t);
 void sleep_ns(u64 ns);
 void return_to_user_work(struct regs *r);
 u64  sched_switches(void);
-u64  sched_idle_ns(void);
+u64  sched_idle_ns(void);                       /* the average of all cores */
+u64  sched_cpu_idle_ns(int cpu);
 u32  sched_thread_count(void);
 
 /* ---- processes ---- */
@@ -102,7 +110,7 @@ struct proc {
 };
 extern struct proc *proc_list;
 static inline struct proc *self(void) { return current ? current->proc : NULL; }
-static inline bool is_system(void) { struct proc *p = self(); return !p || !p->cred.uid; }
+static inline bool is_system(void) { struct proc *p = self(); return !p || !p->cred.uid || current->trusted; }
 bool proc_may_control(const struct proc *p);    /* the current one may end, stop or debug p */
 int  proc_signal(int pid, int how);
 void proc_stop_here(struct regs *r, u32 kind, int vec, u64 addr);

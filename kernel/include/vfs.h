@@ -36,6 +36,7 @@ struct fs_ops {
     int (*sync)(struct fs *fs);
     int (*statfs)(struct fs *fs, struct statfs *out);
     void (*evict)(struct inode *i);                    /* last reference dropped */
+    void (*release)(struct fs *fs);                    /* after it was unmounted and the last file closed: frees fs as well */
 };
 
 struct inode {
@@ -56,9 +57,13 @@ struct fs {
     struct mutex lock;
     u32 dev;
     void *priv;
+    u32 users;                                         /* calls that are at work in it */
+    u64 moving;                                        /* the folder that is being moved right now, which must not end up in itself */
+    bool gone;                                         /* unmounted: it goes away with the last file that is still open */
 };
 
 int  vfs_mount(const char *path, struct fs *fs);
+int  vfs_unmount(struct fs *fs, bool force);           /* -EBUSY: files are open. force: they can only be closed from now on */
 int  vfs_canon(char *out, const char *cwd, const char *path); /* absolute, no . or .. */
 #define O_EXEC_ 0x40000000                         /* only inside the kernel: the file is a program that is going to be started */
 int  vfs_open(const char *abspath, u32 flags, struct file **out);
@@ -106,11 +111,14 @@ struct blockdev {
     char name[16], model[48], serial[24];
     u64 sectors;                               /* 512 bytes each */
     u32 block, bus;                            /* bytes that are always transferred together, 512 or 4096; DISK_SATA ..., 0 for no disk */
+    bool readonly, gone;                       /* it cannot be written to at all; pulled out */
     bool writable;                             /* of a whole disk: nothing is written to it or to its partitions before this is set */
+    bool ejected;                              /* somebody wants to pull it out */
     bool source, claimed;                      /* the system was started from it; a program has it for itself */
-    u32 users;                                 /* programs that have opened it */
+    u32 users;                                 /* programs and volumes that have opened it, or one of its partitions */
     int (*rw)(struct blockdev *d, u64 lba, u32 count, void *buf, bool write);
     int (*flush)(struct blockdev *d);
+    void (*eject)(struct blockdev *d);         /* only for what can be pulled out */
     /* Only for devices that get their storage while they are used, in units of 4 KB: */
     bool (*claim)(struct blockdev *d, u64 lba);    /* make sure that this place can be written to; false = nothing left */
     void (*release)(struct blockdev *d, u64 lba);  /* its content is no longer needed */
@@ -120,10 +128,19 @@ struct blockdev {
     struct blockdev *parent;
     struct blockdev *next;
     u8 type_guid[16], guid[16];
+    struct volume *volume;                     /* what is on it, only for what can be pulled out */
+};
+struct volume {
+    char kind[12], label[48], path[64];        /* "FAT32"; path: where it is mounted, or "" */
+    bool readable, failed, hidden;             /* readable: we know this file system */
+    u32 uid, number;                           /* whose it is as long as it is mounted; every one that is found has another number */
+    struct fs *fs;
 };
 extern u64 disk_read_sectors, disk_write_sectors;
 extern struct blockdev *blockdevs;
 void blockdev_register(struct blockdev *d);    /* also looks for partitions */
+void blockdev_remove(struct blockdev *d);      /* it has been pulled out; frees it, as soon as nobody uses it */
+void blockdev_put(struct blockdev *d);         /* one user less */
 int  blk_read(struct blockdev *d, u64 lba, u32 count, void *buf);
 int  blk_write(struct blockdev *d, u64 lba, u32 count, const void *buf);
 int  blk_flush(struct blockdev *d);
@@ -137,6 +154,20 @@ int  disk_claim(const struct diskclaim *c, struct file **out);
 int  disk_flush(struct file *f);
 bool disk_claimed(void);                    /* a program is writing to a disk */
 int  disk_startup(const struct diskstart *s);
+
+/* volumes.c: sticks, cards and drives that come and go. They appear in /volumes when somebody at the computer asks for it */
+void volume_look(struct blockdev *d);          /* what is on this partition? */
+void volumes_tick(struct blockdev *d);         /* about once a second: write what is due */
+void volumes_gone(struct blockdev *d);
+int  volumes_list(struct volumeinfo *out, int max);
+int  volume_mount(const char *name, i32 offset);
+int  volumes_eject(const char *name, bool force);
+void volumes_shutdown(void);
+extern u32 volumes_changed, volumes_lost;      /* count */
+
+int  fat_look(struct blockdev *d, struct volume *v); /* FAT12, FAT16, FAT32 and exFAT. 0: it is one of them */
+int  fat_mount(struct blockdev *d, u32 uid, u32 gid, i32 offset, struct fs **out);
+void fat_tick(struct fs *fs);
 
 int  novafs_mount(struct blockdev *d, struct fs **out);
 void novafs_shutdown(void);

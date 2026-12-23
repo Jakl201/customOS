@@ -67,6 +67,7 @@ static const struct { const char *name, *d; } syms[] = {
     {"person", "O12 8.2 3.8;M4.6 19.8Q5.2 14.4 12 14.4Q18.8 14.4 19.4 19.8Z"}, {"window", "R3.2 4.6 17.6 14.8 2.6;M3.4 8.8L20.6 8.8"},
     {"undo", "M8.6 4.4L4.2 8.8L8.6 13.2;M4.6 8.8L14.4 8.8Q19.6 8.8 19.6 14Q19.6 19.2 14.4 19.2L10 19.2"}, {"redo", "M15.4 4.4L19.8 8.8L15.4 13.2;M19.4 8.8L9.6 8.8Q4.4 8.8 4.4 14Q4.4 19.2 9.6 19.2L14 19.2"},
     {"textsize", "M2.8 18.6L8.2 5.4L13.6 18.6;M4.8 14L11.6 14;M14.8 18.6L18 10.6L21.2 18.6;M15.9 16L20.1 16"}, {"save", "M4 6Q4 4 6 4L15.6 4L20 8.4L20 18Q20 20 18 20L6 20Q4 20 4 18Z;M8 4L8 8.6L14.6 8.6L14.6 4;R7.6 13 8.8 6.8 .8"},
+    {"usb", "R7 9.6 10 11 2.2;M8.8 9.6L8.8 3.8L15.2 3.8L15.2 9.6;M11 6.6L11 6.9;M13 6.6L13 6.9;FO12 17.4 1"},
     {"eject", "M12 5.4L18.8 13L5.2 13Z;M5.2 17.8L18.8 17.8"}, {"drop", "M12 3.8C12 3.8 5.8 10.6 5.8 14.6C5.8 18 8.6 20.4 12 20.4C15.4 20.4 18.2 18 18.2 14.6C18.2 10.6 12 3.8 12 3.8Z"},
 };
 int sym_index(const char *n) { for (int i = 0; i < (int)ARRAY_LEN(syms); i++) if (!strcmp(syms[i].name, n)) return i; return -1; }
@@ -274,6 +275,12 @@ static void i_drive(void) {
     rr(9, 26, 82, 36, 9, down(0xFFF6F8FB, 0xFFCDD3DC, 26, 62)); np(); path_rrect(9.6f, 26.6f, 80.8f, 48.8f, 8.6f); line(1.2f, solid(0x55FFFFFF));
     dot(80, 69, 2.2f, solid(0xFF3BD17A)); np(); logo_star(50, 44, 11); fill(solid(0xFF7F8898));
 }
+static void i_drive_usb(void) { /* a stick */
+    np(); path_rrect(35, 7, 30, 30, 3); fill(down(0xFFF4F6FA, 0xFFAEB6C3, 7, 37)); np(); path_rrect(35.6f, 7.6f, 28.8f, 28.8f, 2.6f); line(1.2f, solid(0x60707A8A));
+    rr(41, 15, 6, 8, 1, solid(0xFF4A5160)); rr(53, 15, 6, 8, 1, solid(0xFF4A5160));
+    rr(26, 32, 48, 61, 11, down(0xFF5AA9FF, 0xFF1F63D6, 32, 93)); np(); path_rrect(26.6f, 32.6f, 46.8f, 59.8f, 10.6f); line(1.2f, solid(0x55FFFFFF));
+    np(); logo_star(50, 62, 11); fill(solid(0xF0FFFFFF)); dot(50, 84, 2.2f, solid(0xFF8CF5B4));
+}
 static void i_studio(void) { /* brackets around a hammer */
     tile(0xFF5C6BF7, 0xFF2B2F8F);
     struct paint w = solid(W_);
@@ -317,7 +324,7 @@ static void i_computer(void) {
 static const struct { const char *n; void (*f)(void); } icons[] = {
     {"files", i_files}, {"apps", i_apps}, {"terminal", i_terminal}, {"editor", i_editor}, {"studio", i_studio}, {"browser", i_browser}, {"settings", i_settings}, {"calculator", i_calculator}, {"monitor", i_monitor},
     {"paint", i_paint}, {"snake", i_snake}, {"player", i_player}, {"about", i_about}, {"xevyron", i_xevyron}, {"file", i_file}, {"text", i_text}, {"code", i_code}, {"web", i_web}, {"config", i_config}, {"picture", i_picture},
-    {"program", i_program}, {"drive", i_drive}, {"trash", i_trash}, {"trash.full", i_trash_full}, {"computer", i_computer},
+    {"program", i_program}, {"drive", i_drive}, {"drive.usb", i_drive_usb}, {"trash", i_trash}, {"trash.full", i_trash_full}, {"computer", i_computer},
     {"installer", i_installer}, {"warning", i_warning},
 };
 bool (*icon_picture)(const char *path, struct canvas *c) = bmp_load; /* programs that link the library of pictures put picture_load here */

@@ -9,6 +9,7 @@ phys_t pmm_alloc(void);
 phys_t pmm_alloc_zero(void);
 phys_t pmm_alloc_run(size_t pages, size_t align);
 void   pmm_free(phys_t p);
+void   pmm_free_run(phys_t p, size_t pages);
 u64    pmm_end(void);
 phys_t virt_to_phys(const void *p);
 #define PTE_UC 0

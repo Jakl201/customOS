@@ -19,7 +19,8 @@ static struct proc { struct procinfo p; float use; const char *icon; char name[3
 static struct procinfo prev[256];
 static int np, nprev, sel_pid, off, sort_by = 1, asking;
 static bool reverse, no_net;
-static float per_sec_ctx, per_sec_sys;
+static float per_sec_ctx, per_sec_sys, core_use[64];
+static int ncores;
 static char query[48], ask_name[32];
 
 /* ---- measuring ---- */
@@ -64,6 +65,12 @@ static void sample(void) {
     memcpy(prev, raw, sizeof *raw * (size_t)n);
     nprev = n;
     sort(ps, (size_t)np, sizeof *ps, cmp);
+    static u64 idle[64], idle_before[64], cores_at;
+    u64 now = clock_ns();
+    memcpy(idle_before, idle, sizeof idle);
+    ncores = CLAMP((int)SC(cpuload, idle, 64), 1, 64);
+    for (int i = 0; i < ncores && cores_at; i++) core_use[i] = CLAMP(100 - (float)((double)(idle[i] - idle_before[i]) * 100 / (double)MAX(now - cores_at, 1ull)), 0.f, 100.f);
+    cores_at = now;
     if (last.uptime_ns) {
         float sec = (float)(dt / 1e9);
         push(H_CPU, CLAMP(100 - (float)((double)(s.idle_ns - last.idle_ns) * 100 / dt), 0.f, 100.f));
@@ -175,6 +182,20 @@ static void facts(struct ui *u, struct rect r, const struct fact *f, int n) { /*
         g_text_fit(&u->c, F_UI, R(c.x + kw, c.y, c.w - kw, c.h), f[i].v, T.text, 1);
     }
 }
+/* One column per core: the load of the last second. */
+static void cores(struct ui *u, struct rect r) {
+    char t[24];
+    ui_card(u, r);
+    g_text_fit(&u->c, F_BOLD, R(r.x + 16, r.y + 8, r.w / 2, 22), "Cores", T.text, -1);
+    int gap = ncores > 24 ? 2 : 6, w = (r.w - 32 + gap) / ncores - gap, h = r.h - 64, x = r.x + 16, y = r.y + 36;
+    for (int i = 0; i < ncores; i++, x += w + gap) {
+        int on = (int)(core_use[i] * (float)h / 100 + .5f);
+        g_round(&u->c, R(x, y, w, h), MIN(4, w / 2), ALPHA(ink(0), 34));
+        if (on > 0) g_round(&u->c, R(x, y + h - on, w, on), MIN(4, MIN(w, on) / 2), ink(0));
+        snprintf(t, sizeof t, w >= 34 ? "%d%%" : "%d", (int)(core_use[i] + .5f));
+        if (w >= 20) g_text_fit(&u->c, F_SMALL, R(x - 3, y + h + 3, w + 6, 18), t, T.muted, 0);
+    }
+}
 #define SAY(i, key, ...) do { f[i].k = key; snprintf(f[i].v, sizeof f[i].v, __VA_ARGS__); } while (0)
 static void detail(struct ui *u, struct rect v) {
     struct fact f[10];
@@ -182,7 +203,7 @@ static void detail(struct ui *u, struct rect v) {
     int n = 0;
     u64 up = s.uptime_ns / 1000000000;
     if (page == CPU) {
-        SAY(0, "Model", "%s", s.cpu); SAY(1, "Speed", "%u.%02u GHz", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10); SAY(2, "Processors", hw.cpus > 1 ? "%u, Xevyron OS uses 1" : "%u", hw.cpus);
+        SAY(0, "Model", "%s", s.cpu); SAY(1, "Speed", "%u.%02u GHz", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10); SAY(2, "Processors", (int)hw.cpus > ncores ? "%u, %d in use" : "%u", hw.cpus, ncores);
         SAY(3, "Processes", "%u", s.procs); SAY(4, "Threads", "%u", s.threads); SAY(5, "Task switches", "%d per second", (int)per_sec_ctx); SAY(6, "System calls", "%d per second", (int)per_sec_sys);
         SAY(7, "Running for", "%lu:%02lu:%02lu", (unsigned long)(up / 3600), (unsigned long)(up / 60 % 60), (unsigned long)(up % 60));
         n = 8;
@@ -210,8 +231,9 @@ static void detail(struct ui *u, struct rect v) {
         SAY(6, "Packets", "%lu in, %lu out", (unsigned long)net.rx_packets, (unsigned long)net.tx_packets); SAY(7, "Dropped", "%lu", (unsigned long)net.rx_dropped);
         n = 8;
     }
-    int fh = (n + 1) / 2 * 30 + 10, gh = MIN(v.h - fh - 12, 420);
+    int fh = (n + 1) / 2 * 30 + 10, ch = page == CPU && ncores > 1 ? 116 : 0, gh = MIN(v.h - fh - 12 - ch, 420);
     struct rect g = R(v.x, v.y, v.w, gh);
+    if (ch) { cores(u, R(v.x, v.y + gh + 12, v.w, ch - 12)); v.y += ch; }
     if (page == CPU) graph(u, g, "Load", s_cpu, 1, true, true);
     if (page == MEMORY) graph(u, g, "Memory in use", s_mem, 1, true, true);
     if (page == DISK) graph(u, g, "Transfers", s_disk, 2, false, true);

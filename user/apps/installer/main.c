@@ -27,12 +27,13 @@ static void look_again(void) {
 }
 static const char *unusable(const struct drive *d) { /* why nothing can be installed on it, NULL: it can */
     if (d->d.flags & DISK_SOURCE) return "Xevyron OS was started from this drive";
+    if (d->d.bus == DISK_USB) return "Xevyron OS needs a built-in drive";
     if (d->d.flags & DISK_IN_USE || d->error == -EBUSY) return "In use";
     if (d->error) return "This drive cannot be read";
     if (d->d.sectors * 512 < MIN_DRIVE) return "Too small, Xevyron OS needs 1 GB";
     return NULL;
 }
-static const char *kind(const struct drive *d) { return d->d.bus == DISK_NVME ? "NVMe" : "SATA"; }
+static const char *kind(const struct drive *d) { return d->d.bus == DISK_NVME ? "NVMe" : d->d.bus == DISK_USB ? "USB" : "SATA"; }
 static void size_of(char *out, size_t cap, const struct drive *d) { format_size(out, cap, d->d.sectors * 512); }
 
 /* ---- pieces ---- */

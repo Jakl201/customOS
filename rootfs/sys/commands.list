@@ -26,6 +26,8 @@ stat|Files|stat PATH...|Show type, size and dates of a file.
 open|Files|open PATH, ADDRESS or APPLICATION [FILE]|Open a file, a folder, a web address or an application on the desktop. "open ." shows this folder in the Finder.
 df|Files|df|Show how full the file systems are.
 disks|Files|disks|List the drives of the computer and what is on them. Nothing is changed.
+mount|Files|mount [NAME]|Show what is on USB sticks and drives that are plugged in, or open one of them in /volumes.
+eject|Files|eject [-f] NAME|Finish everything on a USB stick or drive, so that it can be pulled out. -f also closes files that are open.
 sync|Files|sync|Write everything that is still in memory to the disk.
 cat|Text|cat [FILE...]|Print files.
 head|Text|head [-n LINES] [FILE]|Print the first lines.

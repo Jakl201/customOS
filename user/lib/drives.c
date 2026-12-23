@@ -262,7 +262,7 @@ int drives_load(struct drive *out, int max) {
 }
 
 /* ---- in words ---- */
-const char *drive_name(const struct drive *d) { return *d->d.model ? d->d.model : d->d.bus == DISK_NVME ? "NVMe Drive" : "SATA Drive"; }
+const char *drive_name(const struct drive *d) { return *d->d.model ? d->d.model : d->d.bus == DISK_NVME ? "NVMe Drive" : d->d.bus == DISK_USB ? "USB Drive" : "SATA Drive"; }
 void drive_contents(char *out, size_t cap, const struct drive *d) {
     int n = d->count + d->more;
     char t[40] = "";

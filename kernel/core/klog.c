@@ -85,7 +85,8 @@ void panic_regs(const char *what, const void *regs) {
 NORETURN void panic(const char *fmt, ...) {
     static int depth;
     cli();
-    if (depth++ == 0) {
+    if (__atomic_fetch_add(&depth, 1, __ATOMIC_RELAXED) == 0) {
+        cpu_halt_others();
         klog_screen(true);
         fb_console_enable(true);
         klog("\nKERNEL PANIC: ");

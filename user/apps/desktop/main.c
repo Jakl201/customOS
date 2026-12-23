@@ -160,10 +160,12 @@ static int session_tick(void) {
     if (lock_after && !guard_active() && now - last_input > (u64)lock_after * 60000) guard_lock();
     if (now >= second) { second = now + 1000; bar_tick(); desk_tick(); hints(); static int k; if (++k % 3 == 0) { static int had = -1; int c = trash_count() > 0; if (c != had) dock_badge(); had = c; } }
     wait = MIN(wait, (int)(second - now));
+    wait = MIN(wait, sticks_tick());
     for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) { if (now >= later[i].at) store(i); else wait = MIN(wait, (int)(later[i].at - now)); }
     if (ending < 0) return wait;
     if (!nz) {
         for (int i = 0; i < (int)ARRAY_LEN(later); i++) if (later[i].key[0]) store(i);
+        desk_finish();
         if (ending == SESSION_LOGOUT) {
             for (int i = 0; i < 10; i++) { fade = 256 - i * 28; scene_expose(); scene_frame(); sleep_ms(14); }
             sync();

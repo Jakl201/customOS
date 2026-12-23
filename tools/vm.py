@@ -32,18 +32,18 @@ def default_accel():
         except subprocess.TimeoutExpired: p.kill(); _accel = 'whpx'
     return _accel
 
-def machine_args(mem=512, accel=None, cpu=None, machine='q35', volatile=False, rtc='utc'):
+def machine_args(mem=512, accel=None, cpu=None, machine='q35', volatile=False, rtc='utc', smp=2):
     """A computer with UEFI and a screen, but without disks, network and pointer.
     volatile: test machines. Flushes are not passed on to the host disk; the order of writes is unchanged."""
     q, code, _ = firmware(); varsf = fresh_vars(); accel = accel or default_accel(); cpu = cpu or 'max'
     if accel == 'whpx': cpu += ',vmx=off'
-    return [q, '-machine', machine, '-accel', accel, '-cpu', cpu, '-m', str(mem), '-drive', 'if=pflash,format=raw,readonly=on,file=' + code,
+    return [q, '-machine', machine, '-accel', accel, '-cpu', cpu, '-smp', str(smp), '-m', str(mem), '-drive', 'if=pflash,format=raw,readonly=on,file=' + code,
             '-drive', 'if=pflash,format=raw,file=' + varsf + (',cache=unsafe' if volatile else ''), '-vga', 'std', '-rtc', 'base=' + rtc]
 
-def base_args(image, mem=512, snapshot=False, accel=None, hostfwd=None, cpu=None, tablet=True, volatile=False, net='e1000e', wire=None):
+def base_args(image, mem=512, snapshot=False, accel=None, hostfwd=None, cpu=None, tablet=True, volatile=False, net='e1000e', wire=None, smp=2):
     """wire: the port of a program on this computer that plays the network; otherwise QEMU does."""
     fwd = ''.join(',hostfwd=tcp:127.0.0.1:%d-:%d' % p for p in (hostfwd or []))
-    return machine_args(mem, accel, cpu, volatile=volatile) + [
+    return machine_args(mem, accel, cpu, volatile=volatile, smp=smp) + [
             '-drive', 'if=none,id=disk0,format=raw,file=' + image + (',snapshot=on' if snapshot else '') + (',cache=unsafe' if volatile else ''), '-device', 'ide-hd,drive=disk0,bus=ide.0',
             '-netdev', 'socket,id=net0,connect=127.0.0.1:%d' % wire if wire else 'user,id=net0' + fwd, '-device', net + ',netdev=net0'] + (['-device', 'virtio-tablet-pci'] if tablet else [])
 
@@ -152,7 +152,9 @@ class VM:
     def send(self, s): self.ser.sendall(s.encode())
     def shell_ready(self, timeout=40):
         """Wait until the serial shell of the current boot accepts input."""
-        self.expect('for a list of commands', timeout); self.expect(r'\$\x1b?\S* ', 10); self.ready = True
+        try: self.expect('for a list of commands', timeout)
+        except AssertionError as e: raise AssertionError('%s\n%s\n%s' % (e, self.diagnose(), ' '.join(self.p.args))) if not re.search(rb'\[ *\d+\.\d+\]', self.log) else e
+        self.expect(r'\$\x1b?\S* ', 10); self.ready = True
     ready = False
     def sh(self, cmd, timeout=15):
         """Run a command in the serial shell, return its output."""

@@ -23,7 +23,7 @@ u32 inl(u16 port) {
     model.wrong("a strange port is read");
     return ~0u;
 }
-u32 apic_id(void) { return 5; }
+u32 bsp_apic = 5;
 int irq_alloc(irq_fn fn, void *arg, const char *name) { handler = fn; handler_arg = arg; return 0x47; }
 u64 random_u64(void) { return 0x0123456789ABCDEFull; }
 void *vmm_map_mmio(phys_t pa, size_t size, u64 cache) {

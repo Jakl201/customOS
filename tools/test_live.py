@@ -118,7 +118,7 @@ def usb_only(t, controller, speed):
     v.type('echo '); v.hold('shift'); v.key('a'); v.hold('shift', False); v.key('b'); v.key('caps_lock'); v.key('c'); v.key('caps_lock'); v.key('d'); v.key('ret'); t.ok('Shift and Caps Lock', shows('AbCd'), lines()[-4:])
     v.qmp('device_del', id='keys'); t.ok('a keyboard is unplugged', wait(lambda: re.search(r'port \d\.2: unplugged', log())), log()); v.qmp('device_add', driver='usb-kbd', id='keys2', bus='usb.0', port='4')
     t.ok('and plugged in elsewhere', wait(lambda: re.search('0627:0001.*keyboard', log().split('unplugged')[-1])), log()); v.type('echo again\n'); t.ok('it works at once', shows('again'), lines()[-5:])
-    v.qmp('device_del', id='boot-stick'); v.qmp('device_del', id='hub'); v.qmp('device_del', id='tablet'); t.ok('stick, hub and tablet are unplugged', wait(lambda: log().count('unplugged') == 3), log()); t.ok('the system goes on without the stick', 'Xevyron OS' in v.sh('uname; fastfetch'))
+    v.qmp('device_del', id='boot-stick'); v.qmp('device_del', id='hub'); v.qmp('device_del', id='tablet'); t.ok('stick, hub and tablet are unplugged', wait(lambda: log().count('unplugged') == 4), log()); t.ok('the system goes on without the stick', 'Xevyron OS' in v.sh('uname; fastfetch'))
     v.qmp('device_add', driver='usb-mouse', id='mouse', bus='usb.0', port='2'); t.ok('a mouse is plugged in', wait(lambda: log().splitlines()[-1].endswith('mouse')), log())
     x, y, w, h, _ = v.find('Xevyron OS', part='bar'); v.rel(-4000, -4000); time.sleep(.5) # the corner, then in small steps to the menu
     for _ in range(4): v.rel((x + w // 2) * 25 // speed, (y + h // 2) * 25 // speed)
@@ -134,9 +134,6 @@ def boots(t, name, *want, cmdline='', how='cd', then=None, **kw):
     more = kw.pop('more', ''); v = t.vm(args=vm.live_args(live_iso(), how, **kw) + words(more), cmdline=('nogui ' + cmdline).strip()); v.shell_ready(); log = v.sh('dmesg'); t.ok(name, all(re.search(w, log) for w in want), (want, log[-1400:]))
     if then: then(v, log)
     v.close()
-def all_at_once(*jobs):
-    with ThreadPoolExecutor(4) as ex: [f.result() for f in [ex.submit(j) for j in jobs]]
-
 @group()
 def clocks(t):
     """Not every computer has every clock: each must give the same time."""
@@ -148,7 +145,7 @@ def clocks(t):
 @group()
 def computers(t):
     """Machines that are built differently."""
-    all_at_once(lambda: boots(t, 'nothing but a CD and a screen', 'no network|live system', machine=BARE, usb='ich9-usb-uhci1'), lambda: boots(t, '6 GB of memory and 4 processors', r'pmm: reclaimed .* (5[6-9]|6\d)\d\d MiB free', '4 CPU', mem=6144, more='-smp 4'),
+    all_at_once(lambda: boots(t, 'nothing but a CD and a screen', 'no network|live system', machine=BARE, usb='ich9-usb-uhci1'), lambda: boots(t, '6 GB of memory and 4 processors', r'pmm: reclaimed .* (5[6-9]|6\d)\d\d MiB free', '4 of 4 processors', mem=6144, more='-smp 4'),
         lambda: boots(t, 'a remapping unit for devices', 'tables.* DMAR', accel='tcg', more='-device intel-iommu'), lambda: boots(t, 'sound: a second controller has the speakers', 'hda: nothing to listen to', 'output: ', more='-device intel-hda -device ich9-intel-hda,id=h -audiodev none,id=n -device hda-output,audiodev=n,bus=h.0'),
         lambda: boots(t, 'a processor without newer features', 'smap=0', accel='tcg', cpu='Nehalem'),
         lambda: boots(t, 'an interrupt controller in its newer mode', 'apic: x2APIC', accel='tcg', cmdline='x2apic', more='-device usb-kbd,bus=usb.0', then=lambda v, log: t.ok('interrupts of USB arrive there too', wait(lambda: re.search(r'usb: port \d+: .* keyboard', v.sh('dmesg')), 5), log[-900:])))

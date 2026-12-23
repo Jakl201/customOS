@@ -20,6 +20,8 @@ enum syscall_nr {
     SYS_socket, SYS_bind, SYS_connect, SYS_listen, SYS_accept, SYS_sendto, SYS_recvfrom,
     SYS_shutdown, SYS_netinfo, SYS_random, SYS_hwinfo, SYS_audio, SYS_settime, SYS_disk,
     SYS_cred, SYS_chmod, SYS_chown, SYS_limit, SYS_debug, SYS_crashes, SYS_fdctl,
+    SYS_cpuload,                /* u64 *, how many -> the number of cores in use; for each one the nanoseconds it had nothing to do */
+    SYS_volume,                 /* VOLUME_* */
     SYS_COUNT
 };
 
@@ -156,6 +158,7 @@ struct msg {
 #define MSG_USER 100
 #define PORT_EXITS 1
 #define PORT_RIGHTS 2           /* the upper 8 bits of the type say what the sender is denied (DENY_*) */
+#define PORT_SYSTEM 4           /* only the system user may send something to it */
 
 struct key_event { i32 code, down, mods, ch; };          /* code: KEY_*, ch: unicode or 0 */
 struct mouse_event { i32 dx, dy, wheel, buttons, abs, ax, ay; u32 ms; }; /* wheel: positive = up, away from the user; abs: ax/ay in 0..32767; ms: when it happened, filled in by the kernel */
@@ -205,13 +208,27 @@ struct audioinfo { u32 present, volume, muted, playing; char device[48]; };
  * DISK_FLUSH: such a file; everything that was written is on the disk now
  * DISK_STARTUP: struct diskstart *; the computer starts from a partition. -ENOSYS when the firmware does not let us tell it */
 enum { DISK_FIND, DISK_OPEN, DISK_CLAIM, DISK_FLUSH, DISK_STARTUP };
-enum { DISK_SATA = 1, DISK_NVME };
+enum { DISK_SATA = 1, DISK_NVME, DISK_USB };
 #define DISK_IN_USE 1
 #define DISK_SOURCE 2                                    /* this system was started from it */
 struct diskinfo { char name[16], model[48], serial[24]; u64 sectors; u32 block, bus, flags, pad; }; /* sectors: always 512 bytes; block: size of the real ones */
 #define DISK_KEY 0x65736172652D6F6Bull                   /* nobody gets here by accident */
 struct diskclaim { u64 key, sectors; char name[16], model[48], serial[24]; };    /* as they were in struct diskinfo */
 struct diskstart { u64 key; u8 guid[16]; u32 first, pad; };                      /* the partition with the boot loader; before everything else, or last */
+
+/* Sticks, cards and drives that can be pulled out. Each file system on them is a volume; it appears in /volumes once it is mounted.
+ * VOLUME_LIST: struct volumeinfo *, how many -> their number. VOLUME_CHANGED: -> a number that is another one after every change
+ * VOLUME_MOUNT: the name of a volume, how many seconds the clock on the wall is ahead of UTC. It belongs to the caller afterwards
+ * VOLUME_EJECT: the name of a volume or a disk, 1 = even if files are open. Everything on the disk is written and unmounted
+ * VOLUME_LOST: -> how many have been pulled out while they were mounted */
+enum { VOLUME_LIST, VOLUME_CHANGED, VOLUME_MOUNT, VOLUME_EJECT, VOLUME_LOST };
+#define VOLUME_READABLE 1                                /* the file system is one we know */
+#define VOLUME_READONLY 2
+#define VOLUME_MOUNTED 4
+#define VOLUME_HIDDEN 8                                  /* only there to start a computer */
+#define VOLUME_MINE 16
+#define VOLUME_FAILED 32                                 /* it looked like one we know, but it is damaged */
+struct volumeinfo { char name[16], disk[16], kind[12], label[48], path[64], model[48]; u64 bytes; u32 flags, uid, number, pad; }; /* number: counts, whatever is plugged in gets a new one */
 
 struct pciinfo { u8 bus, dev, fn, cls, sub, prog; u16 vendor, device; char driver[16]; };
 

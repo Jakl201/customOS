@@ -236,7 +236,7 @@ static void read_origin(struct boot_info *bi, efi_handle device) {
         }
         p = (void *)(b + len);
     }
-    if (usb) bi->part_kind = 0; /* Xevyron OS finds no drives at USB. One that looks the same can only be a copy. */
+    bi->part_usb = usb; /* a drive in the computer that looks the same as the stick can only be a copy */
 }
 
 /* Name of the machine and of its firmware from the SMBIOS tables. */

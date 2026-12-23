@@ -51,6 +51,9 @@ def wait(cond, timeout=8):
         time.sleep(.1)
     return cond()
 
+def all_at_once(*jobs):
+    with concurrent.futures.ThreadPoolExecutor(4) as ex: [f.result() for f in [ex.submit(j) for j in jobs]]
+
 def discard(path):
     """Windows may hold a file a moment longer than the machine that used it."""
     for _ in range(40):

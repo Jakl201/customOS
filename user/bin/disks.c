@@ -10,7 +10,7 @@ int main(void) {
         char size[24], what[80];
         format_size(size, sizeof size, d[i].d.sectors * 512);
         drive_contents(what, sizeof what, &d[i]);
-        printf("%s  %s, %s, %s%s%s\n", d[i].d.name, drive_name(&d[i]), size, d[i].d.bus == DISK_NVME ? "NVMe" : "SATA", d[i].d.flags & DISK_IN_USE ? ", in use" : "", d[i].d.flags & DISK_SOURCE ? ", this system was started from it" : "");
+        printf("%s  %s, %s, %s%s%s\n", d[i].d.name, drive_name(&d[i]), size, d[i].d.bus == DISK_NVME ? "NVMe" : d[i].d.bus == DISK_USB ? "USB" : "SATA", d[i].d.flags & DISK_IN_USE ? ", in use" : "", d[i].d.flags & DISK_SOURCE ? ", this system was started from it" : "");
         printf("    %s\n", what);
         for (int k = 0; k < d[i].count; k++) { drive_volume(what, sizeof what, &d[i].vol[k]); printf("    %d: %s\n", k + 1, what); }
     }

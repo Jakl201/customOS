@@ -518,7 +518,7 @@ static int about_page(struct ui *u, int y) {
     card(u, &y, rows * 44);
     if (*hw.product) { snprintf(a, sizeof a, "%s%s%s", hw.maker, *hw.maker ? ", " : "", hw.product); fact(u, "Model", a); }
     fact(u, "Processor", si.cpu);
-    snprintf(a, sizeof a, "%u.%02u GHz, %u %s", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10, hw.cpus, hw.cpus == 1 ? "processor" : "processors (1 used)"); fact(u, "Speed", a);
+    snprintf(a, sizeof a, "%u.%02u GHz, %u %s", hw.cpu_mhz / 1000, hw.cpu_mhz % 1000 / 10, hw.cpus, hw.cpus == 1 ? "processor" : "processors"); fact(u, "Speed", a);
     format_size(a, sizeof a, si.mem_total); fact(u, "Memory", a);
     fact(u, "Graphics", gpu);
     format_size(b, sizeof b, vol.blocks * vol.block_size); snprintf(a, sizeof a, "%s%s, %s", hw.live ? "In memory, " : "", b, vol.type); fact(u, "Startup disk", a);

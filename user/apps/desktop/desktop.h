@@ -248,3 +248,8 @@ void desk_command(const char *menu, const char *label);
 bool desk_has(struct layer *l);
 void desk_unselect(void);
 void desk_read(struct readout *o);
+void desk_finish(void);                     /* before the session ends: waits for files that are being copied */
+
+/* sticks.c */
+int  sticks_tick(void);                     /* mounts what is plugged in; ms until it wants to be called again */
+void stick_eject(const char *path);

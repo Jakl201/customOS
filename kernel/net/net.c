@@ -671,7 +671,7 @@ static void net_thread(void *arg) {
         u64 f = irq_save();
         if (!net_pending) wq_wait(&net_q, next);
         irq_restore(f);
-        if (need_resched) yield();
+        if (need_resched) yield(); else kernel_breathe();
     }
 }
 void net_init(void) { kthread_create("net", net_thread, NULL); }

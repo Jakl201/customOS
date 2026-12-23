@@ -25,6 +25,19 @@ def kernel_hw(t): kernel_run(t, vm.default_accel())
 def kernel_tcg(t): kernel_run(t, 'tcg')
 
 @group()
+def cores(t):
+    """Several processor cores: all of them work, side by side, and the memory of a program stays its own. On one, two, three, four and eight."""
+    def run(n, used, accel=None, cmd=''):
+        v = t.vm(cmdline=('nogui ' + cmd).strip(), smp=n, accel=accel or vm.default_accel()); v.shell_ready(); name = '%d cores%s%s' % (n, ', ' + accel if accel else '', ', ' + cmd if cmd else ''); m = re.search(rb'smp: (\d+) of (\d+) processors are used', v.log)
+        t.eq(name + ': as many are used as should be', (int(m[1]), int(m[2])) if m else (1, n), (used, n))
+        for _ in range(4):
+            out = v.sh('utest', 60); m = re.search(r'(\d+) checks?, (\d+) failed', out)
+            if not t.ok(name + ': user-space test program', m and m[2] == '0', out[-900:]): break
+        m = re.search(r'of one thread takes (\d+) ms, that of (\d) threads (\d+) ms', out)
+        if n > 1 and used > 1: t.ok(name + ': the work of %s threads takes hardly longer than that of one' % m[2], int(m[3]) < int(m[1]) * int(m[2]) * .8, m[0])
+    all_at_once(lambda: run(1, 1), lambda: run(4, 4), lambda: run(3, 3, 'tcg'), lambda: run(3, 3, cmd='x2apic'), lambda: run(4, 2, cmd='cpus=2')); all_at_once(lambda: run(8, 8), lambda: run(2, 1, cmd='safe'))
+
+@group()
 def shell(t):
     v = t.vm(cmdline='nogui'); sh = v.sh
     t.eq('echo and variables of the environment', sh('echo one two'), 'one two\n')
@@ -198,5 +211,5 @@ def net_lease(t):
     r.silent = False; t.ok('the router is back', wait(has, 18), (sh('ifconfig'), r.heard[-3:]))
 
 if __name__ == '__main__':
-    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries, test_ports # they add their groups
+    import test_desktop, test_live, test_install, test_users, test_apps, test_developer, test_libraries, test_ports, test_usb # they add their groups
     main()

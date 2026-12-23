@@ -105,9 +105,7 @@ syscall_entry:
     PUSH_REGS
     mov rdi, rsp
     xor ebp, ebp
-    sti
-    call syscall_dispatch
-    cli
+    call syscall_dispatch           ; takes the lock of the kernel, then allows interrupts
     POP_REGS
     add rsp, 16
     pop rcx                         ; rip
@@ -209,7 +207,76 @@ enter_user:
     mov rsp, rdi
     jmp isr_return
 
+; Where the other cores begin. smp.c copies this to a page below 640 KiB. It leads from 16 through 32 to 64 bits.
 section .rodata
+global ap_code, ap_code_end, ap_info
+align 16
+bits 16
+ap_code:
+    cli
+    cld
+    mov ax, cs
+    mov ds, ax
+    xor ebx, ebx
+    mov bx, ax
+    shl ebx, 4                      ; the address of this page, from here on in ebx
+    lea eax, [ebx + ap_gdt - ap_code]
+    mov [ap_gdtr - ap_code + 2], eax
+    lea eax, [ebx + ap_32 - ap_code]
+    mov [ap_to32 - ap_code], eax
+    lea eax, [ebx + ap_64 - ap_code]
+    mov [ap_to64 - ap_code], eax
+    o32 lgdt [ap_gdtr - ap_code]
+    mov eax, cr0
+    and eax, 0x9FFFFFFF             ; with caches
+    or al, 1
+    mov cr0, eax
+    jmp dword far [ap_to32 - ap_code]
+bits 32
+ap_32:
+    mov eax, 0x10
+    mov ds, eax
+    mov es, eax
+    mov ss, eax
+    mov eax, cr4
+    or eax, 1 << 5                  ; PAE
+    mov cr4, eax
+    mov eax, [ebx + ap_info - ap_code]
+    mov cr3, eax
+    mov ecx, 0xC0000080             ; EFER: 64 bits, and the bit that forbids execution
+    rdmsr
+    or eax, [ebx + ap_info - ap_code + 8]
+    wrmsr
+    mov eax, cr0
+    or eax, 1 << 31
+    mov cr0, eax
+    jmp far [ebx + ap_to64 - ap_code]
+bits 64
+ap_64:
+    mov rdi, [rbx + ap_info - ap_code + 16]
+    mov rsp, [rbx + ap_info - ap_code + 24]
+    mov rax, [rbx + ap_info - ap_code + 32]
+    xor ebp, ebp
+    call rax
+align 8
+ap_gdt:
+    dq 0, 0x00CF9A000000FFFF, 0x00CF92000000FFFF, 0x00AF9A000000FFFF
+ap_gdtr:
+    dw $ - ap_gdt - 1
+    dd 0
+align 4
+ap_to32:
+    dd 0
+    dw 0x08
+align 4
+ap_to64:
+    dd 0
+    dw 0x18
+align 8
+ap_info:                            ; struct ap_info
+    dq 0, 0, 0, 0, 0
+ap_code_end:
+
 align 8
 isr_table:
 %assign i 0

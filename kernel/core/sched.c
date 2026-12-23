@@ -8,10 +8,8 @@ extern void thread_trampoline(void);
 
 static struct { struct thread *head, *tail; } runq[PRIO_LEVELS];
 static struct thread *sleepers;         /* sorted by wake_at */
-static struct thread *idle, *reap;
-struct thread *current;
+static struct thread *reap;
 struct waitq poll_waitq;
-bool need_resched;
 static int next_tid = 1;
 static u32 nthreads;
 static u64 switches;
@@ -26,10 +24,29 @@ static void enqueue(struct thread *t) {
     runq[t->prio].tail = t;
 }
 
+/* Which core shall take a thread that has become ready: an idle one, or else the one with the least important work, if that is less
+ * important. Otherwise it waits until one is done. The queue is the same for all, so the core takes what is first by then. */
+static void find_core(struct thread *t) {
+    struct percpu *me = this_cpu(), *best = NULL;
+    int most = 0;
+    if (!me->cur) { me->resched = true; return; }
+    for (int i = 0; i < cpus_online; i++) {
+        struct percpu *c = cpus[i];
+        int score;
+        if (c->resched || (t->only && t->only != c->id + 1)) continue;
+        if (c->cur == c->idle) score = 100 + (!c->twin || c->twin->cur == c->twin->idle) * 4 + (c == me) * 2 + (c->id == t->cpu);
+        else if (c->cur->prio > t->prio || t->only) score = 10 * c->cur->prio + (c == me) + 1;
+        else continue;
+        if (score > most) { most = score; best = c; }
+    }
+    if (!best) return;
+    best->resched = true;
+    if (best != me) cpu_kick(best);
+}
 void thread_ready(struct thread *t) {
     u64 f = irq_save();
     enqueue(t);
-    if (!current || current == idle || t->prio < current->prio) need_resched = true;
+    find_core(t);
     irq_restore(f);
 }
 
@@ -103,12 +120,18 @@ void wq_wake_all(struct waitq *q) {
     irq_restore(f);
 }
 
+void wq_wake_thread(struct waitq *q, struct thread *t) {
+    u64 f = irq_save();
+    if (t->state == T_SLEEPING && t->waiting == q) { wq_remove(q, t); wake(t, 0); }
+    irq_restore(f);
+}
+
 void thread_interrupt(struct thread *t) {
     u64 f = irq_save();
     if (t->state == T_SLEEPING && t->interruptible) {
         if (t->waiting) wq_remove(t->waiting, t);
         wake(t, -EINTR);
-    }
+    } else if (t->state == T_RUNNING && t != current) cpu_kick(cpus[t->cpu]); /* it is in its program, on another core */
     irq_restore(f);
 }
 
@@ -129,15 +152,15 @@ void mutex_unlock(struct mutex *m) {
     irq_restore(f);
 }
 
-static struct thread *pick(void) {
-    for (int p = 0; p < PRIO_LEVELS; p++) {
-        struct thread *t = runq[p].head;
-        if (!t) continue;
-        runq[p].head = t->qnext;
-        if (!runq[p].head) runq[p].tail = NULL;
-        return t;
-    }
-    return idle;
+static struct thread *pick(struct percpu *c) {
+    for (int p = 0; p < PRIO_LEVELS; p++)
+        for (struct thread *t = runq[p].head, *prev = NULL; t; prev = t, t = t->qnext) {
+            if (t->only && t->only != c->id + 1) continue;
+            if (prev) prev->qnext = t->qnext; else runq[p].head = t->qnext;
+            if (runq[p].tail == t) runq[p].tail = prev;
+            return t;
+        }
+    return c->idle;
 }
 
 static void finish_switch(void) {
@@ -154,11 +177,13 @@ static void finish_switch(void) {
 /* Interrupts must be off. The caller has already queued `current` where it belongs. */
 void schedule(void) {
     u64 f = irq_save();
-    struct thread *prev = current;
-    need_resched = false;
-    if (prev->state == T_RUNNING && prev != idle) enqueue(prev);
-    struct thread *next = pick();
+    struct percpu *c = this_cpu();
+    struct thread *prev = c->cur;
+    c->resched = false;
+    if (prev->state == T_RUNNING && prev != c->idle) enqueue(prev);
+    struct thread *next = pick(c);
     next->state = T_RUNNING;
+    next->cpu = c->id;
     if (next != prev) {
         u64 t = now_ns();
         prev->cpu_ns += t - prev->last_in;
@@ -169,11 +194,12 @@ void schedule(void) {
         else if (prev->proc) __asm__ volatile("fxsave64 %0" : "=m"(*(u8(*)[512])prev->fpu));
         if (next->proc) {
             __asm__ volatile("fxrstor64 %0" :: "m"(*(u8(*)[512])next->fpu));
-            if (read_cr3() != next->proc->vm->pml4) write_cr3(next->proc->vm->pml4);
-        } else if (read_cr3() != kernel_pml4) write_cr3(kernel_pml4);
+            cpu_load_space(next->proc->vm->pml4);
+        } else cpu_load_space(kernel_pml4);
+        if (c->timer_off && next != c->idle) { c->timer_off = false; apic_timer_mask(false); }
         cpu_set_kernel_stack((u64)next->kstack + KSTACK_SIZE);
-        current = next;
-        context_switch(&prev->rsp, next->rsp);
+        c->cur = next;
+        context_switch(&prev->rsp, next->rsp); /* when it comes back here it may be on another core */
         finish_switch();
     }
     irq_restore(f);
@@ -183,7 +209,17 @@ void yield(void) { u64 f = irq_save(); schedule(); irq_restore(f); }
 void io_pause(u64 since) {
     if (now_ns() - since > 2000000) wq_wait_io(NULL, now_ns() + 1000000); /* it takes its time: look again at the next tick */
     else if (need_resched) yield();
-    else cpu_relax();
+    else { kernel_breathe(); cpu_relax(); }
+}
+void thread_pin(int core) {
+    u64 f = irq_save();
+    current->only = (u32)(core + 1);
+    while (core >= 0 && this_cpu()->id != (u32)core) {
+        cpus[core]->resched = true;
+        cpu_kick(cpus[core]);
+        schedule();
+    }
+    irq_restore(f);
 }
 
 NORETURN void thread_start(void (*fn)(void *), void *arg) {
@@ -244,10 +280,30 @@ NORETURN void thread_exit(void) {
     panic("dead thread scheduled");
 }
 
-/* Timer interrupt. */
+/* The other cores tick, too, but only to end the slice of a program. Most of these ticks need not wait for the lock of the kernel,
+ * and a core without work stops its timer. */
+bool sched_nothing_to_do(const struct regs *r) {
+    struct percpu *c = this_cpu();
+    struct thread *t = c->cur;
+    if (t && t == c->idle && (c->id || r->vec == VEC_KICK) && !c->locked) {
+        if (r->vec != VEC_KICK) { c->timer_off = true; apic_timer_mask(true); }
+        return true; /* sched_idle() looks whether there is work */
+    }
+    if (!c->id || r->vec == VEC_KICK || !from_user(r) || c->resched || t->slice <= 1 || t->proc->killed || t->proc->stop_asked || t->proc->stopped) return false;
+    t->slice--;
+    return true;
+}
+static void slice_tick(void) {
+    if (current == this_cpu()->idle || --current->slice > 0) return;
+    if (current->proc && current->prio < PRIO_LEVELS - 1) current->prio++;
+    current->slice = slice_ticks[current->prio];
+    need_resched = true;
+}
+/* Timer interrupt. The first core also looks after everything that waits for a time. */
 void sched_tick(void) {
     static u32 ticks;
     if (!current) return;
+    if (this_cpu()->id) { slice_tick(); return; }
     u64 t = now_ns();
     while (sleepers && sleepers->wake_at <= t) {
         struct thread *s = sleepers;
@@ -264,12 +320,7 @@ void sched_tick(void) {
                 b->slice = slice_ticks[b->prio]; /* not the rest of a long slice: it would block the whole level */
                 enqueue(b);
             }
-    if (current == idle) return;
-    if (--current->slice <= 0) {
-        if (current->proc && current->prio < PRIO_LEVELS - 1) current->prio++;
-        current->slice = slice_ticks[current->prio];
-        need_resched = true;
-    }
+    slice_tick();
 }
 
 /* Runs with interrupts off right before resuming user code. */
@@ -282,25 +333,39 @@ void return_to_user_work(struct regs *r) {
     }
 }
 
-void sched_init(void) {
-    idle = thread_alloc("idle", NULL, NULL);
-    idle->state = T_RUNNING;
-    idle->prio = PRIO_LEVELS - 1;
+bool sched_new_idle(struct percpu *c) {
+    struct thread *t = thread_alloc("idle", NULL, NULL);
+    if (!t) return false;
+    nthreads -= c != cpus[0];
+    t->state = T_RUNNING;
+    t->prio = PRIO_LEVELS - 1;
+    t->cpu = c->id;
+    t->last_in = now_ns();
+    c->idle = t;
+    c->kstack = (u64)t->kstack + KSTACK_SIZE;
+    if (c != cpus[0]) c->cur = t;
+    return true;
 }
+void sched_init(void) { if (!sched_new_idle(cpus[0])) panic("no memory for the first thread"); this_cpu()->pml4 = kernel_pml4; }
 
 /* The boot context becomes the idle thread. */
 NORETURN void sched_start(void) {
-    current = idle;
-    idle->last_in = now_ns();
-    cpu_set_kernel_stack((u64)idle->kstack + KSTACK_SIZE);
-    sti();
+    struct percpu *c = this_cpu();
+    c->cur = c->idle;
+    cpu_set_kernel_stack(c->kstack);
+    cli();
+    kernel_unlock();
+    sched_idle();
+}
+NORETURN void sched_idle(void) { /* without the lock */
     for (;;) {
         cli();
-        if (need_resched) { schedule(); sti(); }
+        if (need_resched) { kernel_lock(); schedule(); kernel_unlock(); sti(); }
         else __asm__ volatile("sti; hlt");
     }
 }
 
 u64 sched_switches(void) { return switches; }
-u64 sched_idle_ns(void) { return idle->cpu_ns + (current == idle ? now_ns() - idle->last_in : 0); }
+u64 sched_cpu_idle_ns(int i) { struct percpu *c = cpus[i]; return c->idle->cpu_ns + (c->cur == c->idle ? now_ns() - c->idle->last_in : 0); }
+u64 sched_idle_ns(void) { u64 n = 0; for (int i = 0; i < cpus_online; i++) n += sched_cpu_idle_ns(i); return n / (u64)cpus_online; }
 u32 sched_thread_count(void) { return nthreads; }

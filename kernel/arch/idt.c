@@ -28,13 +28,16 @@ void idt_init(void) {
     idt[8].ist = 2;   /* double fault */
     idt[18].ist = 3;  /* machine check */
     idt[3].type = 0xEE; /* breakpoint usable from user mode */
+    idt_load();
+}
+void idt_load(void) {
     struct { u16 len; u64 base; } PACKED d = {sizeof idt - 1, (u64)idt};
     __asm__ volatile("lidt %0" :: "m"(d));
 }
 
 int irq_alloc(irq_fn fn, void *arg, const char *name) {
     u64 f = irq_save();
-    int v = next_vector < 0xF0 ? next_vector++ : -1;
+    int v = next_vector < VEC_KICK ? next_vector++ : -1;
     if (v > 0) { handlers[v].fn = fn; handlers[v].arg = arg; handlers[v].name = name; }
     irq_restore(f);
     return v;
@@ -77,12 +80,19 @@ static void exception(struct regs *r) {
 }
 
 void isr_dispatch(struct regs *r) {
+    if (r->vec == 2 && cpus_halted) for (;;) __asm__ volatile("cli; hlt");
+    if (r->vec == 0xFF) return; /* spurious, no EOI */
+    if (r->vec == VEC_FLUSH) { tlb_answer(); irq_eoi(); return; }
+    if ((r->vec == VEC_KICK || r->vec == (u64)timer_vector) && sched_nothing_to_do(r)) { irq_eoi(); return; }
+    bool took = !this_cpu()->locked; /* it came from a program, or while the core was idle */
+    if (took) kernel_lock();
     if (r->vec < 32) exception(r);
-    else if (r->vec != 0xFF) { /* 0xFF: spurious, no EOI */
+    else {
         handlers[r->vec].count++;
         if (handlers[r->vec].fn) handlers[r->vec].fn(handlers[r->vec].arg);
         irq_eoi();
     }
     /* The kernel itself is not preemptible: only switch when about to resume user code. */
     if (from_user(r)) return_to_user_work(r);
+    if (took) kernel_unlock();
 }

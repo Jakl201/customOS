@@ -148,6 +148,7 @@ void acpi_button_init(void) { if (fadt && fadt->pm1a_evt) kthread_create("power 
 NORETURN static void machine_poweroff(void) {
     klog("power: off\n");
     cli();
+    cpu_halt_others();
     if (fadt && slp_typ_a >= 0) {
         u16 a = (u16)fadt->pm1a_cnt, b = (u16)fadt->pm1b_cnt, gpe = (u16)fadt->gpe0;
         for (u32 i = 0, half = fadt->gpe0_len / 2; gpe && i < half; i++) { outb((u16)(gpe + half + i), 0); outb((u16)(gpe + i), 0xFF); } /* nothing shall wake it at once */
@@ -168,6 +169,7 @@ NORETURN static void machine_poweroff(void) {
 NORETURN static void machine_reboot(void) {
     klog("power: reboot\n");
     cli();
+    cpu_halt_others();
     /* A CPU reset clears the MTRR enable bits, but hypervisors (seen with WHPX) may leave them as they
      * are, and UEFI firmware refuses to start in that state. Put the register back by hand. */
     u32 r[4];
@@ -189,6 +191,7 @@ NORETURN void machine_shutdown(bool again) {
     while (going) sleep_ns(1000000000);
     going = true;
     vfs_sync();
+    volumes_shutdown();
     novafs_shutdown();
     nvme_stop();
     ahci_stop(!again);

@@ -34,6 +34,7 @@ class Machine:
         s.bugs = []; s.lines = []; s.q = []; s.n = 0; u32, u64, text = ctypes.c_uint32, ctypes.c_uint64, ctypes.c_char_p; s.keep = []
         s.lib.shim_setup.argtypes = [ctypes.c_void_p, ctypes.c_void_p, u64, u64]
         s.lib.shim_setup(s.table(((u32, u64), s.read), ((None, u64, u32), s.write), ((None, u64), s.step), ((None, text), lambda t: s.log(t.decode())), ((None, text), lambda t: s.bad(t.decode()))), at + s.shift, PHYS, PAGES)
+        s.host_turns = {0: threading.Semaphore(0)}; s.host_me = threading.local(); s.host_me.turn = s.host_turns[0]; s.lib.shim_hosts.argtypes = [ctypes.c_void_p]; s.lib.shim_hosts(s.table(((None, ctypes.c_int), s.host_start), ((None, ctypes.c_int), s.host_turn)))
         if extra: s.lib.shim_extra.argtypes = [ctypes.c_void_p]; s.lib.shim_extra(s.table(*extra))
     def table(s, *functions):
         def guard(f, default):
@@ -42,6 +43,12 @@ class Machine:
                 except BaseException: print('MODEL ERROR', traceback.format_exc(), flush=True); os._exit(3)
             return g
         fn = [ctypes.CFUNCTYPE(*sig)(guard(f, None if sig[0] is None else 0)) for sig, f in functions]; tab = (ctypes.c_void_p * len(fn))(*[ctypes.cast(f, ctypes.c_void_p).value for f in fn]); s.keep += [fn, tab]; return tab
+    # ---- threads of the kernel: each one has a thread here, and only the one that has been given the turn runs
+    def host_start(s, i):
+        mine = s.host_turns[i] = threading.Semaphore(0)
+        def run(): s.host_me.turn = mine; mine.acquire(); s.lib.shim_task(i)
+        threading.Thread(target=run, daemon=True).start()
+    def host_turn(s, i): s.host_turns[i].release(); s.host_me.turn.acquire()
     now = property(lambda s: s.now_.value)
     def number(s, name, value=None, kind=ctypes.c_int):
         v = kind.in_dll(s.lib, name)

@@ -26,7 +26,7 @@ This builds what changed and opens Xevyron OS in a window. Files you create in `
 
 ## Start it on a PC
 
-The live system starts from a USB stick and works with a copy of itself in memory. Files, settings and programs you add are kept in this copy only: after a restart everything is as it was. The stick is never changed, and the drives of the computer are not touched unless you [install Xevyron OS](#install-it-on-a-drive).
+The live system starts from a USB stick and works with a copy of itself in memory. Files, settings and programs you add are kept in this copy only: after a restart everything is as it was. The stick is never changed, and the drives inside the computer are not touched unless you [install Xevyron OS](#install-it-on-a-drive). To take files with you, copy them to another USB stick.
 
 1. Get `XevyronOS.iso` from the [latest release](https://github.com/Jakl201/customOS/releases/latest), or create it:
 
@@ -47,13 +47,14 @@ The live system starts from a USB stick and works with a copy of itself in memor
 | Memory | 1 GB |
 | Drive, only to install Xevyron OS | SATA or NVMe with at least 1 GB, also behind Intel's VMD controller ("RST" in the settings of many firmwares) |
 | Keyboard and mouse | USB at a controller of the xHCI type, in PCs since about 2012, directly or through a hub; or PS/2 |
+| USB sticks and drives | USB 2 and USB 3, with FAT12, FAT16, FAT32 or exFAT, as almost all sticks and memory cards come |
 | Sound | Intel HD Audio with an analogue output |
 | Network | A cable, and one of these Intel adapters: I219 (on many mainboards with an Intel chipset since 2015; its driver was tested only with a model of the chip so far), I210, 82574L. With any other, for example from Realtek, the computer stays offline. No Wi-Fi. |
 
 If something goes wrong:
 
 - **Press `V`** several times right after choosing the stick to see the messages of the kernel. If the desktop does not appear, they are shown after 20 seconds. A photo of them is the best report.
-- **The computer freezes at the start:** choose the stick again and press `S` several times right after it. This starts Xevyron OS without the drivers for network and sound.
+- **The computer freezes at the start:** choose the stick again and press `S` several times right after it. This starts Xevyron OS on one processor core and without the drivers for network and sound.
 - **No network although the cable is plugged in:** type `ifconfig` in the Terminal. It shows the adapter and its state; `dmesg` shows the messages of the driver, which begin with `e1000e`, `eth0` or `net`.
 - **Red and blue are swapped, the screen has the wrong size, or the clock runs too fast or too slow:** if you copied the folders, add a word to the file `XEVYRON\BOOT.CFG` on the stick: `swap-colours`, `resolution=1280x720` or `timer=acpi`. [ARCHITECTURE.md](ARCHITECTURE.md#booting) lists all of them.
 
@@ -99,12 +100,13 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 - **Windows.** Move, resize, minimise, zoom and tile them, with the mouse or the keyboard. Drag a window to the left, right or upper edge of the screen to tile it.
 - **Appearance.** Light and dark, seven accent colours, four wallpapers drawn by the system, or a picture of your own.
 - **Widgets.** Clock, calendar, load of the computer, notes, pictures, recent files and more. Drag them anywhere; their place is kept. Installed applications can bring their own.
+- **USB sticks and drives.** They appear in the Finder and on the desktop as soon as they are plugged in. Eject them before you pull them out; the desktop says so if something was still open.
 - **Users.** Each person has an account with files and settings of their own. The screen can be locked.
 
 | Application | What it does |
 |---|---|
 | **Finder** | Icon and list view, sidebar, path bar, search, Recents, Trash with Put Back, Quick Look, drag and drop, undo |
-| **Terminal** | Tabs, scrollback, search, selection; 71 commands with `help`, completion, pipes and redirection |
+| **Terminal** | Tabs, scrollback, search, selection; 73 commands with `help`, completion, pipes and redirection |
 | **Text Editor** | Undo, find and replace, wrapping, syntax colours |
 | **Studio** | Write, build, run and debug programs: templates, editor, list of mistakes, breakpoints, variables |
 | **System Settings** | Users, applications and their permissions, network, sound, display, appearance, wallpaper, Dock, keyboard and mouse, time, storage |
@@ -167,16 +169,16 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Below the desktop
 
-- **Kernel:** preemptive multitasking for programs and threads, a separate protected address space per process, memory allocated on first use, 74 system calls, users, file permissions, limits, and a debugging interface.
+- **Kernel:** preemptive multitasking for programs and threads on all processor cores (up to 64), a separate protected address space per process, memory allocated on first use, 76 system calls, users, file permissions, limits, and a debugging interface.
 - **Storage:** NovaFS, a journaling file system that stays consistent after a power cut; SATA and NVMe drives, also behind Intel's VMD; GPT partitions; a live system in memory and an installer.
-- **USB:** xHCI controllers, hubs, keyboards and mice, which can be plugged in and out at any time.
+- **USB:** xHCI controllers, hubs, keyboards, mice, sticks, drives and card readers, which can be plugged in and out at any time; FAT12, FAT16, FAT32 and exFAT for reading and writing.
 - **Network:** drivers for Intel's gigabit adapters including the I219; Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, HTTP client and server.
 - **Sound:** Intel HD Audio, several programs at the same time.
 
 ## Main limits
 
-- One processor core. No Wi-Fi or 3D acceleration, network only with some Intel adapters.
-- USB sticks and disks cannot be read, nor the file systems of Windows and Linux. Xevyron OS cannot share a drive with another system.
+- Programs run on all processor cores, the kernel itself on one at a time. No Wi-Fi or 3D acceleration, network only with some Intel adapters.
+- USB sticks with NTFS, APFS or a file system of Linux are recognized, but cannot be read, and sticks cannot be formatted. Drives inside the computer that belong to other systems cannot be opened. Xevyron OS cannot share a drive with another system.
 - An installed Xevyron OS holds at most 32,768 files, however large the drive is.
 - Files on the drive are not encrypted, and packages are not signed.
 - `xcc` compiles C only and optimises little.

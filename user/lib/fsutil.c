@@ -78,6 +78,7 @@ int trash_put(const char *p) {
     if (e) return e;
     size_t l = strlen(p);
     if (!strcmp(p, "/") || (!strncmp(TRASH, p, l) && (TRASH[l] == '/' || !TRASH[l]))) return -EPERM; /* neither the trash nor what contains it */
+    if ((l = volume_part(p))) return p[l] ? -EXDEV : -EPERM; /* the trash is on another disk: moving there would mean to copy it */
     mkdir(TRASH);
     mkdir(TRASH "/.from");
     unique_path(to, sizeof to, TRASH, path_base(p));

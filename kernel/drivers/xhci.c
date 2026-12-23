@@ -1,5 +1,5 @@
-/* USB controllers of the xHCI kind, which every PC of the last ten years has. Only the USB 2 side of the ports is used:
- * keyboards, mice and the hubs in front of them never run at a higher speed.
+/* USB controllers of the xHCI kind, which every PC of the last ten years has. A socket has two sides, and the controller counts them
+ * as two ports: one for USB 2, and one for the additional wires of USB 3.
  *
  * Driver and controller talk through rings of 16-byte blocks (TRBs) in memory: one for commands, one for each endpoint of
  * a device, and one for events, which the controller writes. The lowest bit of a block, the cycle bit, tells who has
@@ -20,6 +20,7 @@ enum { IMAN = 0x20, IMOD = 0x24, ERSTSZ = 0x28, ERSTBA = 0x30, ERDP = 0x38 };
 #define STS_ERROR (1u << 2 | 1u << 12)
 #define STS_EVENT (1u << 3)
 #define STS_NOT_READY (1u << 11)
+#define PORT_WARM (1u << 31)
 #define PORT_CHANGES (0x7Fu << 17)          /* cleared by writing ones */
 #define PORT_POWER (1u << 9)
 #define PORT_KEEP (PORT_POWER | 3u << 14)   /* the only bits a write has to repeat: power and indicator */
@@ -103,7 +104,16 @@ static void on_transfer(struct xhci *x, const struct trb *t) {
     }
     for (int i = 0; i < d->neps; i++) {
         struct usb_ep *e = &d->ep[i];
-        if (e->dci != dci || !e->got) continue;
+        if (e->dci != dci) continue;
+        if (e->type == EP_BULK) {
+            if (t->ptr != e->last || e->done) return;
+            e->code = (u8)code;
+            e->left = left;
+            e->done = true;
+            wq_wake_all(&x->bulk);
+            return;
+        }
+        if (!e->got) return;
         u64 n = (t->ptr - e->ring.phys) / sizeof *t;
         if (code != OK && code != SHORT) {
             e->error = (u8)code;
@@ -138,7 +148,7 @@ static int take_events(struct xhci *x) { /* interrupts are off */
             break;
         case EV_PORT: {
             u32 p = (u32)t->ptr >> 24;
-            if (!x->hubs || !(x->usb2[p >> 3] >> (p & 7) & 1)) break;
+            if (!x->hubs || !((x->usb2[p >> 3] | x->usb3[p >> 3]) >> (p & 7) & 1)) break;
             x->hubs->changed[p >> 5] |= 1u << (p & 31);
             xhci_kick(x);
             break;
@@ -155,6 +165,7 @@ static void fail(struct xhci *x, const char *why) { /* from now on it does nothi
     wr(x->op, USBCMD, 0);
     x->dead = true;
     wq_wake_all(&x->q);
+    wq_wake_all(&x->bulk);
 }
 static void xhci_irq(void *arg) {
     struct xhci *x = arg;
@@ -211,7 +222,7 @@ static void in_begin(struct usb_dev *d, u32 add) {
     x->in[1] = add;
     if (!(add & 1)) return;
     u32 *s = context(x, x->in, 1);
-    s[0] = d->route | (u32)d->speed << 20 | (u32)(d->ports != 0) << 26 | last << 27;
+    s[0] = d->route | (u32)d->rate << 20 | (u32)(d->ports != 0) << 26 | last << 27;
     s[1] = (u32)d->root << 16 | (u32)d->ports << 24;
     s[2] = d->tt_slot | (u32)d->tt_port << 8 | (u32)d->think << 16;
 }
@@ -259,6 +270,15 @@ int xhci_set_mps0(struct usb_dev *d) {
     in_endpoint0(d);
     return command(d->hc, d->hc->in_phys, T(TRB_EVALUATE) | who(d, 0)) == OK ? 0 : -EIO;
 }
+static void in_endpoint(struct usb_dev *d, struct usb_ep *p) {
+    u32 *e = context(d->hc, d->hc->in, p->dci + 1u), load = p->mps * (p->burst + 1u);
+    u64 at = p->ring.phys | 1;
+    e[0] = (u32)p->interval << 16;
+    e[1] = 3u << 1 | (p->type | (u32)(p->addr >> 7) << 2) << 3 | (u32)p->burst << 8 | (u32)p->mps << 16; /* interrupt or bulk, to us or from us */
+    e[2] = (u32)at;
+    e[3] = (u32)(at >> 32);
+    e[4] = p->type == EP_BULK ? 1024 : load << 16 | load;
+}
 int xhci_configure(struct usb_dev *d) {
     u32 add = 1;
     for (int i = 0; i < d->neps; i++) {
@@ -266,16 +286,7 @@ int xhci_configure(struct usb_dev *d) {
         add |= 1u << d->ep[i].dci;
     }
     in_begin(d, add);
-    for (int i = 0; i < d->neps; i++) {
-        struct usb_ep *p = &d->ep[i];
-        u32 *e = context(d->hc, d->hc->in, p->dci + 1u), load = p->mps * (p->burst + 1u);
-        u64 at = p->ring.phys | 1;
-        e[0] = (u32)p->interval << 16;
-        e[1] = 3u << 1 | 7u << 3 | (u32)p->burst << 8 | (u32)p->mps << 16; /* interrupt, to us */
-        e[2] = (u32)at;
-        e[3] = (u32)(at >> 32);
-        e[4] = load << 16 | load;
-    }
+    for (int i = 0; i < d->neps; i++) in_endpoint(d, &d->ep[i]);
     int c = command(d->hc, d->hc->in_phys, T(TRB_CONFIGURE) | who(d, 0));
     if (c != OK) klog("xhci: the endpoints of a device were refused, code %d\n", c);
     return c == OK ? 0 : -EIO;
@@ -306,6 +317,44 @@ int xhci_restart(struct usb_ep *e) {
     int r = recover(e->dev, e->dci, &e->ring, true);
     if (!r) r = MIN(0, usb_control(e->dev, 0x02, 1, 0, e->addr, NULL, 0)); /* CLEAR_FEATURE(ENDPOINT_HALT): both sides count packets from zero again */
     return r ? r : xhci_listen(e);
+}
+
+/* ---- bulk transfers ---- */
+phys_t xhci_buffer(struct xhci *x, u32 pages) {
+    phys_t p = pmm_alloc_run(pages, pages);
+    if (!((p + pages * PAGE_SIZE - 1) >> 32) || x->wide) return p;
+    pmm_free_run(p, pages);
+    return 0;
+}
+int usb_bulk(struct usb_ep *e, phys_t buf, u32 len, u32 ms, const volatile bool *gone) {
+    int r = -ENODEV;
+    u64 f = irq_save();
+    if (!*gone && !e->dev->hc->dead) {
+        struct xhci *x = e->dev->hc;
+        u64 end = now_ns() + ms * MS;
+        e->done = false;
+        e->last = e->ring.phys + e->ring.at * sizeof(struct trb);
+        ring_put(&e->ring, buf, len, T(TRB_NORMAL) | IOC | (e->addr & 0x80 ? ISP : 0));
+        doorbell(x, e->dev->slot, e->dci);
+        while (!*gone && !x->dead && !e->done && now_ns() < end) /* *gone comes first: after that there is no e */
+            if (wq_wait_io(&x->bulk, MIN(end, now_ns() + x->poll)) == -ETIMEDOUT && !*gone && take_events(x) && !x->irqs && ++x->found == 4) x->poll = 4 * MS;
+        if (*gone || x->dead) r = -ENODEV;
+        else if (!e->done) r = -ETIMEDOUT;
+        else r = e->code == OK || e->code == SHORT ? (int)(len - MIN(e->left, len)) : e->code == STALL ? -EPIPE : -EIO;
+    }
+    irq_restore(f);
+    return r;
+}
+int xhci_bulk_reset(struct usb_ep *e, bool halted) {
+    struct usb_dev *d = e->dev;
+    int r = recover(d, e->dci, &e->ring, halted);
+    if (!r && !halted) { /* the device will count its packets from zero again; the controller only does so for an endpoint that is made anew */
+        in_begin(d, 1 | 1u << e->dci);
+        d->hc->in[0] = 1u << e->dci;
+        in_endpoint(d, e);
+        if (command(d->hc, d->hc->in_phys, T(TRB_CONFIGURE) | who(d, 0)) != OK) r = -EIO;
+    }
+    return r ? r : MIN(0, usb_control(e->dev, 0x02, 1, 0, e->addr, NULL, 0));
 }
 
 /* ---- control transfers ---- */
@@ -352,10 +401,15 @@ int usb_control(struct usb_dev *d, u8 type, u8 request, u16 value, u16 index, vo
 u32 xhci_port_status(struct xhci *x, u32 p) {
     u32 v = rd(x->op, PORTSC(p));
     if (v & PORT_CHANGES) wr(x->op, PORTSC(p), v & (PORT_KEEP | PORT_CHANGES));
-    return (v & 1 ? PORT_CONNECTED : 0) | (v & 2 ? PORT_ENABLED : 0) | (v & 1 << 17 ? PORT_NEW : 0) | (v & 1 << 4 ? PORT_RESETTING : 0) | (v >> 10 & 15) << 8;
+    u32 link = v >> 5 & 15;                 /* 6: errors have broken the link, 10: it was never made */
+    return (v & 1 ? PORT_CONNECTED : 0) | (v & 2 ? PORT_ENABLED : 0) | (v & 1 << 17 ? PORT_NEW : 0) | (v & 1 << 4 ? PORT_RESETTING : 0) | (v >> 10 & 15) << 8 |
+           (xhci_port_usb3(x, p) && (link == 6 || link == 10) ? PORT_STUCK : 0);
 }
-void xhci_port_reset(struct xhci *x, u32 p) { wr(x->op, PORTSC(p), (rd(x->op, PORTSC(p)) & PORT_KEEP) | 1u << 4); }
-void xhci_port_disable(struct xhci *x, u32 p) { wr(x->op, PORTSC(p), (rd(x->op, PORTSC(p)) & PORT_KEEP) | 1u << 1); }
+bool xhci_port_usb3(struct xhci *x, u32 p) { return x->usb3[p >> 3] >> (p & 7) & 1; }
+void xhci_port_reset(struct xhci *x, u32 p, bool warm) { wr(x->op, PORTSC(p), (rd(x->op, PORTSC(p)) & PORT_KEEP) | (warm ? PORT_WARM : 1u << 4)); }
+void xhci_port_disable(struct xhci *x, u32 p) { /* on the USB 3 side nobody else hears what is said to a device */
+    if (!xhci_port_usb3(x, p)) wr(x->op, PORTSC(p), (rd(x->op, PORTSC(p)) & PORT_KEEP) | 1u << 1);
+}
 
 /* ---- start and stop ---- */
 static u32 extended(struct xhci *x, u32 after, u32 id) { /* offset of the next extended capability of this kind, 0 = none */
@@ -404,7 +458,7 @@ static bool xhci_start(struct xhci *x) {
     wr(x->op, USBCMD, CMD_RUN | CMD_IRQ);
     if (!wait_reg(x->op, USBSTS, STS_HALTED, 0, 50)) { klog("xhci: the controller does not start\n"); return false; }
     for (u32 p = 1; p <= x->ports; p++) {
-        if (!(x->usb2[p >> 3] >> (p & 7) & 1)) continue;
+        if (!((x->usb2[p >> 3] | x->usb3[p >> 3]) >> (p & 7) & 1)) continue;
         u32 v = rd(x->op, PORTSC(p));
         if (!(v & PORT_POWER)) wr(x->op, PORTSC(p), (v & PORT_KEEP) | PORT_POWER);
     }
@@ -464,11 +518,12 @@ static bool probe(struct xhci *x) {
     x->pads = (s2 >> 21 & 31) << 5 | s2 >> 27;
     take_over(x);
 
-    u32 side = 0, n = 0;
+    u32 side = 0, n = 0, fast = 0;
     for (u32 o = extended(x, 0, 2); o; o = extended(x, o, 2)) {
         u32 a = rd(x->cap, o), b = rd(x->cap, o + 8);
-        if (a >> 24 != 2) continue;
-        for (u32 i = 0; i < (b >> 8 & 255); i++) { u32 q = (b & 255) + i; if (q && q <= x->ports) { x->usb2[q >> 3] |= (u8)(1 << (q & 7)); n++; } }
+        if (a >> 24 != 2 && a >> 24 != 3) continue;
+        bool usb3 = a >> 24 == 3;
+        for (u32 i = 0; i < (b >> 8 & 255); i++) { u32 q = (b & 255) + i; if (q && q <= x->ports) { (usb3 ? x->usb3 : x->usb2)[q >> 3] |= (u8)(1 << (q & 7)); usb3 ? fast++ : n++; } }
         side++;
     }
     if (!side) { memset(x->usb2, 0xFF, sizeof x->usb2); n = x->ports; }
@@ -492,7 +547,7 @@ static bool probe(struct xhci *x) {
     x->in = phys_to_virt(x->in_phys);
     x->buf = phys_to_virt(x->buf_phys);
     x->ev.trb = phys_to_virt(x->ev.phys);
-    klog("xhci: %02x:%02x.%x version %x.%02x, %u ports, %u of them USB 2\n", p->bus, p->dev, p->fn, v >> 24, v >> 16 & 255, x->ports, n);
+    klog("xhci: %02x:%02x.%x version %x.%02x, %u ports, %u USB 2 and %u USB 3\n", p->bus, p->dev, p->fn, v >> 24, v >> 16 & 255, x->ports, n, fast);
     x->dead = true;
     if (pci_msi(p, xhci_irq, x, "xhci") < 0) klog("xhci: working without interrupts\n");
     p->driver = "xhci";

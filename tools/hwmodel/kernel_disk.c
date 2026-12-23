@@ -15,7 +15,7 @@ API int shim_vectors;                       /* interrupts that have been given o
 struct cpu_info cpu;
 u64 pmm_end(void) { return shim_end; }
 bool cmdline_get(const char *key, char *out, size_t cap) { return false; }
-u32 apic_id(void) { return 5; }
+u32 bsp_apic = 5;
 
 static u32 cfg_address;
 void outl(u16 port, u32 v) {
@@ -53,8 +53,6 @@ API void shim_vector(int v) {
     shim_raise();
 }
 
-void mutex_lock(struct mutex *m) { if (m->owner) model.wrong("a lock is taken twice"); m->owner = (struct thread *)1; }
-void mutex_unlock(struct mutex *m) { if (!m->owner) model.wrong("a lock is given back that nobody has"); m->owner = NULL; }
 
 static struct blockdev *disk[32];
 static int disks;

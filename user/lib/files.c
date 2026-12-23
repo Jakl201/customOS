@@ -11,6 +11,7 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
     struct dirent *l = NULL, d;
     if (fd < 0) { *out = NULL; return fd; }
     while (readdir(fd, &d) == 1) {
+        if (!hidden && volume_part(path) == strlen(path) && (!strcasecmp(d.name, "System Volume Information") || !strcasecmp(d.name, "$RECYCLE.BIN"))) continue; /* Windows keeps things there */
         if (!strcmp(d.name, ".") || !strcmp(d.name, "..") || (d.name[0] == '.' && !hidden)) continue;
         if (n == cap) { struct dirent *g = realloc(l, sizeof *l * (size_t)(cap = cap ? cap * 2 : 32)); if (!g) break; l = g; }
         l[n++] = d;
@@ -40,6 +41,7 @@ const char *file_icon(const char *p, u32 type) {
         {"/home/Pictures", "folder.photo"}, {"/home/Music", "folder.music"}, {"/apps", "folder.apps"}, {USER_APPS, "folder.apps"}, {"/bin", "folder.terminal"}, {"/sys", "folder.gear"}, {"/etc", "folder.gear"}, {"/home/.Trash", "trash"},
     };
     if (type == FT_DIR && app_folder(p)) return app_find(p)->icon;
+    if (volume_part(p) && !p[volume_part(p)]) return "drive.usb";
     if (type == FT_DIR) { for (int i = 0; i < (int)ARRAY_LEN(known); i++) if (!strcmp(p, known[i].path)) return known[i].icon; return "folder"; }
     if (!strncmp(p, "/apps/", 6)) { const struct appinfo *a = app_find(p); return a ? a->icon : "program"; }
     if (!strncmp(p, "/bin/", 5)) return "program";
@@ -48,7 +50,7 @@ const char *file_icon(const char *p, u32 type) {
     return k < 0 ? "file" : kinds[k].icon;
 }
 const char *file_kind(const char *p, u32 type) {
-    if (type == FT_DIR) return app_folder(p) ? "Application" : !strcmp(p, "/") ? "Volume" : "Folder";
+    if (type == FT_DIR) return app_folder(p) ? "Application" : !strcmp(p, "/") || volume_part(p) == strlen(p) ? "Volume" : "Folder";
     if (type == FT_CHAR) return "Device";
     if (type != FT_FILE) return "Special File";
     if (!strncmp(p, "/apps/", 6)) return "Application";
@@ -58,7 +60,7 @@ const char *file_kind(const char *p, u32 type) {
 }
 void file_label(const char *p, char *o, size_t cap) {
     const struct appinfo *a = !strncmp(p, "/apps/", 6) || app_folder(p) ? app_find(p) : NULL;
-    strlcpy(o, !strcmp(p, "/") ? "Xevyron OS" : !strcmp(p, "/home") ? "Home" : !strcmp(p, "/apps") ? "Applications" : !strcmp(p, "/home/.Trash") ? "Trash" : a ? a->name : path_base(p), cap);
+    strlcpy(o, !strcmp(p, "/") ? "Xevyron OS" : !strcmp(p, "/home") ? "Home" : !strcmp(p, "/apps") ? "Applications" : !strcmp(p, "/volumes") ? "Volumes" : !strcmp(p, "/home/.Trash") ? "Trash" : a ? a->name : path_base(p), cap);
 }
 void open_path(const char *p) {
     struct stat st;

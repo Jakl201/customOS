@@ -2,9 +2,12 @@
 #include <xev.h>
 
 int main(void) {
-    static const char *const m[] = {"/", "/tmp", "/dev"};
+    static struct volumeinfo v[16];
+    const char *m[20] = {"/", "/tmp", "/dev"};
+    u32 n = 3;
+    for (int i = 0, k = volumes_get(v, (int)ARRAY_LEN(v)); i < k; i++) if (*v[i].path) m[n++] = v[i].path;
     printf("%-8s %-8s %10s %10s %10s\n", "MOUNT", "TYPE", "SIZE", "USED", "FREE");
-    for (u32 i = 0; i < ARRAY_LEN(m); i++) {
+    for (u32 i = 0; i < n; i++) {
         struct statfs s;
         char a[16] = "-", b[16] = "-", c[16] = "-";
         if (SC(statfs, m[i], &s)) continue;

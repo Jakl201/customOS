@@ -17,7 +17,10 @@ static bool list_view, no_bar, hidden, reverse, searching;
 static char query[64];
 static u64 seen;                        /* fingerprint of the folder as shown */
 static struct statfs vol;
-static enum { D_NONE, D_ERROR, D_DELETE, D_EMPTY, D_GOTO, D_TRASHED } dlg;
+static struct volumeinfo stick[16];     /* what is plugged in and mounted */
+static int nstick;
+static enum { D_NONE, D_ERROR, D_DELETE, D_EMPTY, D_GOTO, D_TRASHED, D_BUSY } dlg;
+static char *doomed;                    /* what D_DELETE asks about */
 static char msg[PATH_MAX + 128], input[PATH_MAX];
 static bool dlg_first;
 static int naming = -1, look = -1;
@@ -39,8 +42,9 @@ static void parent(const char *p, char *o) { strlcpy(o, p, PATH_MAX); char *s = 
 static bool system_item(const char *p) { /* needed by Xevyron OS: only the terminal changes these */
     static const char *const top[] = {"/apps/", "/bin/", "/sys/", "/dev/"};
     for (int i = 0; i < 4; i++) if (!strncmp(p, top[i], strlen(top[i]))) return true;
-    return !strchr(p + 1, '/');
+    return !strchr(p + 1, '/') || (volume_part(p) && !p[volume_part(p)]);
 }
+static bool apart(const char *a, const char *b) { size_t x = volume_part(a); return x != volume_part(b) || strncmp(a, b, x); } /* they are on different disks */
 
 static bool internal(const char *p) { return !hidden && !strncmp(p, "/apps/", 6) && !app_find(p); } /* parts of the system that nobody starts by hand */
 
@@ -201,8 +205,8 @@ static void open_chosen(void) {
 }
 
 /* ---- file operations run in a thread of their own, so the window stays alive ---- */
-enum { J_COPY, J_MOVE, J_TRASH, J_RESTORE, J_DELETE, J_EMPTY, J_BACK };
-static struct { struct thread t; bool on; int kind, err; char *list, *made, *from, dest[PATH_MAX]; const char *undo; u64 since; } job;
+enum { J_COPY, J_MOVE, J_TRASH, J_RESTORE, J_DELETE, J_EMPTY, J_BACK, J_EJECT };
+static struct { struct thread t; bool on, force; int kind, err; char *list, *made, *from, dest[PATH_MAX]; const char *undo; u64 since; } job;
 static struct { int kind; const char *label; char *list, *from; } undo;
 static void line_add(char **l, const char *s) {
     size_t a = *l ? strlen(*l) : 0, b = strlen(s);
@@ -216,10 +220,11 @@ static void work(void *arg) {
     char p[PATH_MAX], to[PATH_MAX], dir[PATH_MAX];
     char *from = NULL;
     if (job.kind == J_EMPTY) { job.err = trash_empty(); if (!job.err) sound_play(SND_TRASH); return; }
+    if (job.kind == J_EJECT) { job.err = volume_eject(job.dest, job.force); return; }
     while (!job.err && next_path(&l, p, sizeof p)) {
         to[0] = 0;
         switch (job.kind) {
-        case J_COPY: unique_path(to, sizeof to, job.dest, path_base(p)); job.err = copy_tree(p, to); break;
+        case J_COPY: unique_path(to, sizeof to, job.dest, path_base(p)); if ((job.err = copy_tree(p, to))) remove_tree(to); break; /* rather nothing than half of it */
         case J_MOVE:
             parent(p, dir);
             if (!strcmp(dir, job.dest)) continue; /* it is there already */
@@ -229,7 +234,12 @@ static void work(void *arg) {
             break;
         case J_TRASH: job.err = system_item(p) ? -EPERM : trash_put(p); path_join(to, sizeof to, TRASH, trash_name); break;
         case J_RESTORE: job.err = trash_restore(path_base(p), to, sizeof to); break;
-        case J_DELETE: job.err = remove_tree(p); path_join(dir, sizeof dir, TRASH "/.from", path_base(p)); unlink(dir); break;
+        case J_DELETE:
+            job.err = system_item(p) ? -EPERM : remove_tree(p);
+            if (volume_part(p)) break;
+            path_join(dir, sizeof dir, TRASH "/.from", path_base(p));
+            unlink(dir);
+            break;
         case J_BACK: if (next_path(&b, to, sizeof to)) { struct stat st; job.err = !stat(to, &st) ? -EEXIST : move_tree(p, to); } break;
         }
         if (!job.err && *to) { line_add(&job.made, to); line_add(&from, p); }
@@ -246,14 +256,39 @@ static void start(int kind, const char *list, const char *dest, const char *undo
     job.on = true;
     if (thread_start(&job.t, work, NULL) < 0) { work(NULL); job.t.done = 2; } /* no memory for a thread */
 }
+static void home_again(void) { if (volume_part(cwd)) go("/home", false); }
+static void ejected(void) {
+    char t[NAME_MAX + 32];
+    if (job.err == -EBUSY) { dlg = D_BUSY; return; }
+    if (job.err) { snprintf(msg, sizeof msg, "“%s” was not ejected. %s", path_base(job.dest), error_text(job.err)); dlg = D_ERROR; return; }
+    snprintf(t, sizeof t, "“%s” can be pulled out", path_base(job.dest));
+    notify(t, "Everything has been written.");
+    if (!apart(cwd, job.dest)) home_again();
+}
+static void eject(const char *path, bool force) {
+    char p[PATH_MAX];
+    strlcpy(p, path, sizeof p);
+    p[volume_part(p)] = 0;
+    job.force = force;
+    if (*p) start(J_EJECT, "", p, NULL);
+}
+static bool contains(const char *list, const char *dir) { /* one of these folders is dir, or it is inside of one */
+    char p[PATH_MAX];
+    while (next_path(&list, p, sizeof p)) { size_t l = strlen(p); if (!strncmp(p, dir, l) && (!dir[l] || dir[l] == '/')) return true; }
+    return false;
+}
+static void ask_delete(char *list) { free(doomed); doomed = list; dlg = D_DELETE; }
 static void finish(void) {
-    static const char *const what[] = {"copied", "moved", "moved to the Trash", "put back", "deleted", "deleted", "moved back"};
+    static const char *const what[] = {"copied", "moved", "moved to the Trash", "put back", "deleted", "deleted", "moved back", "ejected"};
     char p[PATH_MAX];
     const char *l = job.made;
     if (job.t.done == 1) thread_join(&job.t);
     job.on = false;
+    if (job.kind == J_EJECT) { ejected(); return; }
     if (job.err) {
-        if (job.err == -EPERM) strlcpy(msg, "This item belongs to the system. Xevyron OS needs it to work, so it stays where it is.", sizeof msg);
+        if (volume_part(job.dest) && job.err == -EINVAL && !contains(job.list, job.dest)) strlcpy(msg, "One of the names contains a character that is not possible on this drive, for example : or ?.", sizeof msg);
+        else if (volume_part(job.dest) && job.err == -EFBIG) strlcpy(msg, "The format of this drive only allows files of up to 4 GB.", sizeof msg);
+        else if (job.err == -EPERM) strlcpy(msg, "This item belongs to the system. Xevyron OS needs it to work, so it stays where it is.", sizeof msg);
         else snprintf(msg, sizeof msg, "Not everything could be %s. %s", what[job.kind], job.err == -EINVAL ? "A folder cannot be put into itself." : error_text(job.err));
         dlg = D_ERROR;
     }
@@ -272,11 +307,13 @@ static void finish(void) {
 static void undo_last(void) {
     if (!undo.label || job.on) return;
     int k = undo.kind;
+    if (k == J_COPY && volume_part(undo.list)) { ask_delete(strdup(undo.list)); undo.label = NULL; return; }
     if (k == J_MOVE || k == J_BACK) { free(job.from); job.from = undo.from; undo.from = NULL; }
     start(k == J_COPY ? J_TRASH : k == J_TRASH ? J_RESTORE : J_BACK, undo.list, NULL, NULL);
     undo.label = NULL;
 }
-static void trash_chosen(void) { if (nsel()) { char *l = chosen(-1); start(J_TRASH, l, NULL, "Undo Move to Trash"); free(l); } }
+static void trash(const char *list) { if (volume_part(list)) ask_delete(strdup(list)); else start(J_TRASH, list, NULL, "Undo Move to Trash"); }
+static void trash_chosen(void) { if (nsel()) { char *l = chosen(-1); trash(l); free(l); } }
 static void copy_chosen(bool cut) { if (nsel()) { char *l = chosen(-1); clip_set_files(l, cut); free(l); } }
 static void paste(void) {
     bool cut;
@@ -457,7 +494,7 @@ static void item_commands(struct ui *u, bool popup) { /* shared by the File menu
     int k = nsel(), i = first(), one = k == 1 ? 0 : CMD_OFF, any = k ? 0 : CMD_OFF, busy = job.on || !k ? CMD_OFF : 0;
     if (in_trash()) {
         if (ui_command(u, "Put Back", NULL, busy)) { char *l = chosen(-1); start(J_RESTORE, l, NULL, NULL); free(l); }
-        if (ui_command(u, "Delete Immediately…", popup ? NULL : "Delete", busy)) dlg = D_DELETE;
+        if (ui_command(u, "Delete Immediately…", popup ? NULL : "Delete", busy)) ask_delete(chosen(-1));
         ui_separator(u);
         if (ui_command(u, "Get Info", popup ? NULL : "Ctrl+I", any)) info_for(it[i].path);
         if (ui_command(u, "Empty Trash…", NULL, n && !job.on ? 0 : CMD_OFF)) dlg = D_EMPTY;
@@ -477,7 +514,8 @@ static void item_commands(struct ui *u, bool popup) { /* shared by the File menu
         if (ui_command(u, "Copy Path", NULL, one)) clip_set(it[i].path, strlen(it[i].path));
     }
     ui_separator(u);
-    if (ui_command(u, "Move to Trash", popup ? NULL : "Delete", busy)) trash_chosen();
+    if (k == 1 && volume_part(it[i].path) && !it[i].path[volume_part(it[i].path)]) { if (ui_command(u, "Eject", NULL, busy)) eject(it[i].path, false); }
+    else if (ui_command(u, k && volume_part(it[i].path) ? "Delete Immediately…" : "Move to Trash", popup ? NULL : "Delete", busy)) trash_chosen();
 }
 static void menus(struct ui *u) {
     bool files = clip_has_files(), dir = cwd[0] == '/' && !in_trash();
@@ -488,6 +526,13 @@ static void menus(struct ui *u) {
     ui_separator(u);
     item_commands(u, false);
     ui_separator(u);
+    if (volume_part(cwd)) {
+        char t[NAME_MAX + 16], root[PATH_MAX];
+        strlcpy(root, cwd, sizeof root);
+        root[volume_part(cwd)] = 0;
+        snprintf(t, sizeof t, "Eject “%s”", path_base(root));
+        if (ui_command(u, t, "Ctrl+E", job.on ? CMD_OFF : 0)) eject(root, false);
+    }
     if (ui_command(u, "Close Window", "Ctrl+W", 0)) app_quit();
     if (u->focus) ui_edit_menu(u);
     else {
@@ -518,6 +563,7 @@ static void menus(struct ui *u) {
     if (ui_command(u, "Enclosing Folder", "Alt+Up", dir && cwd[1] ? 0 : CMD_OFF)) go_up();
     ui_separator(u);
     for (int i = 0; i < (int)ARRAY_LEN(fav); i++) { if (!fav[i].sym) ui_separator(u); else if (ui_command(u, fav[i].name, NULL, 0)) go(fav[i].path, true); }
+    for (int i = 0; i < nstick; i++) if (ui_command(u, path_base(stick[i].path), NULL, 0)) go(stick[i].path, true);
     ui_separator(u);
     if (ui_command(u, "Go to Folder…", "Ctrl+L", 0)) { strlcpy(input, cwd[0] == '/' ? cwd : "/home", sizeof input); dlg = D_GOTO; dlg_first = true; }
     if (ui_popup(u, "item")) { item_commands(u, true); ui_popup_end(u); }
@@ -541,9 +587,10 @@ static void menus(struct ui *u) {
 }
 
 /* ---- input ---- */
-static void drop_on(struct ui *u, const char *dest, bool trash) {
-    if (trash) start(J_TRASH, dropped, NULL, "Undo Move to Trash");
-    else if (dest[0] == '/') start(u->mods & MOD_CTRL ? J_COPY : J_MOVE, dropped, dest, u->mods & MOD_CTRL ? "Undo Copy" : "Undo Move");
+static void drop_on(struct ui *u, const char *dest, bool away) {
+    bool copy = u->mods & MOD_CTRL || apart(dropped, dest); /* what is on another drive stays there */
+    if (away) trash(dropped);
+    else if (dest[0] == '/') start(copy ? J_COPY : J_MOVE, dropped, dest, copy ? "Undo Copy" : "Undo Move");
     dropped[0] = 0;
     u->again = true;
 }
@@ -640,7 +687,7 @@ static void keyboard(struct ui *u) {
 static void sidebar(struct ui *u) {
     static int soff;
     struct rect s = ui_sidebar(u, SIDE), old = u->c.clip;
-    int h = 24;
+    int h = 24 + nstick * 30;
     for (int i = 0; i < (int)ARRAY_LEN(fav); i++) h += fav[i].sym ? 30 : 32;
     ui_scroll(u, R(s.x, s.y, s.w + 8, s.h), h, &soff);
     u->c.clip = r_and(old, s);
@@ -655,6 +702,17 @@ static void sidebar(struct ui *u) {
         if (ui_side_item(u, r, fav[i].sym, fav[i].name, !strcmp(cwd, fav[i].path))) { go(fav[i].path, true); u->again = true; }
         if (*dropped && target) { if (!strncmp(fav[i].path, "/home/", 6)) mkdir(fav[i].path); drop_on(u, fav[i].path, !strcmp(fav[i].path, TRASH)); }
         y += 30;
+        if (strcmp(fav[i].path, "/")) continue;
+        for (int k = 0; k < nstick; k++, y += 30) {
+            const char *p = stick[k].path;
+            r = R(s.x, y, s.w, 29);
+            target = ui_hover(u, r);
+            if (!strcmp(cwd, p)) g_round(&u->c, r, 8, T.fill);
+            if (u->carry && target) g_round(&u->c, r, 8, T.select);
+            if (ui_tool(u, R(r.x + r.w - 30, y, 29, 29), "eject", false, !job.on)) { eject(p, false); u->again = true; }
+            if (ui_side_item(u, R(r.x, y, r.w - 30, 29), "usb", path_base(p), false)) { go(p, true); u->again = true; }
+            if (*dropped && target) drop_on(u, p, false);
+        }
     }
     u->c.clip = old;
 }
@@ -733,7 +791,7 @@ static void bottom_bar(struct ui *u, struct rect r) {
     }
 }
 static void progress(struct ui *u) {
-    static const char *const doing[] = {"Copying", "Moving", "Moving to Trash", "Putting back", "Deleting", "Emptying Trash", "Undoing"};
+    static const char *const doing[] = {"Copying", "Moving", "Moving to Trash", "Putting back", "Deleting", "Emptying Trash", "Undoing", "Ejecting"};
     if (!job.on || u->now - job.since < 250) return;
     struct rect r = R(LEFT + (u->w - LEFT - 260) / 2, u->h - 96, 260, 46);
     g_shadow(&u->c, r, 23, 20, 5, 90);
@@ -794,13 +852,13 @@ static void quick_look(struct ui *u) {
     if (done) { look = -1; shown[0] = 0; }
 }
 static void dialogs(struct ui *u) {
-    static const char *const ok[] = {"OK"}, *const del[] = {"Delete", "Cancel"}, *const empty[] = {"Empty Trash", "Cancel"}, *const go_[] = {"Go", "Cancel"}, *const back[] = {"Put Back", "Cancel"};
+    static const char *const ok[] = {"OK"}, *const del[] = {"Delete", "Cancel"}, *const empty[] = {"Empty Trash", "Cancel"}, *const go_[] = {"Go", "Cancel"}, *const back[] = {"Put Back", "Cancel"}, *const anyway[] = {"Eject Anyway", "Cancel"};
     int r = -1;
     switch (dlg) {
     case D_ERROR: r = ui_dialog(u, "files", "That did not work", msg, ok, 1); break;
     case D_DELETE:
-        r = ui_dialog(u, "trash.full", nsel() == 1 ? "Delete this item for good?" : "Delete the selected items for good?", "They cannot be recovered afterwards.", del, 2);
-        if (!r) { char *l = chosen(-1); start(J_DELETE, l, NULL, NULL); free(l); }
+        r = ui_dialog(u, "trash.full", strchr(doomed, '\n') ? "Delete these items for good?" : "Delete this item for good?", volume_part(doomed) ? "What is on sticks and cards does not go to the Trash. It cannot be recovered afterwards." : "It cannot be recovered afterwards.", del, 2);
+        if (!r) start(J_DELETE, doomed, NULL, NULL);
         break;
     case D_EMPTY:
         r = ui_dialog(u, "trash.full", "Empty the Trash?", "Everything in it is deleted for good. This cannot be undone.", empty, 2);
@@ -809,6 +867,11 @@ static void dialogs(struct ui *u) {
     case D_TRASHED:
         r = ui_dialog(u, "trash.full", "This item is in the Trash", "Put it back to where it was to open it.", back, 2);
         if (!r) { char *l = chosen(-1); start(J_RESTORE, l, NULL, NULL); free(l); }
+        break;
+    case D_BUSY:
+        snprintf(msg, sizeof msg, "“%s” is in use", path_base(job.dest));
+        r = ui_dialog(u, "drive.usb", msg, "Files on it are still open. What has not been saved is lost when it is ejected anyway.", anyway, 2);
+        if (!r) eject(job.dest, true);
         break;
     case D_GOTO:
         r = ui_prompt(u, "Go to the folder:", input, sizeof input, go_, dlg_first);
@@ -820,9 +883,17 @@ static void dialogs(struct ui *u) {
     if (r >= 0) { dlg = D_NONE; u->again = true; }
 }
 
+static bool sticks(void) { /* have some come or gone? */
+    static i64 seen_ = -1;
+    i64 c = SC(volume, VOLUME_CHANGED);
+    if (c == seen_) return false;
+    seen_ = c;
+    nstick = MAX(volumes_mine(stick, (int)ARRAY_LEN(stick)), 0);
+    return true;
+}
 static void frame(struct ui *u) {
     static bool loaded;
-    if (!loaded) { loaded = true; refresh(); }
+    if (!loaded) { loaded = true; sticks(); refresh(); }
     if (job.on && job.t.done) finish();
     if (walk.on) walk_step();
     if (job.on || walk.on) u->moving = true;
@@ -862,6 +933,14 @@ static void frame(struct ui *u) {
 }
 static void tick(void) { /* notice changes made by other programs */
     struct dirent *ls;
+    struct stat st;
+    if (sticks()) app_redraw();
+    if (!job.on && volume_part(cwd)) { /* its drive may be gone */
+        char p[PATH_MAX];
+        strlcpy(p, cwd, sizeof p);
+        p[volume_part(p)] = 0;
+        if (stat(p, &st)) { naming = -1; home_again(); app_redraw(); return; }
+    }
     if (job.on || walk.on || naming >= 0 || dlg || *query || cwd[0] != '/') return;
     int k = dir_list(cwd, &ls, hidden);
     if (k < 0) { char p[PATH_MAX]; if (cwd[1] && strcmp(cwd, TRASH)) { parent(cwd, p); go(p, false); app_redraw(); } return; } /* the folder is gone */
@@ -912,8 +991,8 @@ static void info_frame(struct ui *u) {
     if (strcmp(inf.path, "/")) info_line(u, &y, "Where:", d);
     date_label(t, sizeof t, inf.st.ctime); info_line(u, &y, "Created:", t);
     date_label(t, sizeof t, inf.st.mtime); info_line(u, &y, "Modified:", t);
-    if (!strcmp(inf.path, "/")) {
-        SC(statfs, "/", &vol);
+    if (!strcmp(inf.path, "/") || (volume_part(inf.path) && !inf.path[volume_part(inf.path)])) {
+        SC(statfs, inf.path, &vol);
         format_size(a, sizeof a, vol.blocks * vol.block_size); snprintf(t, sizeof t, "%s, %s", a, vol.type); info_line(u, &y, "Capacity:", t);
         format_size(a, sizeof a, vol.free_blocks * vol.block_size); info_line(u, &y, "Available:", a);
     }

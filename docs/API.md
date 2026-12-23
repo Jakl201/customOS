@@ -127,6 +127,16 @@ Only the main thread may call functions that begin with `ui_`, `g_`, `path_` or 
 
 `conf_get` and `conf_set` read and change lines of the form `key=value`.
 
+Sticks, cards and drives at USB are folders in `/volumes`. The user opens them, not the application, which needs the permission `files` to read there.
+
+```c
+struct volumeinfo v[16];
+int n = volumes_mine(v, 16);          /* those this user has open: v[i].path, v[i].label, v[i].bytes */
+int e = volume_eject(v[0].path, false); /* writes everything first. -EBUSY: a file on it is still open */
+```
+
+`volumes_get` lists all of them, also those that are not open. A stick may be pulled out at any time: then every call for a file on it returns `-EIO`. Names there follow the rules of FAT and exFAT: no `" * / : < > ? \ |`, and capital letters make no difference.
+
 ## Programs
 
 ```c
@@ -138,6 +148,8 @@ close(out[1]);
 /* read from out[0], then */
 waitpid(pid, &status, 0);
 ```
+
+Threads and programs run on all cores of the processor at the same time. What two threads share needs a `mutex`, also on a computer where it seemed to work without. `SYS_cpuload` tells how many cores are in use and how long each one had nothing to do.
 
 A program inherits only the three descriptors it is given. There is no `fork`. An application needs the permission `programs` for this.
 

@@ -6,6 +6,7 @@
 #include <ipc.h>
 
 int cpu_count;
+u32 cpu_apic[MAX_CPUS], bsp_apic;
 
 /* ---- local APIC ---- */
 static volatile u32 *lapic;
@@ -15,7 +16,16 @@ static u32 lapic_hz;
 static u32 lr(u32 r) { return x2apic ? (u32)rdmsr(0x800 + (r >> 4)) : lapic[r / 4]; }
 static void lw(u32 r, u32 v) { if (x2apic) wrmsr(0x800 + (r >> 4), v); else lapic[r / 4] = v; }
 void irq_eoi(void) { lw(0xB0, 0); }
-u32 apic_id(void) { return x2apic ? lr(0x20) : lr(0x20) >> 24; }
+static u32 apic_id(void) { return x2apic ? lr(0x20) : lr(0x20) >> 24; }
+
+void apic_send(u32 to, u32 command) {
+    if (x2apic) { mfence(); wrmsr(0x830, (u64)to << 32 | command); return; }
+    u64 f = irq_save();
+    for (int i = 0; i < 100000 && lr(0x300) >> 12 & 1; i++) cpu_relax();
+    lw(0x310, to << 24);
+    lw(0x300, command);
+    irq_restore(f);
+}
 
 /* ---- I/O APIC ---- */
 static struct { volatile u32 *mmio; u32 base, count; } ioapics[4];
@@ -33,7 +43,7 @@ int irq_isa(u8 line, irq_fn fn, void *arg, const char *name) {
         u32 lo = (u32)v, r = 0x10 + (gsi - ioapics[i].base) * 2;
         if ((isa[line].flags & 3) == 3) lo |= 1 << 13;          /* active low */
         if ((isa[line].flags >> 2 & 3) == 3) lo |= 1 << 15;     /* level triggered */
-        io_write(i, r + 1, apic_id() << 24);
+        io_write(i, r + 1, bsp_apic << 24);
         io_write(i, r, lo);
         return v;
     }
@@ -41,6 +51,22 @@ int irq_isa(u8 line, irq_fn fn, void *arg, const char *name) {
     return -1;
 }
 
+static void enable(void) {
+    lw(0x80, 0);              /* accept all priorities */
+    lw(0x350, 1 << 16);       /* nothing from the legacy PICs */
+    lw(0xF0, 0x1FF);          /* enable, spurious vector 0xFF */
+    lw(0x320, 1 << 16);       /* the timer of the firmware stops; one that waits for a TSC value would not count for us */
+}
+void apic_init_cpu(void) {
+    u64 base = rdmsr(MSR_APIC_BASE) | 1 << 11;
+    wrmsr(MSR_APIC_BASE, base);
+    if (x2apic) wrmsr(MSR_APIC_BASE, base | 1 << 10);
+    enable();
+}
+static void found(u32 id) { /* some firmware lists a processor twice, with its old and its new number */
+    for (int i = 0; i < cpu_count; i++) if (cpu_apic[i] == id) return;
+    if (cpu_count < MAX_CPUS && (x2apic || id < 255)) cpu_apic[cpu_count++] = id;
+}
 void apic_init(void) {
     /* Park the legacy PICs: remap away from the exception vectors and mask everything. */
     outb(0x20, 0x11); outb(0xA0, 0x11);
@@ -63,7 +89,8 @@ void apic_init(void) {
     if (!m) panic("no ACPI MADT: cannot route interrupts");
     for (u8 *p = (u8 *)m + 44; p < (u8 *)m + m->len; p += p[1]) {
         if (p[1] < 2) break;
-        if ((p[0] == 0 && (p[4] & 1)) || (p[0] == 9 && (p[8] & 1))) cpu_count++; /* with an old or a new, longer number */
+        if (p[0] == 0 && p[4] & 1) found(p[3]);                 /* with an old or a new, longer number */
+        if (p[0] == 9 && p[8] & 1) found(*(u32 *)(p + 4));
         if (p[0] == 1 && nioapic < 4) {
             ioapics[nioapic].mmio = vmm_map_mmio(*(u32 *)(p + 4), PAGE_SIZE, PTE_UC);
             ioapics[nioapic].base = *(u32 *)(p + 8);
@@ -73,18 +100,22 @@ void apic_init(void) {
         }
         if (p[0] == 2 && p[3] < 16) { isa[p[3]].gsi = *(u32 *)(p + 4); isa[p[3]].flags = *(u16 *)(p + 8); }
     }
-    lw(0x80, 0);              /* accept all priorities */
-    lw(0x350, 1 << 16);       /* nothing from the legacy PICs */
-    lw(0xF0, 0x1FF);          /* enable, spurious vector 0xFF */
-    lw(0x320, 1 << 16);       /* the timer of the firmware stops; one that waits for a TSC value would not count for us */
-    klog("apic: %s id %u, %d I/O APIC(s), %d CPU(s) present, 1 used\n", x2apic ? "x2APIC" : "xAPIC", apic_id(), nioapic, cpu_count);
+    enable();
+    bsp_apic = cpus[0]->apic = apic_id();
+    if (!cpu_count) found(bsp_apic);
+    klog("apic: %s id %u, %d I/O APIC(s), %d processor(s)\n", x2apic ? "x2APIC" : "xAPIC", bsp_apic, nioapic, cpu_count);
 }
 
 /* ---- time ---- */
 static u64 tsc0, tsc_hz, ns_mult; /* ns = ticks * ns_mult >> 32 */
 static i64 epoch0;
 
-u64 now_ns(void) { return ns_mult ? (u64)(((unsigned __int128)(rdtsc() - tsc0) * ns_mult) >> 32) : 0; }
+u64 now_ns(void) { /* never goes back, not even by the few nanoseconds that remain between two cores */
+    static u64 last;
+    if (!ns_mult) return 0;
+    u64 t = (u64)(((unsigned __int128)(rdtsc() + (u64)this_cpu()->tsc_shift - tsc0) * ns_mult) >> 32), l = last;
+    return t > l ? (last = t) : l;
+}
 u64 tsc_mhz(void) { return tsc_hz / 1000000; }
 i64 realtime(void) { return epoch0 + (i64)(now_ns() / 1000000000); }
 void udelay(u64 us) { u64 end = now_ns() + us * 1000; while (now_ns() < end) cpu_relax(); }
@@ -189,10 +220,17 @@ void time_init(void) {
     klog("time: TSC %lu.%03lu MHz via %s, APIC timer %u kHz, epoch %ld\n", tsc_hz / 1000000, tsc_hz / 1000 % 1000, with, lapic_hz / 1000, epoch0);
 }
 
-static void timer_irq(void *arg) { (void)arg; random_stir(rdtsc()); input_tick(); acpi_tick(); sched_tick(); }
-void apic_timer_start(u32 hz) {
-    int v = irq_alloc(timer_irq, NULL, "timer");
+int timer_vector = -1;
+static u32 timer_count;
+static void timer_irq(void *arg) { (void)arg; if (!this_cpu()->id) { random_stir(rdtsc()); input_tick(); acpi_tick(); } sched_tick(); }
+void apic_timer_start_cpu(void) {
     lw(0x3E0, 3);
-    lw(0x320, (u32)v | 1 << 17);  /* periodic */
-    lw(0x380, MAX(lapic_hz / hz, 1u));
+    lw(0x320, (u32)timer_vector | 1 << 17);  /* periodic */
+    lw(0x380, timer_count);
+}
+void apic_timer_mask(bool off) { lw(0x320, (u32)timer_vector | 1 << 17 | (off ? 1 << 16 : 0)); }
+void apic_timer_start(u32 hz) {
+    timer_vector = irq_alloc(timer_irq, NULL, "timer");
+    timer_count = MAX(lapic_hz / hz, 1u);
+    apic_timer_start_cpu();
 }

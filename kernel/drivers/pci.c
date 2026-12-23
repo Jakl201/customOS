@@ -63,7 +63,7 @@ void pci_enable(struct pci_dev *p) {
 int pci_msi(struct pci_dev *p, irq_fn fn, void *arg, const char *name) {
     int v = irq_alloc(fn, arg, name);
     if (v < 0) return -1;
-    u32 addr = 0xFEE00000u | apic_id() << 12;
+    u32 addr = 0xFEE00000u | bsp_apic << 12;
     u8 c = pci_find_cap(p, 0x05, 0);
     if (c) {
         u32 ctl = pci_read(p, c);

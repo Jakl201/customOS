@@ -83,7 +83,7 @@ def install(t):
     with images(t, 'target', 'other', 'stick') as (target, other, medium):
         copied(medium); disks.windows(target, 1200 * MB); disks.windows(other, 1100 * MB, 'Photos'); before = digest(target), digest(other), digest(medium)
         v = t.desktop(args=live(sata(1, target, 'TARGET DRIVE', ',throttling.bps-write=2500000'), sata(2, other, 'OTHER DRIVE'), iso=medium, how='stick'), reboot=True, limit=100); sh = v.sh; same = lambda: (digest(target), digest(other)) == before[:2]
-        sh('mkdir /home/Projects; mkdir /home/Projects/empty; echo "Grüße aus der Sitzung" > "/home/Projects/Brief an Zoë.txt"; touch /home/Projects/nothing; yes 0123456789abcdef | head -n 400000 > /home/Projects/large; sudo cp /bin/echo /bin/mytool; sudo mkdir /apps/extra; sudo cp /bin/true /apps/extra/tool; rm /home/Welcome.txt; echo changed > /sys/help/index.html; echo x > /tmp/scratch')
+        sh('mkdir /home/Projects; mkdir /home/Projects/empty; echo "Grüße aus der Sitzung" > "/home/Projects/Brief an Zoë.txt"; touch /home/Projects/nothing; yes 0123456789abcdef | head -n 400000 > /home/Projects/large; sudo cp /bin/echo /bin/mytool; sudo mkdir /apps/extra; sudo cp /bin/true /apps/extra/tool; sudo mkdir /volumes/STICK; sudo cp /bin/true /volumes/STICK/not-ours; rm /home/Welcome.txt; echo changed > /sys/help/index.html; echo x > /tmp/scratch')
         v.sh('settings appearance &'); v.window('System Settings'); v.press('Light'); t.ok('a setting is changed', wait(lambda: 'theme=light' in sh('cat /home/.config/xevyron.conf')), sh('cat /etc/xevyron.conf')); v.key('ctrl-w'); v.gone('System Settings')
         t.ok('the icon is on the desktop', v.texts(part='desktop') == ['Xevyron OS', 'Install to Disk'], v.texts(part='desktop')); t.ok('its window opens and finds the drives', installer(v) and shows(v, 'TARGET DRIVE', 'OTHER DRIVE', 'Windows, 4 partitions'), v.texts()); t.shot(v, 'install-drives')
         v.press('Continue…'); time.sleep(.3); t.ok('no drive is chosen beforehand', shows(v, 'Which drive?'), v.texts()); v.press('Cancel'); t.ok('Cancel', v.gone('Install to Disk')); installer(v)
@@ -208,7 +208,8 @@ def install_source(t):
         disks.old(twin, 1100 * MB, [(0x0C, 2048, 100 * 2048, b'')]); f = open(twin, 'r+b'); f.seek(440); f.write(bytes(4)); f.close() # its number is 0 as well, and there is nothing that tells them apart but the size of the partition
         v = t.desktop(args=vm.machine_args(1024) + words('-device virtio-tablet-pci') + boot(medium, 'ide-hd', 'bus=ide.0') + sata(1, other) + sata(2, twin)); t.eq('a drive without a number of its own is recognised, and no other is taken for it', from_here(v), ['sata0']); v.close()
         shutil.copyfile(live_iso(), twin)
-        v = t.desktop(args=live(sata(1, other), sata(2, twin), how='stick')); t.eq('after a start from a stick no drive is taken for it, not even an exact copy', from_here(v), [])
+        v = t.desktop(args=live(sata(1, other), sata(2, twin), how='stick')); t.eq('after a start from a stick only the stick is taken for it, not a drive with an exact copy', wait(lambda: from_here(v)), ['usb0']); v.close()
+        v = t.desktop(args=live(sata(1, other), iso=medium, how='stick')); t.eq('a stick the files were copied to is recognised as well', wait(lambda: from_here(v)), ['usb0']); at = v.sh('mount usb0').strip(); t.ok('nobody can change it, and it is not offered', at.startswith('/volumes/') and 'read-only' in v.sh('echo x > "%s/x"' % at) and v.texts(part='desktop') == ['Xevyron OS', 'Install to Disk'], (at, v.sh('mount'), v.texts(part='desktop')))
 
 @group(limit=110)
 def install_files(t):

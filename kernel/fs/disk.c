@@ -10,12 +10,13 @@
 
 u64 disk_read_sectors, disk_write_sectors;
 struct blockdev *blockdevs;
-static struct { u32 kind; u8 id[16]; u64 start, size; } source; /* the partition this system was started from: kind 1 = on an MBR disk with this number, 2 = GUID */
+static struct { u32 kind; u8 id[16]; u64 start, size; bool usb; } source; /* the partition this system was started from: kind 1 = on an MBR disk with this number, 2 = GUID */
 
 static struct blockdev *whole(struct blockdev *d) { return d->parent ? d->parent : d; }
 static int transfer(struct blockdev *d, u64 lba, u32 n, void *buf, bool write) {
     struct blockdev *w = whole(d);
     u32 per = w->block / 512;
+    if (w->gone) return -ENODEV;
     if (n > d->sectors || lba > d->sectors - n || (d->start + lba) % per || n % per) return -EIO;
     if (write && !w->writable) return -EROFS;
     *(write ? &disk_write_sectors : &disk_read_sectors) += n;
@@ -23,7 +24,7 @@ static int transfer(struct blockdev *d, u64 lba, u32 n, void *buf, bool write) {
 }
 int blk_read(struct blockdev *d, u64 lba, u32 n, void *buf) { return transfer(d, lba, n, buf, false); }
 int blk_write(struct blockdev *d, u64 lba, u32 n, const void *buf) { return transfer(d, lba, n, (void *)buf, true); }
-int blk_flush(struct blockdev *d) { struct blockdev *w = whole(d); return w->flush && w->writable ? w->flush(w) : 0; }
+int blk_flush(struct blockdev *d) { struct blockdev *w = whole(d); return w->gone ? -ENODEV : w->flush && w->writable ? w->flush(w) : 0; }
 
 static void append(struct blockdev *d) {
     struct blockdev **t = &blockdevs;
@@ -31,6 +32,8 @@ static void append(struct blockdev *d) {
     d->next = NULL;
     *t = d;
 }
+
+static const u8 efi_system[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
 
 /* A partition table is there twice, at the beginning and at the end of the disk, and both have checksums. */
 static u8 *read_gpt(struct blockdev *d, u64 at, u32 *count) {
@@ -49,6 +52,42 @@ bad:
     kfree(h);
     kfree(t);
     return NULL;
+}
+/* The older kind of table, which most sticks have. It is only looked at there: the system itself never lies in such a partition. */
+static bool add_old(struct blockdev *d, u32 number, u32 kind, u64 start, u64 sectors) {
+    if (!sectors || start >= d->sectors || sectors > d->sectors - start) return false;
+    struct blockdev *p = kzalloc(sizeof *p);
+    if (!p) return false;
+    snprintf(p->name, sizeof p->name, "%sp%u", d->name, number);
+    p->block = d->block;
+    p->bus = d->bus;
+    p->start = start;
+    p->sectors = sectors;
+    p->parent = d;
+    append(p);
+    klog("disk: %s: %lu MiB at sector %lu\n", p->name, sectors >> 11, start);
+    volume_look(p);
+    if (kind == 0xEF && p->volume) p->volume->hidden = true; /* only for starting a computer */
+    return true;
+}
+static void scan_old(struct blockdev *d) {
+    u32 per = d->block / 512, number = 5;
+    u8 *s = kmalloc(d->block), t[64];
+    if (!s || blk_read(d, 0, per, s) || s[510] != 0x55 || s[511] != 0xAA) { kfree(s); return; }
+    memcpy(t, s + 446, 64);
+    for (u32 i = 0; i < 4; i++) {
+        u32 kind = t[i * 16 + 4], first = *(u32 *)(t + i * 16 + 8), size = *(u32 *)(t + i * 16 + 12);
+        if (t[i * 16] & 0x7F || !kind || !size || kind == 0xEE) continue;
+        if (kind != 5 && kind != 15) { add_old(d, i + 1, kind, (u64)first * per, (u64)size * per); continue; }
+        for (u64 at = first, k = 0; k < 32; k++) { /* a chain of tables with one partition each */
+            if (blk_read(d, at * per, per, s) || s[510] != 0x55 || s[511] != 0xAA) break;
+            u32 inner = s[450], a = *(u32 *)(s + 454), len = *(u32 *)(s + 458), next = s[466] ? *(u32 *)(s + 470) : 0;
+            if (inner) add_old(d, number++, inner, (at + a) * per, (u64)len * per);
+            if (!next) break;
+            at = (u64)first + next;
+        }
+    }
+    kfree(s);
 }
 static void scan(struct blockdev *d) {
     u32 per = d->block / 512, n = 0;
@@ -70,12 +109,35 @@ static void scan(struct blockdev *d) {
         memcpy(p->guid, e + 16, 16);
         append(p);
         klog("disk: %s: %lu MiB at sector %lu\n", p->name, p->sectors >> 11, first);
-        if (source.kind == 2 && !memcmp(source.id, p->guid, 16)) d->source = true;
+        if (source.kind == 2 && source.usb == (d->bus == DISK_USB) && !memcmp(source.id, p->guid, 16)) d->source = true;
+        if (d->eject) {
+            volume_look(p);
+            if (p->volume && !memcmp(p->type_guid, efi_system, 16)) p->volume->hidden = true;
+        }
+    }
+    if (!t && d->eject) { /* some have no partitions at all */
+        volume_look(d);
+        if (!d->volume) scan_old(d);
     }
     kfree(t);
 }
 static void forget(struct blockdev *d) {
-    for (struct blockdev **t = &blockdevs, *p; (p = *t);) if (p->parent == d) { *t = p->next; kfree(p); } else t = &p->next;
+    for (struct blockdev **t = &blockdevs, *p; (p = *t);) if (p->parent == d) { *t = p->next; kfree(p->volume); kfree(p); } else t = &p->next;
+    kfree(d->volume);
+    d->volume = NULL;
+}
+void blockdev_put(struct blockdev *d) {
+    if (--d->users || !d->gone) return;
+    forget(d);
+    for (struct blockdev **t = &blockdevs; *t; t = &(*t)->next) if (*t == d) { *t = d->next; break; }
+    kfree(d);
+}
+void blockdev_remove(struct blockdev *d) {
+    d->users++;
+    d->gone = true;
+    volumes_gone(d);
+    volumes_changed++;
+    blockdev_put(d);
 }
 /* The number of an MBR disk alone does not tell: it is 0 on many of them, and at the same place of nearly every GPT disk. */
 static bool started_from(const u8 *mbr) {
@@ -91,16 +153,17 @@ static bool started_from(const u8 *mbr) {
 void blockdev_register(struct blockdev *d) {
     append(d);
     klog("disk: %s: %lu MiB%s%s%s\n", d->name, d->sectors >> 11, *d->model ? ", " : "", d->model, d->block == 512 ? "" : ", sectors of 4096 bytes");
-    u8 *s = source.kind == 1 ? kmalloc(d->block) : NULL;
+    u8 *s = source.kind == 1 && source.usb == (d->bus == DISK_USB) ? kmalloc(d->block) : NULL;
     if (s && !blk_read(d, 0, d->block / 512, s) && started_from(s)) d->source = true;
     kfree(s);
     scan(d);
+    volumes_changed++;
 }
 
 /* ---- finding them ---- */
 static int state; /* 1: the drivers are at work, 2: done */
 static struct waitq ready;
-void disk_init(const struct boot_info *bi) { source.kind = bi->part_kind; memcpy(source.id, bi->part_id, 16); source.start = bi->part_start; source.size = bi->part_size; }
+void disk_init(const struct boot_info *bi) { source.kind = bi->part_kind; memcpy(source.id, bi->part_id, 16); source.usb = bi->part_usb; source.start = bi->part_start; source.size = bi->part_size; }
 void disk_start(void) {
     state = 1;
     vmd_init();
@@ -142,24 +205,26 @@ static void d_release(struct file *f) {
         blk_flush(o->d);
         o->d->writable = o->d->claimed = false;
         klog("disk: %s is protected again\n", o->d->name);
-        scan(o->d);
+        if (!o->d->gone) scan(o->d);
+        volumes_changed++;
     }
-    o->d->users--;
+    blockdev_put(o->d);
     kfree(o);
 }
 static const struct file_ops disk_ops = {.read = d_read, .write = d_write, .size = d_size, .release = d_release};
 
 static struct blockdev *by_name(const char *name) {
-    for (struct blockdev *d = blockdevs; d; d = d->next) if (d->bus && !d->parent && !strcmp(d->name, name)) return d;
+    for (struct blockdev *d = blockdevs; d; d = d->next) if (d->bus && !d->parent && !d->gone && !strcmp(d->name, name)) return d;
     return NULL;
 }
 static struct blockdev *by_guid(const u8 guid[16]) {
-    for (struct blockdev *d = blockdevs; d; d = d->next) if (d->parent && !memcmp(d->guid, guid, 16)) return d;
+    for (struct blockdev *d = blockdevs; d; d = d->next) if (d->parent && !d->eject && !memcmp(d->guid, guid, 16)) return d;
     return NULL;
 }
 bool disk_partition(const u8 guid[16]) { return by_guid(guid) != NULL; }
 static int open(struct blockdev *d, bool claim, struct file **out) {
     if (d->claimed || (claim && (d->users || d->writable))) return -EBUSY;
+    if (claim && d->readonly) return -EROFS;
     struct opened *o = kzalloc(sizeof *o);
     struct file *f = o ? file_new(FT_DISK, claim ? O_RDWR : O_RDONLY, &disk_ops, o) : NULL;
     if (!f) { kfree(o); return -ENOMEM; }
@@ -177,7 +242,7 @@ int disk_list(struct diskinfo *o, int max) {
     int n = 0, e = found();
     if (e) return e;
     for (struct blockdev *d = blockdevs; d && n < max; d = d->next) {
-        if (d->parent || !d->bus) continue;
+        if (d->parent || !d->bus || d->gone) continue;
         o[n] = (struct diskinfo){.sectors = d->sectors, .block = d->block, .bus = d->bus, .flags = (d->writable ? DISK_IN_USE : 0) | (d->source ? DISK_SOURCE : 0)};
         strlcpy(o[n].name, d->name, sizeof o[n].name);
         strlcpy(o[n].model, d->model, sizeof o[n].model);
@@ -194,13 +259,12 @@ int disk_open(const char *name, struct file **out) {
 int disk_claim(const struct diskclaim *c, struct file **out) {
     struct blockdev *d = c->key == DISK_KEY ? by_name(c->name) : NULL;
     if (!d || d->sectors != c->sectors || strcmp(d->serial, c->serial) || strcmp(d->model, c->model)) return -ENODEV;
-    if (d->source) return -EPERM;
+    if (d->source || d->bus == DISK_USB) return -EPERM; /* the system does not start from what can be pulled out */
     return open(d, true, out);
 }
 int disk_startup(const struct diskstart *s) {
-    static const u8 esp[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
     struct blockdev *p = s->key == DISK_KEY ? by_guid(s->guid) : NULL;
-    if (!p || memcmp(p->type_guid, esp, 16)) return -ENODEV;
+    if (!p || memcmp(p->type_guid, efi_system, 16)) return -ENODEV;
     u32 per = p->block / 512;
     return efi_startup(p->guid, (u32)atoi(strrchr(p->name, 'p') + 1), p->start / per, p->sectors / per, s->first);
 }
@@ -216,7 +280,7 @@ struct fs *disk_root(void) {
     struct fs *root = NULL;
     bool named = cmdline_get("root", want, sizeof want);
     for (struct blockdev *d = blockdevs; d && !root; d = d->next) {
-        if (!d->parent) continue;
+        if (!d->parent || d->bus == DISK_USB) continue; /* what can be pulled out is no place for the system */
         guid_text(id, d->guid);
         if (named && strcmp(id, want)) continue;
         int e = novafs_mount(d, &root);

@@ -50,6 +50,16 @@ void pmm_reclaim_boot(void) {
     klog("pmm: reclaimed %lu MiB boot memory, %lu MiB free\n", (free_pages - before) >> 8, free_pages >> 8);
 }
 
+phys_t pmm_low_pages(size_t pages) {
+    phys_t best = 0;
+    for (u32 i = 0; i < map_count; i++) {
+        if (map[i].type != BMEM_FREE && map[i].type != BMEM_RECLAIM) continue;
+        u64 lo = MAX(map[i].base, 0x1000ull), hi = MIN(map[i].base + map[i].pages * PAGE_SIZE, 0x9F000ull);
+        if (hi > lo && hi - lo >= pages * PAGE_SIZE) best = MAX(best, hi - pages * PAGE_SIZE);
+    }
+    return best;
+}
+
 phys_t pmm_alloc(void) {
     u64 f = irq_save();
     for (u64 n = 0; n < nwords; n++) {

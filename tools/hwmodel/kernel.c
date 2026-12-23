@@ -16,9 +16,8 @@ irq_fn handler;
 void *handler_arg;
 u64 (*others)(void);
 static u64 base, npages, next_page = 1;
-static bool irqs = true, pending, woken;
+static bool irqs = true, pending;
 static u64 resumed, off_at;
-static struct waitq *waiting;
 static void *thread_arg;
 static void (*thread_fn)(void *);
 API __attribute__((aligned(4096))) u8 heap[8 << 20];
@@ -37,20 +36,48 @@ u32 mmio_read(const volatile void *p) { u32 v = model.read((u64)p - REGS); deliv
 void mmio_write(volatile void *p, u32 v) { model.write((u64)p - REGS, v); deliver(); }
 u64 now_ns(void) { shim_now += 30; deliver(); return shim_now; }
 void udelay(u64 us) { for (u64 end = shim_now + us * 1000; shim_now < end;) { model.step(end); deliver(); } }
+/* Threads. Only one runs at a time, until it waits for something. The first one is the driver's own; every other one lives in a thread
+ * of this computer, which the model starts and to which it hands over the turn. */
+static struct task { struct waitq *q; void (*fn)(void *); void *arg; u64 until; bool woken, used, ended; } tasks[24] = {{.used = true}};
+static int cur;
+static struct { void (*start)(int i); void (*turn)(int i); } hosts;
+API void shim_hosts(void *callbacks) { memcpy(&hosts, callbacks, sizeof hosts); }
+API void shim_task(int i) { resumed = shim_now; tasks[i].fn(tasks[i].arg); thread_exit(); }
+struct thread *this_thread(void) { return (void *)&tasks[cur]; }
+static bool ready(int i) { return tasks[i].used && !tasks[i].ended && (tasks[i].woken || shim_now >= tasks[i].until); }
 static int wait(struct waitq *q, u64 until) { /* other threads run meanwhile, with interrupts on */
     bool f = irqs;
+    int me = cur, count = ARRAY_LEN(tasks);
+    struct task *t = &tasks[me];
     shim_longest = MAX(shim_longest, shim_now - resumed);
     if (until != FOREVER) until = (until + TICK - 1) / TICK * TICK; /* the timer looks at sleepers 250 times a second */
-    waiting = q;
-    woken = false;
+    t->q = q;
+    t->until = until;
+    t->woken = false;
     on();
     deliver();
     u64 other = others ? others() : FOREVER;
-    while (!woken && shim_now < until) { model.step(MIN(until, other)); deliver(); if (others) other = others(); }
+    for (;;) {
+        int n = me;
+        for (int k = 1; k < count && n == me; k++) if (ready((me + k) % count)) n = (me + k) % count;
+        if (ready(me) && (n == me || others)) break;
+        if (n != me) {
+            cur = n;
+            hosts.turn(n);                  /* comes back when somebody gives the turn to us */
+            cur = me;
+            if (ready(me)) break;
+            continue;
+        }
+        u64 end = other;
+        for (int k = 0; k < count; k++) if (tasks[k].used && !tasks[k].ended) end = MIN(end, tasks[k].until);
+        model.step(end);
+        deliver();
+        if (others) other = others();
+    }
     if (!f) off();
-    waiting = NULL;
+    t->q = NULL;
     resumed = shim_now;
-    return woken ? 0 : -ETIMEDOUT;
+    return t->woken ? 0 : -ETIMEDOUT;
 }
 int wq_wait_io(struct waitq *q, u64 deadline) { return now_ns() >= deadline ? -ETIMEDOUT : wait(q, deadline); }
 void sleep_ns(u64 ns) { if (!irqs) model.wrong("it sleeps although interrupts are off"); wait(NULL, now_ns() + ns); }
@@ -60,9 +87,26 @@ void io_pause(u64 since) {
     deliver();
     resumed = shim_now;
 }
-void wq_wake_all(struct waitq *q) { if (q == waiting) woken = true; }
-struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg) { thread_fn = fn; thread_arg = arg; return NULL; }
-NORETURN void thread_exit(void) { shim_ended = 1; irqs = true; for (;;) wait(NULL, shim_now + 1000000000); } /* the others go on */
+void wq_wake_all(struct waitq *q) { for (u32 i = 0; i < ARRAY_LEN(tasks); i++) if (tasks[i].q == q && q) tasks[i].woken = true; }
+void mutex_lock(struct mutex *m) {
+    if (m->owner == this_thread()) model.wrong("a lock is taken twice");
+    while (m->owner) wait(&m->q, FOREVER);
+    m->owner = this_thread();
+}
+void mutex_unlock(struct mutex *m) { if (m->owner != this_thread()) model.wrong("a lock is given back by somebody else"); m->owner = NULL; wq_wake_all(&m->q); }
+struct thread *kthread_create(const char *name, void (*fn)(void *), void *arg) {
+    if (!thread_fn) { thread_fn = fn; thread_arg = arg; return (void *)&tasks[0]; }
+    for (int i = 1; i < (int)ARRAY_LEN(tasks); i++) if (!tasks[i].used || (tasks[i].ended && i != cur)) {
+        tasks[i] = (struct task){.fn = fn, .arg = arg, .woken = true, .used = true};
+        hosts.start(i);
+        return (void *)&tasks[i];
+    }
+    return NULL;
+}
+NORETURN void thread_exit(void) {
+    if (cur) { tasks[cur].ended = true; irqs = true; for (;;) wait(NULL, FOREVER); }
+    shim_ended = 1; irqs = true; for (;;) wait(NULL, shim_now + 1000000000); /* the others go on */
+}
 void drive(void) { if (thread_fn) thread_fn(thread_arg); thread_exit(); }
 
 /* ---- memory: scattered pages full of garbage ---- */
@@ -91,6 +135,7 @@ void pmm_free(phys_t a) {
     shim_pages--;
     memset(phys_to_virt(a), 0xDD, PAGE_SIZE);
 }
+void pmm_free_run(phys_t a, size_t n) { for (size_t i = 0; i < n; i++) pmm_free(a + i * PAGE_SIZE); }
 void *kmalloc(size_t n) {
     if (refused()) return NULL;
     u64 *h = (void *)(heap + heap_at);

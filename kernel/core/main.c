@@ -74,8 +74,10 @@ static void mount_root(void) {
     vfs_mkdir("/tmp");
     vfs_mkdir("/dev");
     vfs_mkdir("/run");
+    vfs_mkdir("/volumes");
     vfs_mount("/tmp", tmpfs_create("tmpfs", 0777 | S_STICKY));
     vfs_mount("/run", tmpfs_create("tmpfs", 0755)); /* what the system knows until it is switched off */
+    vfs_mount("/volumes", tmpfs_create("tmpfs", 0755)); /* a folder for each stick */
     devfs_init();
     ramdisk_publish();
 }
@@ -153,7 +155,7 @@ void kmain(struct boot_info *bi) {
     if (bi->magic != BOOT_MAGIC) { serial_putc('!'); return; }
     memcpy(&boot, bi, sizeof boot);
     klog("%s (x86_64), built %s %s\n", XEV_VERSION, __DATE__, __TIME__);
-    gdt_init();
+    gdt_init(NULL);
     idt_init();
     cpu_init_features();
     pmm_init(&boot);
@@ -176,5 +178,6 @@ void kmain(struct boot_info *bi) {
     sched_init();
     kthread_create("kinit", kinit, NULL);
     apic_timer_start(250);
+    smp_start();
     sched_start();
 }

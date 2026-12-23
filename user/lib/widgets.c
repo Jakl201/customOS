@@ -421,7 +421,8 @@ int ui_filedialog(struct ui *u, const char *title, char *path, size_t cap, bool 
     static const struct { const char *sym, *name, *path; } fav[] = {{"house", "Home", "/home"}, {"desktop", "Desktop", "/home/Desktop"}, {"doc", "Documents", "/home/Documents"}, {"download", "Downloads", "/home/Downloads"}, {"photo", "Pictures", "/home/Pictures"}, {"drive", "Xevyron OS", "/"}};
     static char dir[PATH_MAX], name[NAME_MAX + 1], shown[PATH_MAX];
     static struct dirent *ls;
-    static int n, off, ret, over;
+    static struct volumeinfo vol[16];
+    static int n, off, ret, over, nvol;
     static bool open_;
     if (!open_) {
         open_ = true;
@@ -434,6 +435,7 @@ int ui_filedialog(struct ui *u, const char *title, char *path, size_t cap, bool 
         if (stat(dir, &st)) strlcpy(dir, "/home", sizeof dir);
         shown[0] = 0;
         off = over = 0;
+        nvol = volumes_mine(vol, (int)ARRAY_LEN(vol));
         ui_focus(u, name);
     }
     if (strcmp(shown, dir)) { free(ls); n = dir_list(dir, &ls, false); strlcpy(shown, dir, sizeof shown); off = 0; }
@@ -443,6 +445,10 @@ int ui_filedialog(struct ui *u, const char *title, char *path, size_t cap, bool 
     struct rect r = ui_sheet(u, w, h), list = R(r.x + (side ? 172 : 16), r.y + 56, r.w - (side ? 188 : 32), r.h - 160);
     g_text_fit(&u->c, F_BOLD, R(r.x + 20, r.y + 12, 140, 32), title, T.text, -1);
     if (side) for (int i = 0; i < (int)ARRAY_LEN(fav); i++) if (ui_side_item(u, R(r.x + 14, r.y + 56 + i * 30, 146, 28), fav[i].sym, fav[i].name, !strcmp(dir, fav[i].path))) strlcpy(dir, fav[i].path, sizeof dir);
+    for (int i = 0; side && i < nvol; i++) {
+        struct rect c = R(r.x + 14, r.y + 56 + (i + (int)ARRAY_LEN(fav)) * 30, 146, 28);
+        if (c.y + c.h < r.y + r.h - 54 && ui_side_item(u, c, "usb", path_base(vol[i].path), !strcmp(dir, vol[i].path))) strlcpy(dir, vol[i].path, sizeof dir);
+    }
     if (ui_tool(u, R(list.x, r.y + 12, 34, 32), "chevron.up", false, strcmp(dir, "/"))) { char *s = strrchr(dir, '/'); if (s == dir) dir[1] = 0; else *s = 0; }
     char where[80];
     file_label(dir, where, sizeof where);

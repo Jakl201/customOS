@@ -12,6 +12,7 @@ void   pmm_reclaim_boot(void);
 phys_t pmm_alloc(void);                     /* one page, not zeroed; 0 on failure */
 phys_t pmm_alloc_zero(void);
 phys_t pmm_alloc_run(size_t pages, size_t align_pages); /* contiguous */
+phys_t pmm_low_pages(size_t pages);         /* below 640 KiB, where nothing is ever handed out: for a moment, and to be left as they were */
 void   pmm_free(phys_t p);
 void   pmm_free_run(phys_t p, size_t pages);
 u64    pmm_total(void);                     /* bytes */
