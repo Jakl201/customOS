@@ -131,9 +131,9 @@ def install_nvme(t):
         disks.sparse(big, 1300 * MB); shutil.copyfile(IMG, small); before = digest(small); plain = {p: d for p, d in tree(original()).items() if not p.startswith(('sys/boot', 'apps/installer'))}
         def remembers(args): p = next(x.split('file=')[1].split(',')[0] for x in args if 'uefi-vars' in x); os.path.exists(keep) and shutil.copyfile(keep, p); return p
         def install(**switches):
-            args = live(sata(1, small), nvme(0, big, **BIG4K)); mem = remembers(args); v = t.desktop(args=args, limit=60); v.sh('echo mine > /home/mine'); v.press('Xevyron OS is running from memory', part='note', timeout=9); w = v.still('Install to Disk'); v.unseen('Looking for drives…', timeout=20); return v, mem
+            args = live(sata(1, small), nvme(0, big, **BIG4K)); mem = remembers(args); v = t.desktop(args=args, limit=60); v.sh('echo mine > /home/mine'); installer(v); w = v.still('Install to Disk'); return v, mem
         def switch(v, label): x, y, w, h, _ = v.find(label); sw = v.find(':switch*', where=lambda r: abs(r[1] - y) < 40); v.click(sw[0] + sw[2] // 2, sw[1] + sw[3] // 2)
-        v, mem = install(); t.ok('a click on the notice opens the installer, too', shows(v, 'QEMU NVMe Ctrl', 'QEMU HARDDISK'), v.texts()); t.ok('a drive that is too small is not offered', shows(v, 'Too small, Xevyron OS needs 1 GB'), v.texts())
+        v, mem = install(); t.ok('the installer shows the drives', shows(v, 'QEMU NVMe Ctrl', 'QEMU HARDDISK'), v.texts()); t.ok('a drive that is too small is not offered', shows(v, 'Too small, Xevyron OS needs 1 GB'), v.texts())
         switch(v, 'Copy my files and settings'); v.key('down'); v.key('ret'); t.ok('the arrow keys skip a drive that is too small', v.sees('To confirm, type ERASE here:') and shows(v, '“QEMU NVMe Ctrl”', 'Xevyron OS has found nothing on this drive.'), v.texts()); time.sleep(.2); v.type('ERASE'); v.press('Erase and Install')
         t.ok('installed', ends(v) == 'Xevyron OS is installed' and shows(v, 'What you have saved in this session was not copied'), v.texts()); v.send('shutdown\n'); t.ok('it switches off', v.wait_exit(15)); shutil.copyfile(mem, keep); v.close()
         parts, boot, have = drive_tree(big, 4096); t.eq('exactly the delivered system', ([p for p in plain if p not in have or have[p] != plain[p]], [p for p in have if p not in plain]), ([], [])); s = systems(variables(keep)); t.ok('it is the first on the list of systems', s[0][1] == 'Xevyron OS' and len(s) > 1 and [x[1] for x in s].count('Xevyron OS') == 1, s)
@@ -224,7 +224,7 @@ def install_files(t):
         with images(t, 'iso', 'a', 'b') as (iso, a, b):
             mkiso.build(iso, OUT + '/loader.efi', OUT + '/kernel.elf', root, {'keymap': 'us', 'timezone': '0', 'theme': 'dark', 'timesync': 'off', 'autologin': 'user', 'sudo': 'nopassword'}); disks.sparse(a, 1100 * MB); disks.sparse(b, 1100 * MB)
             def run(keep, drive):
-                v = t.desktop(args=live(sata(1, drive), iso=iso), limit=100); v.sh('echo in this session > /home/new'); v.press('Xevyron OS is running from memory', part='note', timeout=9); v.still('Install to Disk'); v.unseen('Looking for drives…', timeout=20)
+                v = t.desktop(args=live(sata(1, drive), iso=iso), limit=100); v.sh('echo in this session > /home/new'); installer(v)
                 if not keep: x, y, w, h, _ = v.find(':switch*', nth=0); v.click(x + w // 2, y + h // 2)
                 confirm(v, 'QEMU HARDDISK'); t.ok('installed (%s)' % ('session' if keep else 'medium'), ends(v) == 'Xevyron OS is installed', v.texts()); v.send('shutdown\n'); v.wait_exit(15); have = drive_tree(drive)[2]
                 t.eq('every file has arrived (%s)' % ('session' if keep else 'medium'), [p for p, d in more.items() if have.get(p) != d], []); t.eq('the new one only from the session', have.get('users/user/new'), b'in this session\n' if keep else None)

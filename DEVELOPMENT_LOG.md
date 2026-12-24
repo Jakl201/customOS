@@ -178,8 +178,14 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *Two folders, one place.* Applications for all users are in `/apps`, those of one user in `/home/Applications`. The overview of the desktop has always read both, the Finder only the first, and installing "only for me" is the default. The Finder shows both as one folder now.
    - *What came with it.* Installed applications are folders. In the Finder they could be renamed, after which the system did not find them any more, and files dropped on them went into them. Both had been possible in `/home/Applications` before, where hardly anybody looked.
 
+### Version 0.9.2: The notice that could not be clicked away
+
+   - *Two clicks in one place.* The cross of a notification lay inside a second surface for clicks, the whole notification. Whichever is asked last gets the press, so the cross never did anything, and a notice of the live system opened the installer instead. No test had clicked there; the tests of the installer even used this way in. Now a click only closes a notification, and a test does it at the cross and beside it.
+   - *Why it mattered.* The live system leaves the drives alone until a program asks for them. The installer does that as soon as it opens.
+
 ### Not explained yet
 
+- On one computer the whole system froze when the installer was opened by such a click. In QEMU it does not: with SATA and NVMe drives, with 4 and 12 cores, the shell never paused for more than 0.02 s. The likely place is a driver for drives on real hardware, but that is a guess until the last messages of the kernel are known.
 - QEMU prints `Ignoring request for interrupt vector 0` once per start under WHPX. No effect was seen. It is not known whether the firmware or the kernel causes it.
 - The download problem in entry 3 is explained only by inference.
 - Once, on a very busy computer, QEMU itself ended while a test machine was starting. 240 further starts went well. If it happens again, the test report shows QEMU's exit code and message.

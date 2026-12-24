@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2 (2026-12-24)
+
+### Fixed
+
+- **The notice "Xevyron OS is running from memory" could not be clicked away.** A click on it opened "Install to Disk", even a click on its cross, and that started the drivers for the drives of the computer. On one computer the whole system froze at this moment. A click only closes the notice now; the installer opens with its icon on the desktop or in System Settings › Storage. The freeze itself did not occur in any virtual machine, so opening the installer may still cause it on that computer.
+
 ## 0.9.1 (2026-12-24)
 
 ### Changed

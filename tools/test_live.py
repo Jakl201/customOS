@@ -110,6 +110,16 @@ def live_cd(t):
         v.press('Shut Down', part='dialog'); t.ok('it switches off', v.wait_exit(15), v.log[-500:]); t.ok('both disks are exactly as before', (digest(disk), digest(nvme)) == before)
     finally: discard(disk); discard(nvme)
 
+@group()
+def live_notice(t):
+    """The notice that the system runs from memory can be clicked away, at its cross and anywhere else. Nothing else happens: opening the installer would start the drives of the computer."""
+    def run(where, dx, dy):
+        v = t.desktop(args=vm.live_args(live_iso()) + words('-device virtio-tablet-pci')); x, y, _, _, _ = v.find('Xevyron OS is running from memory', part='note', timeout=9); time.sleep(.5)
+        v.click(x + dx, y + dy); t.ok(where + ': the notice goes at once', wait(lambda: not v.texts(part='note'), 2), v.texts(part='note')); time.sleep(1.5)
+        t.eq(where + ': no window opens', [w['title'] for w in v.windows()], []); log = v.sh('dmesg'); t.ok(where + ': the drives are left alone', 'asks for the disks' not in log and 'ahci:' not in log, log[-900:])
+        v.press('Install to Disk', part='desktop', dy=-30, n=2); t.ok(where + ': the icon on the desktop opens the installer', v.window('Install to Disk'))
+    all_at_once(lambda: run('the cross', 258, 8), lambda: run('the text', 80, 25))
+
 def usb_only(t, controller, speed):
     """Everything over USB: the stick it starts from, the keyboard behind a hub, the pointer."""
     v = t.desktop(args=vm.live_args(live_iso(mousespeed=str(speed)), 'stick', controller, machine=BARE) + words('-device usb-hub,bus=usb.0,port=3,id=hub -device usb-kbd,bus=usb.0,port=3.2,id=keys -device usb-tablet,bus=usb.0,port=2,id=tablet'))
