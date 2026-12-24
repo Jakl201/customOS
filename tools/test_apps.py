@@ -57,6 +57,19 @@ def apps_window(t):
     t.ok('without "system" the computer cannot be switched off by asking the desktop', '=0' in out and v.window('System Settings'), out)
     v.key('alt-f4'); v.gone('System Settings'); t.ok('a normal end is not a crash', v.unseen('*has crashed*', 0), v.texts(0))
 
+@group(90)
+def apps_finder(t):
+    """Applications in the Finder: what the user has installed lies beside the programs of the system."""
+    v = t.desktop(); sh = v.sh; make(v, 'org.test.sums', '/apps/calculator', 'icon=tile:star:D04060', 'Little Sums'); make(v, 'org.test.all', '/apps/calculator', '', 'For Everybody'); sh('xpkg build /tmp/org.test.sums /tmp/s.xvapp; xpkg build /tmp/org.test.all /tmp/a.xvapp')
+    sh('open /home'); v.window('Home'); v.press('Applications', nth=0); w = v.window('Applications'); t.ok('the sidebar opens Applications', w and v.sees('Calculator') and v.sees('Text Editor'), v.texts()); t.ok('without anything installed', v.unseen('Little Sums', timeout=1)); names = lambda: [x for x in v.texts() if x in ('Little Sums', 'For Everybody', 'org.test.sums', 'org.test.all')]
+    sh('xpkg install /tmp/s.xvapp'); t.ok('what is installed appears in the open window', v.sees('Little Sums'), v.texts()); sh('sudo xpkg install -s /tmp/a.xvapp'); t.ok('and what is there for all users', v.sees('For Everybody'), v.texts()); time.sleep(.4); t.shot(v, 'apps-finder')
+    sh('sudo xpkg install -s /tmp/s.xvapp'); time.sleep(2.5); t.eq('one that is there twice is shown once', sorted(names()), ['For Everybody', 'Little Sums']); sh('sudo rm -r /apps/org.test.sums'); time.sleep(2.5); t.eq('and stays when one of them goes', sorted(names()), ['For Everybody', 'Little Sums'])
+    v.menu('View', 'as List'); v.sees('Date Modified'); time.sleep(.3); rows = [r[4] for r in sorted((r for r in v.read() if r[4] in ('Calculator', 'For Everybody', 'Little Sums', 'Paint', 'Text Editor')), key=lambda r: r[1])]; t.eq('sorted by name among the others', rows, ['Calculator', 'For Everybody', 'Little Sums', 'Paint', 'Text Editor']); t.shot(v, 'apps-finder-list'); v.menu('View', 'as Icons')
+    v.key('ctrl-f'); v.type('sums'); t.ok('the search in Applications finds it', v.sees('Little Sums') and v.unseen('Paint') and v.unseen('app.conf', timeout=1), v.texts()); v.key('esc'); v.sees('Paint')
+    v.press('Little Sums', n=2); t.ok('a double click starts it', v.window('Calculator')); v.key('alt-f4'); v.gone('Calculator'); v.press('Little Sums'); v.key('f2'); t.ok('it keeps its name', v.sees('An application keeps its name*'), v.texts()); v.press('OK'); v.unseen('An application keeps its name*')
+    a = v.find('Little Sums'); b = v.find('Paint'); v.drag(a[0] + 20, a[1] - 40, b[0] + 10, b[1] + 60); time.sleep(1); t.ok('moved within the window it stays where it is', v.unseen('That did not work', timeout=1) and 'this user' in sh('xpkg list'), v.texts())
+    v.press('Little Sums'); v.key('delete'); t.ok('it can be put into the Trash', v.unseen('Little Sums') and 'org.test.sums' not in sh('xpkg list'), sh('xpkg list')); v.key('ctrl-z'); t.ok('and comes back with Undo', v.sees('Little Sums') and 'org.test.sums' in sh('xpkg list'), v.texts()); sh('xpkg remove org.test.sums'); t.ok('removed elsewhere, it disappears', v.unseen('Little Sums'), v.texts())
+
 def tiles(v): return {t[4].split()[1]: (t[0], t[1], int(t[4].split()[2])) for t in v.read(0, 'widget') if t[4].startswith(':widget ')}
 
 @group(110)

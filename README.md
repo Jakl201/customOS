@@ -128,6 +128,8 @@ At the first start Xevyron OS asks for a name and makes an account that is an ad
 
 An application is a folder, and to pass it on a single `.xvapp` file. A double-click on it shows what it may do and installs it. It may ask to use the network, read all files, play sounds, start programs, control the system. The kernel refuses everything it has not asked for, and permissions can be taken away later in System Settings. There is no signature yet that proves who made it.
 
+Ready programs to download are in the release [Programs for Xevyron OS](https://github.com/Jakl201/xevyronOS/releases/tag/programs). Installed programs appear in the Finder under **Applications** and in the overview that opens with the Super key.
+
 VLC, GIMP and Firefox do not run on Xevyron OS. They need C++, Rust, GTK or Qt and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
 
 ### Terminal

@@ -2,11 +2,11 @@
 
 Written by `python tools/test.py`; do not edit by hand. Every line is an observation made on a running virtual machine; in `usb_model`, `nic_model`, `wifi_model` and `disk_model` the drivers for USB, the network, Wi-Fi and disks run against models of the hardware instead, in `program_model` the installer against a model of the kernel.
 
-- Date: 2026-12-23 23:14
-- Result: **6965 of 6965 checks passed**, 117 groups, 507 s
+- Date: 2026-12-24 09:29
+- Result: **6979 of 6979 checks passed**, 118 groups, 505 s
 - Accelerator: whpx (groups ending in `_tcg` use full emulation)
 
-## kernel_hw (9.8 s)
+## kernel_hw (9.5 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -21,7 +21,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass user-space test program as a user (2208 checks)
 - pass user-space test program as the system (2218 checks)
 
-## kernel_tcg (19.1 s)
+## kernel_tcg (20.4 s)
 
 - pass kernel self-test
 - pass selftest: format   ok
@@ -36,7 +36,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass user-space test program as a user (2208 checks)
 - pass user-space test program as the system (2218 checks)
 
-## cores (38.9 s)
+## cores (43.2 s)
 
 - pass 1 cores: as many are used as should be
 - pass 3 cores, x2apic: as many are used as should be
@@ -79,7 +79,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass 8 cores: the work of 4 threads takes hardly longer than that of one
 - pass 2 cores, safe: user-space test program
 
-## shell (7.8 s)
+## shell (7.0 s)
 
 - pass echo and variables of the environment
 - pass pipes
@@ -97,49 +97,49 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass kill ends a spinning process
 - pass Ctrl+C stops the foreground program
 - pass devices found
-- pass real-time clock (Wed 2026-12-23 22:06:02 UTC+0)
+- pass real-time clock (Thu 2026-12-24 08:20:47 UTC+0)
 - pass no memory lost over 30 processes
 
-## fuzz_hw_1 (29.0 s)
+## fuzz_hw_1 (28.7 s)
 
-- pass system call fuzzing, seed 1 (42998 calls)
-- pass system call fuzzing, seed 2 (43427 calls)
-- pass system call fuzzing, seed 3 (43344 calls)
-- pass system call fuzzing, seed 4 (42569 calls)
+- pass system call fuzzing, seed 1 (42960 calls)
+- pass system call fuzzing, seed 2 (44046 calls)
+- pass system call fuzzing, seed 3 (43374 calls)
+- pass system call fuzzing, seed 4 (42604 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
 
 ## fuzz_hw_2 (23.8 s)
 
-- pass system call fuzzing, seed 5 (43875 calls)
-- pass system call fuzzing, seed 6 (42605 calls)
-- pass system call fuzzing, seed 7 (44503 calls)
-- pass system call fuzzing, seed 8 (43454 calls)
+- pass system call fuzzing, seed 5 (42949 calls)
+- pass system call fuzzing, seed 6 (41736 calls)
+- pass system call fuzzing, seed 7 (44474 calls)
+- pass system call fuzzing, seed 8 (43437 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
 
-## fuzz_tcg (33.7 s)
+## fuzz_tcg (34.3 s)
 
-- pass system call fuzzing, seed 11 (44588 calls)
-- pass system call fuzzing, seed 12 (44815 calls)
-- pass system call fuzzing, seed 13 (43270 calls)
-- pass system call fuzzing, seed 14 (43170 calls)
+- pass system call fuzzing, seed 11 (44071 calls)
+- pass system call fuzzing, seed 12 (44798 calls)
+- pass system call fuzzing, seed 13 (43267 calls)
+- pass system call fuzzing, seed 14 (43180 calls)
 - pass system still works afterwards
 - pass test program passes after fuzzing
 - pass the kernel also survives a program that may do everything
 
-## small_memory (3.4 s)
+## small_memory (3.1 s)
 
 - pass desktop and editor run with 160 MB
 
-## panic (4.0 s)
+## panic (3.8 s)
 
 - pass panic report with a backtrace
 - pass panic screen is visible
 
-## persistence (6.2 s)
+## persistence (6.3 s)
 
 - pass reboot command restarts the machine
 - pass small file after the reboot
@@ -151,29 +151,29 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass host reads the same data
 - pass deleted file is gone
 
-## crash_1 (21.3 s)
+## crash_1 (21.2 s)
 
-- pass power loss 1.1 after sync 89: volume consistent
+- pass power loss 1.1 after sync 87: volume consistent
 - pass power loss 1.1: synced data survived
-- pass power loss 1.2 after sync 340: volume consistent
+- pass power loss 1.2 after sync 255: volume consistent
 - pass power loss 1.2: synced data survived
-- pass power loss 1.3 after sync 303: volume consistent
+- pass power loss 1.3 after sync 277: volume consistent
 - pass power loss 1.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## crash_2 (21.7 s)
+## crash_2 (22.3 s)
 
-- pass power loss 2.1 after sync 382: volume consistent
+- pass power loss 2.1 after sync 350: volume consistent
 - pass power loss 2.1: synced data survived
-- pass power loss 2.2 after sync 375: volume consistent
+- pass power loss 2.2 after sync 344: volume consistent
 - pass power loss 2.2: synced data survived
-- pass power loss 2.3 after sync 64: volume consistent
+- pass power loss 2.3 after sync 70: volume consistent
 - pass power loss 2.3: synced data survived
 - pass system starts again after 3 power losses
 - pass after recovery: volume consistent
 
-## net_hw (6.2 s)
+## net_hw (6.4 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -187,7 +187,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_tcg (7.3 s)
+## net_tcg (7.5 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -201,7 +201,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_old (7.6 s)
+## net_old (6.8 s)
 
 - pass address by DHCP
 - pass ping the gateway
@@ -229,7 +229,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass guest web server returns the 3 MB unchanged
 - pass six connections at the same time
 
-## net_cable (32.9 s)
+## net_cable (32.4 s)
 
 - pass no cable, no address
 - pass programs are told at once that there is no network
@@ -243,7 +243,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the log tells about it
 - pass the address has been confirmed and is still valid
 
-## net_router (13.0 s)
+## net_router (12.6 s)
 
 - pass address from a slow router
 - pass router and DNS server
@@ -253,7 +253,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass refused, so it asks again
 - pass and gets its address
 
-## net_lease (80.9 s)
+## net_lease (80.7 s)
 
 - pass address
 - pass nothing is asked for the first half of the time
@@ -263,7 +263,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass then it gives it up
 - pass the router is back
 
-## windows (22.1 s)
+## windows (21.6 s)
 
 - pass Super opens the applications
 - pass search and start with the keyboard
@@ -304,7 +304,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Alt+F4 closes
 - pass no window is left
 
-## menu_bar (22.3 s)
+## menu_bar (21.8 s)
 
 - pass menu bar without a window
 - pass menu bar of Terminal
@@ -335,7 +335,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass all programs have ended
 - pass the menu bar is the one of the desktop again
 
-## menus (27.0 s)
+## menus (26.5 s)
 
 - pass a click opens a menu
 - pass the pointer moves on to the next menu
@@ -376,7 +376,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets can be hidden
 - pass and shown
 
-## dock (23.7 s)
+## dock (23.0 s)
 
 - pass icons in the Dock
 - pass it is in the middle
@@ -412,25 +412,25 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and opens them
 - pass a click elsewhere closes the overview
 
-## monkey_1 (34.1 s)
+## monkey_1 (33.7 s)
 
-- pass 263 random actions with files, terminal, editor: no program has crashed
+- pass 272 random actions with files, terminal, editor: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_2 (34.1 s)
+## monkey_2 (33.7 s)
 
-- pass 274 random actions with settings, monitor, calculator: no program has crashed
+- pass 279 random actions with settings, monitor, calculator: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## monkey_3 (33.9 s)
+## monkey_3 (33.3 s)
 
-- pass 253 random actions with paint, browser, player, snake, studio: no program has crashed
+- pass 264 random actions with paint, browser, player, snake, studio: no program has crashed
 - pass the desktop was started only once
 - pass and still opens windows
 
-## panels (24.0 s)
+## panels (23.5 s)
 
 - pass volume symbol: shows the sound device
 - pass a click on the slider sets the volume
@@ -464,14 +464,14 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass widgets show processor, memory, disk and running time
 - pass the memory shown is the real one
 
-## battery (9.2 s)
+## battery (8.3 s)
 
 - pass the menu bar shows a battery
 - pass its panel says what is known
 - pass fastfetch too
 - pass a battery that is described as missing is not shown
 
-## finder_look (21.4 s)
+## finder_look (20.0 s)
 
 - pass sidebar: Applications
 - pass sidebar: Desktop
@@ -506,7 +506,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a long folder scrolls
 - pass programs start from Applications
 
-## finder_files (24.4 s)
+## finder_files (23.0 s)
 
 - pass New Folder
 - pass New Text File
@@ -535,7 +535,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Open With
 - pass drag from one window to another
 
-## terminal (22.1 s)
+## terminal (20.6 s)
 
 - pass help lists the commands in groups
 - pass pwd
@@ -572,7 +572,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and every command listed exists
 - pass help NAME explains one
 
-## editor (19.4 s)
+## editor (18.4 s)
 
 - pass unsaved changes are marked
 - pass typing, undo, redo and save
@@ -597,7 +597,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a file of 3000 lines
 - pass scrolls with the wheel
 
-## old_faults (11.8 s)
+## old_faults (11.3 s)
 
 - pass a notification dismissed right after the start is gone at once
 - pass the first click after a closed menu counts
@@ -606,7 +606,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass a press does not stop a window halfway to its new size
 - pass a menu command shows its final picture at once
 
-## calculator (12.4 s)
+## calculator (11.8 s)
 
 - pass 7 × 8 − 6 with the mouse
 - pass goes on with the result
@@ -625,7 +625,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass paste
 - pass the layout is remembered
 
-## paint_shapes (25.4 s)
+## paint_shapes (25.0 s)
 
 - pass Line
 - pass with Shift it is straight
@@ -667,7 +667,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass Set as Wallpaper
 - pass and it is there
 
-## snake (16.1 s)
+## snake (14.5 s)
 
 - pass the snake eats and grows (3)
 - pass Space pauses
@@ -677,7 +677,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass New Game
 - pass the fast game runs into the wall sooner
 
-## settings (24.7 s)
+## settings (23.9 s)
 
 - pass light appearance
 - pass dark appearance
@@ -707,7 +707,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass closes
 - pass the account is in the prompt
 
-## web_viewer (24.9 s)
+## web_viewer (23.8 s)
 
 - pass start page with favourites
 - pass an address opens the page
@@ -740,7 +740,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass files of this computer
 - pass Esc stops loading
 
-## monitor (12.1 s)
+## monitor (11.9 s)
 
 - pass the overview shows all four graphs
 - pass a program that computes without end keeps one of two cores busy
@@ -756,7 +756,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the load has gone down again
 - pass devices: as many as lspci lists
 
-## robustness (13.9 s)
+## robustness (13.4 s)
 
 - pass the kernel test program passes beside a running desktop
 - pass the window of a program that was stopped disappears
@@ -767,7 +767,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and work as before
 - pass Shut Down from the menu switches the computer off
 
-## ps2_mouse (9.1 s)
+## ps2_mouse (8.5 s)
 
 - pass no tablet in this machine
 - pass a click opens the system menu
@@ -776,7 +776,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass the wheel scrolls down
 - pass and up
 
-## desktop_tcg (31.4 s)
+## desktop_tcg (31.8 s)
 
 - pass typing
 - pass moving
@@ -786,7 +786,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass two slow ones are none even if it handles them together
 - pass closing
 
-## sound (19.7 s)
+## sound (19.8 s)
 
 - pass the Player shows what it plays
 - pass time goes on
@@ -803,7 +803,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and both mixed
 - pass at volume 0 nothing can be heard
 
-## sound_interface (27.6 s)
+## sound_interface (28.1 s)
 
 - pass a file dropped on the Player is played
 - pass silence while nothing happens
@@ -814,7 +814,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass and the Player says so
 - pass volume says so too
 
-## usb_model (3.1 s)
+## usb_model (4.4 s)
 
 - pass scenes
 - pass computer: the scene has been played
@@ -1122,7 +1122,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass fast: every event came with an interrupt
 - pass fast: no mistake in the use of the hardware
 
-## nic_model (4.3 s)
+## nic_model (5.5 s)
 
 - pass scenes
 - pass first_generation: the scene has been played
@@ -2108,7 +2108,7 @@ Written by `python tools/test.py`; do not edit by hand. Every line is an observa
 - pass end: it does not keep the processor to itself
 - pass end: no mistake in the use of the hardware
 
-## wifi_model (4.4 s)
+## wifi_model (4.7 s)
 
 - pass scenes
 - pass without_ltr: the scene has been played
@@ -2991,7 +2991,7 @@ root: ok1m
 - pass much: the thread does not keep the processor for long
 - pass much: no mistake in the use of the hardware
 
-## disk_model (22.1 s)
+## disk_model (27.5 s)
 
 - pass scenes
 - pass nvme_behind_a_port: the scene has been played
@@ -5512,7 +5512,7 @@ root: ok1m
 - pass vmd_faults: NVMe: it is on the drive, and nothing else has changed
 - pass vmd_faults: no mistake in the use of the hardware
 
-## program_model (30.5 s)
+## program_model (34.4 s)
 
 - pass scenes
 - pass install: the scene has been played
@@ -5802,22 +5802,22 @@ root: ok1m
 - pass recognise: in little room
 - pass recognise: no mistake in the use of the hardware
 - pass damaged_0: the scene has been played
-- pass damaged_0: 14836 damaged drives, 536 ways through the program
+- pass damaged_0: 12195 damaged drives, 532 ways through the program
 - pass damaged_0: enough of them
 - pass damaged_0: no way takes long
 - pass damaged_0: no mistake in the use of the hardware
 - pass damaged_1: the scene has been played
-- pass damaged_1: 13772 damaged drives, 534 ways through the program
+- pass damaged_1: 12795 damaged drives, 530 ways through the program
 - pass damaged_1: enough of them
 - pass damaged_1: no way takes long
 - pass damaged_1: no mistake in the use of the hardware
 - pass damaged_2: the scene has been played
-- pass damaged_2: 12746 damaged drives, 530 ways through the program
+- pass damaged_2: 9854 damaged drives, 526 ways through the program
 - pass damaged_2: enough of them
 - pass damaged_2: no way takes long
 - pass damaged_2: no mistake in the use of the hardware
 - pass damaged_3: the scene has been played
-- pass damaged_3: 12393 damaged drives, 518 ways through the program
+- pass damaged_3: 9434 damaged drives, 511 ways through the program
 - pass damaged_3: enough of them
 - pass damaged_3: no way takes long
 - pass damaged_3: no mistake in the use of the hardware
@@ -5827,7 +5827,7 @@ root: ok1m
 - pass unreadable: everything is closed
 - pass unreadable: no mistake in the use of the hardware
 
-## live_image (18.1 s)
+## live_image (18.9 s)
 
 - pass volume of a CD
 - pass its files
@@ -5842,7 +5842,7 @@ root: ok1m
 - pass an incomplete copy is explained
 - pass and a key leads back to the firmware
 
-## live_cd (13.5 s)
+## live_cd (15.5 s)
 
 - pass it runs from memory and leaves the disks alone
 - pass a notification tells what that means
@@ -5867,7 +5867,7 @@ root: ok1m
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 100 %)
 
-## live_usb_old (16.7 s)
+## live_usb_old (15.3 s)
 
 - pass typed text arrives
 - pass a key that is held repeats
@@ -5880,33 +5880,33 @@ root: ok1m
 - pass a mouse is plugged in
 - pass it tells movements instead of places (speed 50 %)
 
-## clocks (14.3 s)
+## clocks (13.3 s)
 
+- pass without HPET: ACPI timer
 - pass HPET
 - pass only the old PIT
-- pass without HPET: ACPI timer
 - pass full emulation
 - pass three seconds are three seconds (HPET)
 - pass three seconds are three seconds (PIT)
 - pass three seconds are three seconds (ACPI timer)
 - pass three seconds are three seconds (HPET)
 
-## computers (19.2 s)
+## computers (20.2 s)
 
 - pass nothing but a CD and a screen
-- pass 6 GB of memory and 4 processors
 - pass sound: a second controller has the speakers
+- pass 6 GB of memory and 4 processors
 - pass a remapping unit for devices
 - pass a processor without newer features
 - pass an interrupt controller in its newer mode
 - pass interrupts of USB arrive there too
 
-## other_screens (33.5 s)
+## other_screens (44.0 s)
 
 - pass red and blue the other way round
 - pass a screen whose size cannot be changed
 
-## own_clock (16.6 s)
+## own_clock (14.9 s)
 
 - pass the notification is shown completely
 - pass summer time, the clock is right
@@ -5914,7 +5914,7 @@ root: ok1m
 - pass switched to UTC: two hours later
 - pass and back
 
-## power_button (20.9 s)
+## power_button (20.7 s)
 
 - pass an installed system asks as well
 - pass without a desktop it switches off
@@ -5925,7 +5925,7 @@ root: ok1m
 - pass a missing keyboard and mouse are reported
 - pass without them there is no question
 
-## messages (30.9 s)
+## messages (30.0 s)
 
 - pass "verbose" shows it from the beginning
 - pass the keys S and V at the start
@@ -5933,7 +5933,7 @@ root: ok1m
 - pass System Settings says why
 - pass no desktop after 20 seconds: the log appears
 
-## drives (17.5 s)
+## drives (20.2 s)
 
 - pass the drivers for disks have not even been started
 - pass Windows
@@ -5951,7 +5951,7 @@ root: ok1m
 - pass it switches off
 - pass all drives are exactly as before
 
-## install (92.8 s)
+## install (94.4 s)
 
 - pass a setting is changed
 - pass the icon is on the desktop
@@ -5997,7 +5997,7 @@ root: ok1m
 - pass the volume is in order
 - pass what has been changed is still there after the restart
 
-## install_nvme (27.0 s)
+## install_nvme (29.6 s)
 
 - pass a click on the notice opens the installer, too
 - pass a drive that is too small is not offered
@@ -6016,7 +6016,7 @@ root: ok1m
 - pass the session has been copied this time
 - pass the other drive has not been changed
 
-## install_faults (40.0 s)
+## install_faults (40.2 s)
 
 - pass four fit into the window
 - pass the fifth is reached with the wheel
@@ -6032,7 +6032,7 @@ root: ok1m
 - pass Later closes the window
 - pass is copied as it is in the end
 
-## live_reset (17.5 s)
+## live_reset (17.7 s)
 
 - pass the image can be read and not written
 - pass the session works with what it has changed
@@ -6043,7 +6043,7 @@ root: ok1m
 - pass also in their contents
 - pass stick and disk are exactly as before
 
-## live_damaged (15.4 s)
+## live_damaged (15.0 s)
 
 - pass a single wrong bit is noticed
 - pass an image that is no volume is explained on the screen
@@ -6052,7 +6052,7 @@ root: ok1m
 - pass Close
 - pass drives have not even been looked for
 
-## install_source (27.2 s)
+## install_source (27.4 s)
 
 - pass nobody writes to a drive by accident
 - pass the drive it was started from is known
@@ -6065,7 +6065,7 @@ root: ok1m
 - pass a stick the files were copied to is recognised as well
 - pass nobody can change it, and it is not offered
 
-## install_files (22.8 s)
+## install_files (22.9 s)
 
 - pass installed (medium)
 - pass installed (session)
@@ -6078,7 +6078,7 @@ root: ok1m
 - pass and what it has written is in order
 - pass and what it has written is in order
 
-## hidden_bus (19.4 s)
+## hidden_bus (18.6 s)
 
 - pass at first there is no trace of them
 - pass the drives behind it are found, one of them at the end of a switch
@@ -6088,11 +6088,11 @@ root: ok1m
 - pass the volumes are in order
 - pass the other drive is untouched
 - pass Xevyron OS starts from there
-- pass 34 MB are written in 0.8 s
+- pass 34 MB are written in 0.7 s
 - pass and it ends properly
 - pass what has been written is in order
 
-## installer_window (12.1 s)
+## installer_window (15.8 s)
 
 - pass a small screen
 - pass all of it is on the screen
@@ -6109,13 +6109,13 @@ root: ok1m
 - pass Later
 - pass the drive is in order
 
-## no_drives (8.0 s)
+## no_drives (7.6 s)
 
 - pass no drive
 - pass there is no way on
 - pass Cancel
 
-## users_login (13.8 s)
+## users_login (15.3 s)
 
 - pass the screen asks who it is
 - pass nothing of a session can be seen
@@ -6135,7 +6135,7 @@ root: ok1m
 - pass the next user logs in
 - pass as herself
 
-## users_settings (15.2 s)
+## users_settings (18.4 s)
 
 - pass the page shows who is logged in
 - pass the account name follows from the name
@@ -6152,7 +6152,7 @@ root: ok1m
 - pass change the own password
 - pass sudo wants the new one
 
-## users_first_start (8.8 s)
+## users_first_start (12.1 s)
 
 - pass the first start creates an account and logs in
 - pass it is an administrator
@@ -6160,7 +6160,7 @@ root: ok1m
 - pass files to begin with
 - pass the question does not come again
 
-## users_rights (9.6 s)
+## users_rights (9.3 s)
 
 - pass a standard user
 - pass the files of others and of the system are closed to them
@@ -6178,7 +6178,7 @@ root: ok1m
 - pass and for processes
 - pass no way around
 
-## users_services (58.9 s)
+## users_services (8.6 s)
 
 - pass running
 - pass one that ends is started again
@@ -6192,14 +6192,14 @@ root: ok1m
 - pass a command every minute, as this user
 - pass and one of the system
 
-## users_update (12.2 s)
+## users_update (10.9 s)
 
 - pass the name was known already
 - pass the files belong to the account
 - pass settings too
 - pass and after a restart
 
-## users_installed (16.6 s)
+## users_installed (15.9 s)
 
 - pass installed
 - pass the files of the session
@@ -6207,7 +6207,7 @@ root: ok1m
 - pass and sudo asks
 - pass the drive is in order
 
-## apps_packages (4.2 s)
+## apps_packages (4.1 s)
 
 - pass build
 - pass check says what it may do
@@ -6225,7 +6225,7 @@ root: ok1m
 - pass damaged ones are refused
 - pass mistakes in app.conf are found
 
-## apps_rights (4.8 s)
+## apps_rights (4.9 s)
 
 - pass installed t.cat
 - pass installed t.cat2
@@ -6247,7 +6247,7 @@ root: ok1m
 - pass nowhere else, and neither do programs that it starts
 - pass what it starts may not read more than it does
 
-## apps_window (20.0 s)
+## apps_window (20.4 s)
 
 - pass the window shows name, author and permissions
 - pass installed
@@ -6266,7 +6266,24 @@ root: ok1m
 - pass without "system" the computer cannot be switched off by asking the desktop
 - pass a normal end is not a crash
 
-## apps_widgets (29.7 s)
+## apps_finder (18.3 s)
+
+- pass the sidebar opens Applications
+- pass without anything installed
+- pass what is installed appears in the open window
+- pass and what is there for all users
+- pass one that is there twice is shown once
+- pass and stays when one of them goes
+- pass sorted by name among the others
+- pass the search in Applications finds it
+- pass a double click starts it
+- pass it keeps its name
+- pass moved within the window it stays where it is
+- pass it can be put into the Trash
+- pass and comes back with Undo
+- pass removed elsewhere, it disappears
+
+## apps_widgets (32.6 s)
 
 - pass the gallery opens
 - pass four of other programs
@@ -6296,13 +6313,13 @@ root: ok1m
 - pass compile the self test of the system
 - pass compiled this way it finds nothing wrong either
 
-## compiler_system (8.6 s)
+## compiler_system (8.1 s)
 
 - pass all 96 programs of the system can be compiled
 - pass the compiled compiler compiles itself
 - pass and the results are all the same
 
-## debugger (5.0 s)
+## debugger (5.2 s)
 
 - pass the program runs by itself
 - pass before the start nothing can be looked at
@@ -6340,7 +6357,7 @@ root: ok1m
 - pass also when it happens in the library
 - pass xcc -s leaves the information out
 
-## projects (9.6 s)
+## projects (12.7 s)
 
 - pass there are templates
 - pass a project from a template
@@ -6359,7 +6376,7 @@ root: ok1m
 - pass and works
 - pass and packed and installed
 
-## studio (19.6 s)
+## studio (18.3 s)
 
 - pass the start page offers templates
 - pass a new project opens
@@ -6383,7 +6400,7 @@ root: ok1m
 - pass a click goes there
 - pass Close Window ends it
 
-## standard_c (8.0 s)
+## standard_c (17.2 s)
 
 - pass tools/xevcc.py makes programs
 - pass compiled by clang
@@ -6393,7 +6410,7 @@ root: ok1m
 - pass both2: together with the headers of the system
 - pass what cannot be combined says so
 
-## numbers (8.9 s)
+## numbers (10.5 s)
 
 - pass sin: the largest error of 2400 is 0.59, at most 1
 - pass cos: the largest error of 2400 is 0.66, at most 1
@@ -6439,7 +6456,7 @@ root: ok1m
 - pass strtod reads 20832 texts like Python does
 - pass and hexadecimal ones
 
-## examples (23.7 s)
+## examples (19.1 s)
 
 - pass all of them can be built without a warning
 - pass Life: its test passes
@@ -6453,7 +6470,7 @@ root: ok1m
 - pass Life runs in the Terminal
 - pass and leaves it as it was
 
-## lib_zlib (8.6 s)
+## lib_zlib (6.8 s)
 
 - pass the test programs can be compiled
 - pass clang: example.c finds nothing wrong
@@ -6464,7 +6481,7 @@ root: ok1m
 - pass xcc: Python unpacks what minigzip packs
 - pass xcc: and the other way round
 
-## lib_png (5.7 s)
+## lib_png (5.5 s)
 
 - pass the test programs can be compiled
 - pass pngtest: its own picture
@@ -6507,7 +6524,7 @@ root: ok1m
 - pass pnggetset
 - pass compiled by xcc pngtest passes as well
 
-## lib_png_valid (26.0 s)
+## lib_png_valid (25.6 s)
 
 - pass the test programs can be compiled
 - pass pngvalid: standard
@@ -6522,14 +6539,14 @@ root: ok1m
 - pass pngvalid: gamma-background
 - pass pngvalid: gamma-alpha-mode
 
-## lib_png_expand (15.7 s)
+## lib_png_expand (15.1 s)
 
 - pass the test programs can be compiled
 - pass pngvalid: gamma-expand16-alpha-mode
 - pass pngvalid: gamma-expand16-background
 - pass pngvalid: gamma-expand16-transform
 
-## lib_png_simple (37.2 s)
+## lib_png_simple (36.6 s)
 
 - pass the test programs can be compiled
 - pass pngstest: none none 1
@@ -6539,7 +6556,7 @@ root: ok1m
 - pass pngstest: linear none 2
 - pass pngstest: linear alpha 1
 
-## lib_png_simple2 (96.6 s)
+## lib_png_simple2 (99.8 s)
 
 - pass the test programs can be compiled
 - pass pngstest: sRGB none 1
@@ -6552,7 +6569,7 @@ root: ok1m
 - pass pngstest: negative stride
 - pass pngstest: negative stride and more
 
-## lib_jpeg (7.4 s)
+## lib_jpeg (9.4 s)
 
 - pass the test programs can be compiled
 - pass all tests of the project are known
@@ -6768,7 +6785,7 @@ root: ok1m
 - pass example-12bit-static-compress-cmp
 - pass example-12bit-static-decompress-cmp
 
-## lib_freetype (7.0 s)
+## lib_freetype (7.2 s)
 
 - pass the test programs can be compiled
 - pass its test varc
@@ -6785,7 +6802,7 @@ root: ok1m
 - pass 90 pixels: and every point the same grey
 - pass compiled by xcc it draws the same
 
-## pictures (6.6 s)
+## pictures (5.4 s)
 
 - pass a program of a developer reads pictures with xcc alone
 - pass all of them can be read
@@ -6817,7 +6834,7 @@ root: ok1m
 - pass what is transparent stays so, the rest needs no alpha
 - pass 240 broken files and one that claims to be huge: nothing breaks
 
-## pictures_desktop (25.3 s)
+## pictures_desktop (28.0 s)
 
 - pass the Finder shows small pictures
 - pass Quick Look shows the photo
@@ -6834,7 +6851,7 @@ root: ok1m
 - pass and shows the photo
 - pass and the PNG on the page, whose empty parts let the page through
 
-## ports_open (13.4 s)
+## ports_open (16.6 s)
 
 - pass a double click on the desktop shows what it is
 - pass with its own picture
@@ -6853,7 +6870,7 @@ root: ok1m
 - pass a file opens with a command in the Terminal, whatever signs its name has
 - pass a line break in a name cannot begin another command
 
-## ports_lua (8.4 s)
+## ports_lua (13.4 s)
 
 - pass before it is installed there is no such command
 - pass install
@@ -6875,7 +6892,7 @@ root: ok1m
 - pass without "files" it reads the file it is given and no other
 - pass removed, the command is gone
 
-## ports_game (38.9 s)
+## ports_game (36.0 s)
 
 - pass the title is a picture and not stripes
 - pass W walks
@@ -6896,7 +6913,7 @@ root: ok1m
 - pass text.wad: and the end
 - pass no crash was reported
 
-## ports_sound (48.4 s)
+## ports_sound (46.8 s)
 
 - pass the title music plays for seconds
 - pass it is loud enough and not cut off
@@ -6908,40 +6925,44 @@ root: ok1m
 - pass without the permission the game runs
 - pass without the permission it ends
 
-## usb_files (6.1 s)
+## usb_files (6.0 s)
 
-- pass fat32: nothing is there
 - pass fat16: nothing is there
 - pass exfat: nothing is there
 - pass fat12: nothing is there
-- pass fat32: it is recognized
-- pass fat32: mounted
-- pass fat32: capital letters do not matter
-- pass exfat: it is recognized
-- pass fat32: names, sizes and times
+- pass fat32: nothing is there
 - pass fat16: it is recognized
-- pass exfat: mounted
 - pass fat16: mounted
-- pass exfat: capital letters do not matter
-- pass fat12: it is recognized
 - pass fat16: capital letters do not matter
-- pass fat12: mounted
-- pass exfat: names, sizes and times
-- pass fat12: capital letters do not matter
+- pass exfat: it is recognized
+- pass exfat: mounted
 - pass fat16: names, sizes and times
+- pass exfat: capital letters do not matter
+- pass exfat: names, sizes and times
+- pass fat12: it is recognized
+- pass fat12: mounted
+- pass fat12: capital letters do not matter
 - pass fat12: names, sizes and times
 - pass exfat: ejected
 - pass exfat: and not offered any more
-- pass fat32: ejected
-- pass fat32: and not offered any more
+- pass fat32: it is recognized
+- pass fat32: mounted
+- pass fat16: ejected
+- pass fat32: capital letters do not matter
+- pass fat16: and not offered any more
+- pass fat32: names, sizes and times
 - pass fat12: ejected
 - pass fat12: and not offered any more
-- pass fat16: ejected
-- pass fat16: and not offered any more
+- pass fat32: ejected
+- pass fat32: and not offered any more
 - pass exfat: nothing is wrong with the volume
 - pass exfat: it was finished properly
 - pass exfat: exactly this is on it
 - pass exfat: the time of the new file
+- pass fat16: nothing is wrong with the volume
+- pass fat16: it was finished properly
+- pass fat16: exactly this is on it
+- pass fat16: the time of the new file
 - pass fat12: nothing is wrong with the volume
 - pass fat12: it was finished properly
 - pass fat12: exactly this is on it
@@ -6950,27 +6971,19 @@ root: ok1m
 - pass fat32: it was finished properly
 - pass fat32: exactly this is on it
 - pass fat32: the time of the new file
-- pass fat16: nothing is wrong with the volume
-- pass fat16: it was finished properly
-- pass fat16: exactly this is on it
-- pass fat16: the time of the new file
 - pass exfat: plugged in again
+- pass fat16: plugged in again
 - pass fat12: plugged in again
 - pass fat32: plugged in again
-- pass fat16: plugged in again
 
-## usb_random (60.5 s)
+## usb_random (55.5 s)
 
 - pass exfat, clusters of 4096: all as it should be
+- pass exfat, clusters of 4096: nothing is wrong with the volume
+- pass exfat, clusters of 4096: it was finished properly
 - pass fat12, clusters of 4096: all as it should be
 - pass fat12, clusters of 4096: nothing is wrong with the volume
 - pass fat12, clusters of 4096: it was finished properly
-- pass exfat, clusters of 4096: nothing is wrong with the volume
-- pass exfat, clusters of 4096: it was finished properly
-- pass exfat, clusters of 4096: the same after another start
-- pass exfat, clusters of 4096: nothing is wrong with the volume
-- pass exfat, clusters of 4096: it was finished properly
-- pass exfat, clusters of 4096: the other files are untouched
 - pass fat12, clusters of 4096: the same after another start
 - pass fat12, clusters of 4096: nothing is wrong with the volume
 - pass fat12, clusters of 4096: it was finished properly
@@ -6978,6 +6991,10 @@ root: ok1m
 - pass fat16, clusters of 2048: all as it should be
 - pass fat16, clusters of 2048: nothing is wrong with the volume
 - pass fat16, clusters of 2048: it was finished properly
+- pass exfat, clusters of 4096: the same after another start
+- pass exfat, clusters of 4096: nothing is wrong with the volume
+- pass exfat, clusters of 4096: it was finished properly
+- pass exfat, clusters of 4096: the other files are untouched
 - pass fat32, clusters of 512: all as it should be
 - pass fat32, clusters of 512: nothing is wrong with the volume
 - pass fat32, clusters of 512: it was finished properly
@@ -6989,12 +7006,12 @@ root: ok1m
 - pass fat32, clusters of 512: nothing is wrong with the volume
 - pass fat32, clusters of 512: it was finished properly
 - pass fat32, clusters of 512: the other files are untouched
-- pass exfat, clusters of 131072: all as it should be
-- pass exfat, clusters of 131072: nothing is wrong with the volume
-- pass exfat, clusters of 131072: it was finished properly
 - pass fat32, clusters of 4096: all as it should be
+- pass exfat, clusters of 131072: all as it should be
 - pass fat32, clusters of 4096: nothing is wrong with the volume
 - pass fat32, clusters of 4096: it was finished properly
+- pass exfat, clusters of 131072: nothing is wrong with the volume
+- pass exfat, clusters of 131072: it was finished properly
 - pass fat16, clusters of 32768: all as it should be
 - pass fat16, clusters of 32768: nothing is wrong with the volume
 - pass fat16, clusters of 32768: it was finished properly
@@ -7003,73 +7020,73 @@ root: ok1m
 - pass exfat, clusters of 131072: it was finished properly
 - pass exfat, clusters of 131072: the other files are untouched
 - pass fat32, clusters of 4096: the same after another start
-- pass exfat, clusters of 512: all as it should be
-- pass fat16, clusters of 32768: the same after another start
 - pass fat32, clusters of 4096: nothing is wrong with the volume
 - pass fat32, clusters of 4096: it was finished properly
 - pass fat32, clusters of 4096: the other files are untouched
-- pass exfat, clusters of 512: nothing is wrong with the volume
-- pass exfat, clusters of 512: it was finished properly
+- pass fat16, clusters of 32768: the same after another start
 - pass fat16, clusters of 32768: nothing is wrong with the volume
 - pass fat16, clusters of 32768: it was finished properly
 - pass fat16, clusters of 32768: the other files are untouched
+- pass exfat, clusters of 512: all as it should be
+- pass exfat, clusters of 512: nothing is wrong with the volume
+- pass exfat, clusters of 512: it was finished properly
 - pass exfat, clusters of 512: the same after another start
 - pass exfat, clusters of 512: nothing is wrong with the volume
 - pass exfat, clusters of 512: it was finished properly
 - pass exfat, clusters of 512: the other files are untouched
 
-## usb_names (8.6 s)
+## usb_names (6.5 s)
 
-- pass fat12: one file, not two
-- pass fat12: only the letters are changed
-- pass fat12: names other systems could not read
-- pass fat12: no folder ends up in itself
-- pass fat12: a folder is moved
-- pass fat12: only empty folders can go
-- pass fat12: thirty names that begin the same
-- pass fat12: a file that must not be changed
-- pass fat12: rights the format does not know
-- pass fat12: nothing is wrong with the volume
-- pass fat12: it was finished properly
-- pass fat12: the examiner sees the same
+- pass exfat: one file, not two
 - pass fat16: one file, not two
 - pass fat16: only the letters are changed
-- pass exfat: one file, not two
 - pass exfat: only the letters are changed
-- pass fat16: names other systems could not read
-- pass fat16: no folder ends up in itself
-- pass fat16: a folder is moved
+- pass fat12: one file, not two
 - pass exfat: names other systems could not read
-- pass fat16: only empty folders can go
+- pass fat12: only the letters are changed
 - pass exfat: no folder ends up in itself
-- pass fat32: one file, not two
+- pass fat16: names other systems could not read
 - pass exfat: a folder is moved
-- pass fat32: only the letters are changed
+- pass fat12: names other systems could not read
+- pass fat16: no folder ends up in itself
 - pass exfat: only empty folders can go
+- pass fat12: no folder ends up in itself
+- pass fat16: a folder is moved
+- pass fat12: a folder is moved
+- pass fat16: only empty folders can go
+- pass fat12: only empty folders can go
+- pass fat32: one file, not two
+- pass fat32: only the letters are changed
 - pass fat32: names other systems could not read
 - pass fat32: no folder ends up in itself
 - pass fat32: a folder is moved
 - pass fat32: only empty folders can go
-- pass fat16: thirty names that begin the same
-- pass fat16: a file that must not be changed
-- pass fat16: rights the format does not know
 - pass exfat: thirty names that begin the same
 - pass exfat: a file that must not be changed
+- pass fat16: thirty names that begin the same
 - pass exfat: rights the format does not know
+- pass fat16: a file that must not be changed
+- pass fat16: rights the format does not know
+- pass fat12: thirty names that begin the same
+- pass fat12: a file that must not be changed
+- pass fat12: rights the format does not know
 - pass fat32: thirty names that begin the same
-- pass fat32: a file that must not be changed
-- pass fat32: rights the format does not know
-- pass fat16: nothing is wrong with the volume
-- pass fat16: it was finished properly
-- pass fat16: the examiner sees the same
 - pass exfat: nothing is wrong with the volume
 - pass exfat: it was finished properly
 - pass exfat: the examiner sees the same
+- pass fat16: nothing is wrong with the volume
+- pass fat16: it was finished properly
+- pass fat16: the examiner sees the same
+- pass fat32: a file that must not be changed
+- pass fat12: nothing is wrong with the volume
+- pass fat12: it was finished properly
+- pass fat12: the examiner sees the same
+- pass fat32: rights the format does not know
 - pass fat32: nothing is wrong with the volume
 - pass fat32: it was finished properly
 - pass fat32: the examiner sees the same
 
-## usb_full (22.6 s)
+## usb_full (21.3 s)
 
 - pass exfat: no room any more
 - pass exfat: that is an error and no accident
@@ -7085,16 +7102,16 @@ root: ok1m
 - pass fat12: the first file is untouched
 - pass fat32: 3000 files in a folder
 - pass fat32: the last of them
-- pass exfat: 3000 files in a folder
-- pass exfat: the last of them
-- pass exfat: work in it
 - pass fat32: work in it
+- pass exfat: 3000 files in a folder
 - pass fat32, many: nothing is wrong with the volume
 - pass fat32, many: it was finished properly
+- pass exfat: the last of them
+- pass exfat: work in it
 - pass exfat, many: nothing is wrong with the volume
 - pass exfat, many: it was finished properly
 
-## usb_pull (13.0 s)
+## usb_pull (12.7 s)
 
 - pass fat12: the folder has gone, the computer runs
 - pass fat12: no file has parts of another one
@@ -7104,34 +7121,18 @@ root: ok1m
 - pass fat32: no file has parts of another one
 - pass fat32: what was finished before is there
 - pass fat32: other systems are told
-- pass fat16: the folder has gone, the computer runs
-- pass fat16: no file has parts of another one
-- pass fat16: what was finished before is there
-- pass fat16: other systems are told
 - pass exfat: the folder has gone, the computer runs
 - pass exfat: no file has parts of another one
 - pass exfat: what was finished before is there
 - pass exfat: other systems are told
-- pass fat12: the folder has gone, the computer runs
-- pass fat12: no file has parts of another one
-- pass fat12: what was finished before is there
-- pass fat12: other systems are told
-- pass fat32: the folder has gone, the computer runs
-- pass fat32: no file has parts of another one
-- pass fat32: what was finished before is there
-- pass fat32: other systems are told
 - pass fat16: the folder has gone, the computer runs
 - pass fat16: no file has parts of another one
 - pass fat16: what was finished before is there
 - pass fat16: other systems are told
-- pass exfat: the folder has gone, the computer runs
 - pass fat12: the folder has gone, the computer runs
 - pass fat12: no file has parts of another one
 - pass fat12: what was finished before is there
 - pass fat12: other systems are told
-- pass exfat: no file has parts of another one
-- pass exfat: what was finished before is there
-- pass exfat: other systems are told
 - pass fat32: the folder has gone, the computer runs
 - pass fat32: no file has parts of another one
 - pass fat32: what was finished before is there
@@ -7152,48 +7153,64 @@ root: ok1m
 - pass fat32: no file has parts of another one
 - pass fat32: what was finished before is there
 - pass fat32: other systems are told
+- pass fat12: the folder has gone, the computer runs
+- pass fat12: no file has parts of another one
+- pass fat12: what was finished before is there
+- pass fat12: other systems are told
 - pass fat16: the folder has gone, the computer runs
-- pass exfat: the folder has gone, the computer runs
 - pass fat16: no file has parts of another one
 - pass fat16: what was finished before is there
 - pass fat16: other systems are told
+- pass exfat: the folder has gone, the computer runs
+- pass exfat: no file has parts of another one
+- pass exfat: what was finished before is there
+- pass exfat: other systems are told
+- pass fat32: the folder has gone, the computer runs
+- pass fat32: no file has parts of another one
+- pass fat32: what was finished before is there
+- pass fat32: other systems are told
+- pass fat16: the folder has gone, the computer runs
+- pass fat16: no file has parts of another one
+- pass fat16: what was finished before is there
+- pass fat16: other systems are told
+- pass exfat: the folder has gone, the computer runs
 - pass exfat: no file has parts of another one
 - pass exfat: what was finished before is there
 - pass exfat: other systems are told
 
-## usb_damaged (19.5 s)
+## usb_damaged (18.5 s)
 
 - pass exfat: the computer has survived it all
 - pass fat12: the computer has survived it all
-- pass fat16: the computer has survived it all
 - pass fat32: the computer has survived it all
+- pass fat16: the computer has survived it all
 
-## usb_ports (21.6 s)
+## usb_ports (20.7 s)
 
 - pass USB 2 only: found
-- pass another controller: found
-- pass USB 3: found
 - pass behind a slow hub: found
 - pass USB 2 only: nothing is wrong with the volume
 - pass USB 2 only: it was finished properly
 - pass USB 2 only: the speed
+- pass behind a slow hub: nothing is wrong with the volume
+- pass behind a slow hub: it was finished properly
+- pass behind a slow hub: the speed
+- pass USB 3: found
+- pass another controller: found
 - pass another controller: nothing is wrong with the volume
 - pass another controller: it was finished properly
 - pass another controller: the speed
 - pass USB 3: nothing is wrong with the volume
 - pass USB 3: it was finished properly
 - pass USB 3: the speed
-- pass behind a slow hub: nothing is wrong with the volume
-- pass behind a slow hub: it was finished properly
-- pass behind a slow hub: the speed
 - pass write protection
 - pass it can be ejected
-- pass formats that cannot be read are named
-- pass and refused
-- pass the drives are listed
 - pass two volumes with the same name
 - pass ejecting is for the whole stick
+- pass formats that cannot be read are named
+- pass and refused
 - pass each file in its place
+- pass the drives are listed
 - pass a card reader with two cards
 - pass one ejected, the other stays
 - pass card reader: nothing is wrong with the volume
@@ -7204,7 +7221,7 @@ root: ok1m
 - pass busy: nothing is wrong with the volume
 - pass busy: it was finished properly
 
-## usb_desktop (29.5 s)
+## usb_desktop (28.6 s)
 
 - pass an icon appears by itself
 - pass a double click opens it
@@ -7242,7 +7259,7 @@ root: ok1m
 - pass the first one cannot be mounted by accident
 - pass the installer does not offer it
 
-## wifi_command (39.0 s)
+## wifi_command (38.8 s)
 
 - pass list: the strongest first
 - pass strength, channel, protection
@@ -7286,7 +7303,7 @@ root: ok1m
 - pass unknown command
 - pass nothing was wrong on the air
 
-## wifi_start (43.1 s)
+## wifi_start (42.8 s)
 
 - pass after the start: the network used last, not the strongest
 - pass address
@@ -7297,7 +7314,7 @@ root: ok1m
 - pass the new one
 - pass nothing was wrong on the air
 
-## wifi_desktop (27.0 s)
+## wifi_desktop (26.4 s)
 
 - pass symbol in the menu bar
 - pass no symbol for a cable that is not there

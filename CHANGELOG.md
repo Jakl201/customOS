@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.1 (2026-12-24)
+
+### Changed
+
+- Programs as `.xvapp` files have [a release of their own](https://github.com/Jakl201/xevyronOS/releases/tag/programs) now. The releases of the system contain only the ISO.
+- Applications in the Finder is sorted by name, whether a program came with the system or was installed.
+
+### Fixed
+
+- **Applications in the Finder** showed only the programs of the system and those installed for all users. What you have installed for yourself is there too now, and appears at once in an open window. The search in this folder finds it as well.
+- An installed application could be renamed in the Finder and was then no longer found by the system. It keeps its name now.
+- A file dropped on an installed application in the Finder was moved into the folder of the application.
+
 ## 0.9 (2026-12-23)
 
 Uses the whole processor, reads and writes USB sticks, and knows a first Wi-Fi adapter.

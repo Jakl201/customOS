@@ -173,6 +173,11 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *Not our fault:* downloads in the tests stopped shortly before the end, over the cable too. The server had written a megabyte or more at once, and QEMU's network under Windows did not go on. In pieces of 16 KB, 6 MB take 0.12 seconds.
    - *Not tested:* a real AX200, real access points, and distances. The first start on a real computer is likely to show something.
 
+### Version 0.9.1: Applications in the Finder
+
+   - *Two folders, one place.* Applications for all users are in `/apps`, those of one user in `/home/Applications`. The overview of the desktop has always read both, the Finder only the first, and installing "only for me" is the default. The Finder shows both as one folder now.
+   - *What came with it.* Installed applications are folders. In the Finder they could be renamed, after which the system did not find them any more, and files dropped on them went into them. Both had been possible in `/home/Applications` before, where hardly anybody looked.
+
 ### Not explained yet
 
 - QEMU prints `Ignoring request for interrupt vector 0` once per start under WHPX. No effect was seen. It is not known whether the firmware or the kernel causes it.

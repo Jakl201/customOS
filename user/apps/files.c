@@ -46,7 +46,10 @@ static bool system_item(const char *p) { /* needed by Xevyron OS: only the termi
 }
 static bool apart(const char *a, const char *b) { size_t x = volume_part(a); return x != volume_part(b) || strncmp(a, b, x); } /* they are on different disks */
 
-static bool internal(const char *p) { return !hidden && !strncmp(p, "/apps/", 6) && !app_find(p); } /* parts of the system that nobody starts by hand */
+/* Applications shows two folders as one: those for all users in /apps, and those of this user in USER_APPS. */
+static bool in_apps(void) { return !strcmp(cwd, "/apps"); }
+static bool own_app(const char *p) { return !strncmp(p, USER_APPS "/", sizeof USER_APPS); }
+static bool internal(const char *p) { return !hidden && (!strncmp(p, "/apps/", 6) || (in_apps() && own_app(p))) && !app_find(p); } /* parts of the system that nobody starts by hand */
 
 /* ---- items ---- */
 static void drop_items(struct item *l, int k) { for (int i = 0; i < k; i++) { free(l[i].path); free(l[i].label); } free(l); }
@@ -59,7 +62,7 @@ static void add(const char *path, const struct dirent *d) {
 static int compare(const void *a, const void *b) {
     const struct item *x = a, *y = b;
     int r = 0, by = in_recents() && !*query ? 1 : sort_by;
-    if (!by && (x->type == FT_DIR) != (y->type == FT_DIR)) return x->type == FT_DIR ? -1 : 1;
+    if (!by && !in_apps() && (x->type == FT_DIR) != (y->type == FT_DIR)) return x->type == FT_DIR ? -1 : 1;
     if (by == 1) r = x->mtime < y->mtime ? 1 : x->mtime > y->mtime ? -1 : 0;
     if (by == 2) r = (x->type == FT_DIR) != (y->type == FT_DIR) ? (x->type == FT_DIR ? 1 : -1) : x->size < y->size ? 1 : x->size > y->size ? -1 : 0;
     if (by == 3) r = strcasecmp(file_kind(x->path, x->type), file_kind(y->path, y->type));
@@ -72,6 +75,14 @@ static u64 fingerprint(const struct dirent *l, int k) {
     for (int i = 0; i < k; i++) { for (const char *p = l[i].name; *p; p++) h = (h ^ (u8)*p) * 1099511628211ull; h = (h ^ l[i].size ^ (u64)l[i].mtime << 20 ^ l[i].type) * 1099511628211ull; }
     return h;
 }
+static int read_folder(struct dirent **ls, struct dirent **own, int *nown, u64 *print) { /* what is in cwd; own: the applications of this user, if they belong there */
+    int k = dir_list(cwd, ls, hidden);
+    *own = NULL;
+    *nown = in_apps() ? MAX(dir_list(USER_APPS, own, hidden), 0) : 0; /* the folder is made with the first one */
+    *print = fingerprint(*ls, MAX(k, 0)) ^ fingerprint(*own, *nown) << 1;
+    return k;
+}
+static bool plain_folder(int i) { return it[i].type == FT_DIR && !app_find(it[i].path); } /* and not an application */
 static int nsel(void) { int k = 0; for (int i = 0; i < n; i++) k += it[i].sel; return k; }
 static int first(void) { for (int i = 0; i < n; i++) if (it[i].sel) return i; return -1; }
 static void select_only(int i) { for (int k = 0; k < n; k++) it[k].sel = k == i; cur = anchor = i; }
@@ -105,6 +116,7 @@ static void walk_start(void) {
     drop_items(it, n);
     it = NULL; n = room = 0; cur = anchor = -1; off = 0;
     push(in_recents() ? "/home" : cwd);
+    if (in_apps()) push(USER_APPS);
     walk.on = true;
 }
 static bool matches(const char *label) {
@@ -146,16 +158,21 @@ static void refresh(void) { /* reads the folder again; what is selected stays se
     if (*query || in_recents()) { walk_start(); return; }
     walk.on = false;
     it = NULL; n = room = 0;
-    struct dirent *ls;
-    int c = dir_list(cwd, &ls, hidden);
+    struct dirent *ls, *own;
+    int nown, c = read_folder(&ls, &own, &nown, &seen);
+    if (in_apps()) apps_forget(); /* one that has just been installed is known at once */
     if (c < 0 && strcmp(cwd, TRASH)) { snprintf(msg, sizeof msg, "“%s” cannot be opened. %s", title, error_text(c)); dlg = D_ERROR; }
     for (int i = 0; i < c; i++) {
         char p[PATH_MAX];
         path_join(p, sizeof p, cwd, ls[i].name);
         if (strcmp(p, TRASH "/.from") && !internal(p)) add(p, &ls[i]);
     }
-    seen = fingerprint(ls, MAX(c, 0));
-    free(ls);
+    for (int i = 0; i < nown; i++) {
+        char p[PATH_MAX];
+        path_join(p, sizeof p, USER_APPS, own[i].name);
+        if (!internal(p)) add(p, &own[i]);
+    }
+    free(ls); free(own);
     arrange();
     for (int j = 0; j < k; j++) if (old[j].sel) for (int i = 0; i < n; i++) if (!strcmp(it[i].path, old[j].path)) { it[i].sel = true; break; }
     for (int i = 0; i < n; i++) if (!strcmp(it[i].path, keep)) lead = i;
@@ -194,14 +211,14 @@ static void go_up(void) {
     for (int i = 0; i < n; i++) if (!strcmp(it[i].path, from)) { select_only(i); reveal(i); }
 }
 static void open_item(int i) {
-    if (it[i].type == FT_DIR && !app_find(it[i].path)) { char p[PATH_MAX]; strlcpy(p, it[i].path, sizeof p); go(p, true); }
+    if (plain_folder(i)) { char p[PATH_MAX]; strlcpy(p, it[i].path, sizeof p); go(p, true); }
     else if (in_trash()) dlg = D_TRASHED;
     else open_path(it[i].path);
 }
 static void open_chosen(void) {
     int k = nsel(), i = first();
     if (k == 1) open_item(i);
-    else for (; i >= 0 && i < n; i++) if (it[i].sel) { if (it[i].type == FT_DIR && !app_find(it[i].path)) spawn_simple("/apps/files", it[i].path); else open_path(it[i].path); }
+    else for (; i >= 0 && i < n; i++) if (it[i].sel) { if (plain_folder(i)) spawn_simple("/apps/files", it[i].path); else open_path(it[i].path); }
 }
 
 /* ---- file operations run in a thread of their own, so the window stays alive ---- */
@@ -227,7 +244,7 @@ static void work(void *arg) {
         case J_COPY: unique_path(to, sizeof to, job.dest, path_base(p)); if ((job.err = copy_tree(p, to))) remove_tree(to); break; /* rather nothing than half of it */
         case J_MOVE:
             parent(p, dir);
-            if (!strcmp(dir, job.dest)) continue; /* it is there already */
+            if (!strcmp(dir, job.dest) || (!strcmp(dir, USER_APPS) && !strcmp(job.dest, "/apps"))) continue; /* it is there already */
             if (system_item(p)) { job.err = -EPERM; continue; }
             unique_path(to, sizeof to, job.dest, path_base(p));
             job.err = move_tree(p, to);
@@ -327,6 +344,7 @@ static void duplicate(void) { char *l = chosen(-1), d[PATH_MAX]; parent(l, d); c
 static void start_naming(int i) {
     if (i < 0) return;
     if (system_item(it[i].path)) { strlcpy(msg, "This item belongs to the system and keeps its name.", sizeof msg); dlg = D_ERROR; return; }
+    if (own_app(it[i].path) && app_find(it[i].path)) { strlcpy(msg, "An application keeps its name. Its folder has to be called like the application itself.", sizeof msg); dlg = D_ERROR; return; }
     select_only(i);
     naming = i;
     strlcpy(name_buf, path_base(it[i].path), sizeof name_buf);
@@ -601,8 +619,8 @@ static void pointer(struct ui *u) {
     bool in = ui_hover(u, V) && u->mx < u->w - 14;
     if (naming >= 0) return;
     for (int i = 0; in && i < n && hit < 0; i++) if (on_item(i, u->mx, u->my)) hit = i;
-    if (*dropped && in) { drop_on(u, hit >= 0 && it[hit].type == FT_DIR ? it[hit].path : cwd, in_trash() || (hit >= 0 && !strcmp(it[hit].path, TRASH))); return; }
-    if (u->carry && hit >= 0 && it[hit].type == FT_DIR) { struct rect c = cell(hit); g_round_border(&u->c, list_view ? c : R(c.x + (cw - 76) / 2, c.y, 76, 76), 12, T.accent); g_round(&u->c, list_view ? c : R(c.x + (cw - 76) / 2, c.y, 76, 76), 12, T.select); }
+    if (*dropped && in) { drop_on(u, hit >= 0 && plain_folder(hit) ? it[hit].path : cwd, in_trash() || (hit >= 0 && !strcmp(it[hit].path, TRASH))); return; }
+    if (u->carry && hit >= 0 && plain_folder(hit)) { struct rect c = cell(hit); g_round_border(&u->c, list_view ? c : R(c.x + (cw - 76) / 2, c.y, 76, 76), 12, T.accent); g_round(&u->c, list_view ? c : R(c.x + (cw - 76) / 2, c.y, 76, 76), 12, T.select); }
     if (in && u->right) { u->focus = 0; if (hit >= 0 && !it[hit].sel) select_only(hit); else if (hit < 0) select_only(-1); ui_popup_open(u, hit >= 0 ? "item" : "folder"); return; }
     if (in && u->pressed) {
         bool ctrl = u->mods & MOD_CTRL, shift = u->mods & MOD_SHIFT;
@@ -932,8 +950,9 @@ static void frame(struct ui *u) {
     dropped[0] = 0;
 }
 static void tick(void) { /* notice changes made by other programs */
-    struct dirent *ls;
+    struct dirent *ls, *own;
     struct stat st;
+    u64 now;
     if (sticks()) app_redraw();
     if (!job.on && volume_part(cwd)) { /* its drive may be gone */
         char p[PATH_MAX];
@@ -942,10 +961,10 @@ static void tick(void) { /* notice changes made by other programs */
         if (stat(p, &st)) { naming = -1; home_again(); app_redraw(); return; }
     }
     if (job.on || walk.on || naming >= 0 || dlg || *query || cwd[0] != '/') return;
-    int k = dir_list(cwd, &ls, hidden);
-    if (k < 0) { char p[PATH_MAX]; if (cwd[1] && strcmp(cwd, TRASH)) { parent(cwd, p); go(p, false); app_redraw(); } return; } /* the folder is gone */
-    if (fingerprint(ls, k) != seen) { refresh(); app_redraw(); }
-    free(ls);
+    int nown, k = read_folder(&ls, &own, &nown, &now);
+    if (k < 0) { free(own); char p[PATH_MAX]; if (cwd[1] && strcmp(cwd, TRASH)) { parent(cwd, p); go(p, false); app_redraw(); } return; } /* the folder is gone */
+    if (now != seen) { refresh(); app_redraw(); }
+    free(ls); free(own);
 }
 static void take(const char *paths) { strlcpy(dropped, paths, sizeof dropped); }
 

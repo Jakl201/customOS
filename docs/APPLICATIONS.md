@@ -93,7 +93,7 @@ A widget is a process of its own. If it crashes, the desktop and the other widge
 
 `xdev package`, or `xpkg build FOLDER FILE.xvapp`, makes one file out of the folder. The folders `src` and `test` are left out.
 
-A double-click on the file shows the application and installs it, for one user or for all. Packages in `/sys/packages` are offered in **System Settings › Applications** under *Ready to Install*; the system comes with Freedoom and Lua there. Until version 0.7 the ending was `.xapp`. Such files are the same and still open.
+A double-click on the file shows the application and installs it, for one user or for all. The Finder shows installed applications of both kinds under **Applications**. Packages in `/sys/packages` are offered in **System Settings › Applications** under *Ready to Install*; the system comes with Freedoom and Lua there. Until version 0.7 the ending was `.xapp`. Such files are the same and still open.
 
 The format of a `.xvapp` file, all numbers with the lowest byte first:
 
