@@ -490,6 +490,7 @@ static int n_chown(struct inode *i, const struct owner *o) {
     i->own = *o;
     return iupdate(i);
 }
+static int n_utime(struct inode *i, i64 t) { int e = begin(i->fs->priv); if (e) return e; i->mtime = t; return iupdate(i); }
 static int n_create(struct inode *dir, const char *name, u32 type, const struct owner *o, struct inode **out) {
     struct nfs *n = dir->fs->priv;
     int e = begin(n);
@@ -596,7 +597,7 @@ static int n_statfs(struct fs *fs, struct statfs *o) {
     return 0;
 }
 static const struct fs_ops ops = {
-    .lookup = n_lookup, .create = n_create, .chown = n_chown, .unlink = n_unlink, .rename = n_rename, .read = rd, .write = n_write,
+    .lookup = n_lookup, .create = n_create, .chown = n_chown, .utime = n_utime, .unlink = n_unlink, .rename = n_rename, .read = rd, .write = n_write,
     .truncate = n_truncate, .readdir = n_readdir, .sync = n_sync, .statfs = n_statfs, .evict = n_evict,
 };
 

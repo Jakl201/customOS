@@ -54,7 +54,7 @@ static u64 setup_stack(struct vmspace *vm, char *const argv[], int argc, int env
     size_t strings = 0;
     for (int i = 0; i < all; i++) strings += strlen(argv[i]) + 1;
     size_t total = ALIGN_UP(strings, 16) + ALIGN_UP((size_t)(all + 2) * 8, 16) + random_u64() % 128 * 16;
-    if (total > 64 * 1024) return 0;
+    if (total > 256 * 1024) return 0;
     u64 sp = top - total, str = sp + ALIGN_UP((size_t)(all + 2) * 8, 16);
     u8 *img = kzalloc(total);
     if (!img) return 0;

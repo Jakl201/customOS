@@ -61,7 +61,7 @@ It has these limits:
 - hardly any optimisation: arithmetic runs several times slower than with clang. Drawing, text and copying are in the library, which is optimised.
 - it stops at the first mistake
 
-`__XCC__` and `__xevyron__` are defined. C++ and Rust cannot be compiled.
+`__XCC__` and `__xevyron__` are defined. C++ can be compiled on another computer, see [PORTING.md](PORTING.md#c). Rust cannot.
 
 Every program contains the library, which makes the smallest one about 300 KB. zlib, libpng, libjpeg-turbo, FreeType and `<picture.h>` are added when a program calls them; no option is needed.
 

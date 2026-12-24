@@ -1,5 +1,5 @@
 """Tests of what developers use: the compiler, the debugger, the build tool, the templates and the development application."""
-import glob, os, re, sys, time
+import glob, os, re, sys, threading, time
 from testkit import *
 import novafs
 from test_users import login
@@ -98,7 +98,7 @@ def studio(t):
 def standard_c(t):
     """A program that knows nothing but standard C and POSIX, from both compilers. And the headers may come in any order, also together with xev.h."""
     import xevcc; elf = TMP + '/posix'; more = TMP + '/more'; t.eq('tools/xevcc.py makes programs', [xevcc.compile_link(['-w', '-o', elf, 'tools/xcc/posix.c']), xevcc.compile_link(['-Wall', '-o', more, 'tools/xcc/clang_only.c', '-lm'])], [0, 0])
-    both = 'assert ctype errno float inttypes limits locale math setjmp signal stdio stdlib string strings time pthread'.split(); a = TMP + '/both1.c'; c = TMP + '/both2.c'; body = 'int main(void) { printf("%s %g %d\\n", strerror(ENOENT), floor(2.5), isdigit(\'1\')); return clock_ms() == 0; }\n'
+    both = 'assert ctype errno fenv float inttypes langinfo limits locale math setjmp signal stdint stdio stdlib string strings time pthread uchar wchar wctype'.split(); a = TMP + '/both1.c'; c = TMP + '/both2.c'; body = 'int main(void) { printf("%s %g %d\\n", strerror(ENOENT), floor(2.5), isdigit(\'1\')); return clock_ms() == 0; }\n'
     mix = TMP + '/mix.c'; open(mix, 'w').write('#include <xev.h>\n#include <unistd.h>\nint main(void) { return 0; }\n'); open(a, 'w').write('#include <xev.h>\n' + ''.join('#include <%s.h>\n' % h for h in both) + body); open(c, 'w').write(''.join('#include <%s.h>\n' % h for h in both) + '#include <gui.h>\n' + body)
     v = t.vm(image=with_files('posix', {'clang': elf, 'more': more, 'posix.c': 'tools/xcc/posix.c', 'both1.c': a, 'both2.c': c, 'mix.c': mix}), cmdline='nogui', snapshot=False); login(v, 'user', 'secret'); sh = lambda c, s=30: v.sh(c, s)
     out = sh('cd /home/src; chmod 755 clang; ./clang'); t.ok('compiled by clang', re.search(r'(\d{3}) checks, 0 failed', out) and 'exec works' in out, out)
@@ -106,6 +106,27 @@ def standard_c(t):
     out = sh('chmod 755 more; ./more'); t.ok('thread-local variables: a hundred threads with their own ones', 'thread-local: 0 wrong, 7' in out, out); t.ok('what only clang can compile', '80000 4950 42 -7+24i clock' in out, out)
     for n in 'both1', 'both2': out = sh('xcc %s.c && ./%s' % (n, n)); t.ok('%s: together with the headers of the system' % n, 'no such file or directory 2 1' in out and 'error' not in out, out)
     out = sh('xcc mix.c'); t.ok('what cannot be combined says so', 'includes either <xev.h> or headers' in out, out)
+
+@group(60)
+def wide(t):
+    """Wide characters, files in memory, locks of files, exact waiting, names at a folder, times, <fenv.h>: from both compilers."""
+    import xevcc; elf = TMP + '/wide'; part = TMP + '/half'; t.eq('tools/xevcc.py makes the program', xevcc.compile_link(['-Wall', '-Werror', '-o', elf, 'tools/xcc/wide.c']), 0); open(part, 'wb').write(open(elf, 'rb').read()[:3000])
+    v = t.vm(image=with_files('wide', {'clang': elf, 'broken': part, 'wide.c': 'tools/xcc/wide.c'}), cmdline='nogui', snapshot=False, smp=4); login(v, 'user', 'secret'); sh = lambda c, s=40: v.sh(c, s); good = lambda out: re.search(r'wide: (\d{3}) checks, 0 failed\r?\nthe other one before it\r?\nthe function that was named first runs last', out)
+    out = sh('cd /home/src; chmod 755 clang; ./clang'); t.ok('compiled by clang', good(out), out); out = sh('xcc -o own wide.c && ./own'); t.ok('compiled by xcc', good(out) and 'warning' not in out, out)
+    out = sh('mkdir many; cd many; touch ' + ' '.join('f%d' % i for i in range(150)) + '; echo *'); t.eq('the shell gives a program as many names as there are', len(out.split()), 150); sh('rm *'); t.eq('also when it finds them itself', sh('ls').strip(), '')
+    out = sh('chmod 755 ../broken; ../broken; echo =$?'); t.ok('a damaged program is not read as commands', '=127' in out and 'not found' not in out and out.count('\n') <= 2, out)
+    out = sh('touch -d "2024-02-29 13:05:08" t; stat t; touch t; stat t; touch -d nonsense t; touch -d @999999999999999 t'); t.ok('touch sets a time', 'modified 2024-02-29 13:05:08' in out and out.count('2024-02-29') >= 1 and "'nonsense' is not a time" in out and 'invalid argument' in out, out)
+
+@group(90)
+def cplus(t):
+    """C++ with its library: tools/xevcc.py compiles, a system runs it."""
+    import xevcc; elf = TMP + '/cplus'; small = TMP + '/small'; two = TMP + '/two.cpp'; c = TMP + '/one.c'; open(two, 'w').write('#include <string>\n#include <cstdio>\nextern "C" int from_c(int);\nint main() { std::puts(("C and C++: " + std::to_string(from_c(20))).c_str()); }\n'); open(c, 'w').write('int from_c(int n) { return n * 2 + 2; }\n')
+    made = []; work = [threading.Thread(target=lambda a=a: made.append(xevcc.compile_link(a))) for a in (['-w', '-o', elf, 'tools/xcc/cplus.cpp'], ['-Wall', '-Werror', '-std=c++20', '-O0', '-o', small, two, c, '-lstdc++', '-lm'])]; [w.start() for w in work]; [w.join() for w in work]; t.eq('tools/xevcc.py compiles C++, also together with C', made, [0, 0])
+    v = t.vm(image=with_files('cplus', {'cplus': elf, 'small': small}), cmdline='nogui', snapshot=False, smp=4); login(v, 'user', 'secret'); sh = lambda c, s=40: v.sh(c, s)
+    out = sh('cd /home/src; chmod 755 *; ./small'); t.ok('a small one, with a part in C', 'C and C++: 42' in out, out); out = sh('./cplus; echo =$?'); t.ok('exceptions, threads, streams, files, numbers and the rest', re.search(r'cplus: \d\d checks, 0 failed', out) and '=0' in out and 'line' not in out, out)
+    out = sh('./cplus uncaught; echo =$?'); t.ok('an exception that nobody catches says what it is', 'uncaught exception of type std::runtime_error: nobody wants it' in out and '=134' in out, out); out = sh('./cplus noexcept; echo =$?'); t.ok('and one that leaves a noexcept function', 'terminating' in out and '=134' in out, out)
+    out = sh('./cplus terminate; echo =$?'); t.ok('the program can have the last word', 'the last function' in out and '=134' in out, out); out = sh('echo 1 2 39 | ./cplus input'); t.ok('cin, cout, cerr, wcout and print in their order', re.search(r'sum 42\r?\ndone\r?\nä世\r?\nlast 1', out), out)
+    out = sh('export SHOW_END=1; ./cplus input < /dev/null'); t.ok('objects of the program end in reverse order', out.rstrip().endswith('ba'), out)
 
 @group(60)
 def mapping(t):

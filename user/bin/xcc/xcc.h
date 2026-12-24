@@ -21,7 +21,8 @@ struct token {
     struct source *src;
     struct name *id;
     struct token *next;
-    char *str; size_t slen;                 /* text of a literal, with its closing 0 */
+    char *str; size_t slen;                 /* text of a literal, with its closing 0, in UTF-8 */
+    int unit;                               /* bytes of one of its characters: 1, 2 for u"", 4 for L"" and U"" */
     u64 ival; double fval; struct type *ty; /* numbers */
 };
 #define P2(a, b) ((a) | (b) << 8)
@@ -29,6 +30,7 @@ struct token {
 extern struct token *t;                     /* the token that is looked at next */
 struct source *source_open(const char *path);
 struct token *scan(struct source *s);
+char *joined(int *unit, int *n);            /* all texts that stand here one after the other, as they lie in memory; n: how many characters, without the closing 0 */
 void number(struct token *k);               /* turns the text of a T_NUM into a value */
 void preprocess_begin(void);                /* another file: only the macros of the command line stay */
 struct token *preprocess(struct token *in);

@@ -28,6 +28,7 @@ extern u32 bsp_apic;                    /* the first core; devices interrupt thi
 void time_init(void);
 u64  now_ns(void);             /* monotonic since boot */
 i64  realtime(void);           /* unix seconds, UTC */
+i64  realtime_ns(void);
 int  realtime_set(i64 t);      /* until the next start; 0: ask the hardware clock again */
 void udelay(u64 us);           /* busy wait */
 u64  random_u64(void);

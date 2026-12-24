@@ -2,6 +2,9 @@
  * ICANON or without ECHO it is the second one. */
 #pragma once
 #include <sys/posix.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef unsigned tcflag_t, speed_t;
 typedef unsigned char cc_t;
 #define NCCS 20
@@ -29,3 +32,6 @@ struct termios { tcflag_t c_iflag, c_oflag, c_cflag, c_lflag; cc_t c_cc[NCCS]; }
 #define TCSAFLUSH 2
 int tcgetattr(int fd, struct termios *t), tcsetattr(int fd, int when, const struct termios *t);
 static inline void cfmakeraw(struct termios *t) { t->c_lflag &= ~(tcflag_t)(ECHO | ICANON | ISIG | IEXTEN); t->c_oflag &= ~(tcflag_t)OPOST; }
+#ifdef __cplusplus
+}
+#endif

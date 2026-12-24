@@ -100,3 +100,17 @@ def run(t):
     t.ok('printf writes %d numbers like Python does' % (7 * len(vals)), not wrong, wrong[:4]); used = ctypes.c_int(); texts = [repr(v) for v in vals] + ['%.*e' % (rnd.randint(0, 30), v) for v in vals] + ['1e400', '-1e-400', '.5', '5.', '1e5', '00012.5', '0.' + '0' * 300 + '1', '1' + '0' * 300, '2.4703282292062327e-324', '2.4703282292062328e-324', 'inf', '-Infinity']
     wrong = [(s, lib.number(s.encode(), ctypes.byref(used)), float(s)) for s in texts if lib.number(s.encode(), ctypes.byref(used)) != float(s) or used.value != len(s)]; t.ok('strtod reads %d texts like Python does' % len(texts), not wrong, wrong[:4])
     wrong = [(v.hex(), lib.number(v.hex().encode(), ctypes.byref(used))) for v in vals if lib.number(v.hex().encode(), ctypes.byref(used)) != v and not math.isinf(v)]; t.ok('and hexadecimal ones', not wrong, wrong[:4])
+    # float: rounded once, from the text; and texts so long that only the last digit decides
+    def as_float(q): # the nearest float to a fraction, the even one in the middle
+        if not q: return 0.0
+        a = abs(q); e = max(a.numerator.bit_length() - a.denominator.bit_length() - 24, -149)
+        while a / Fraction(2) ** e >= 1 << 24: e += 1
+        while e > -149 and a / Fraction(2) ** e < 1 << 23: e -= 1
+        k = round(a / Fraction(2) ** e); r = math.inf if k * Fraction(2) ** e >= 2 ** 128 else float(k * Fraction(2) ** e); return -r if q < 0 else r
+    lib.number_f.restype = ctypes.c_float; lib.number_f.argtypes = [ctypes.c_char_p]; middle = []
+    for _ in range(1500): # between two floats, a little beside it, and exactly
+        m = rnd.getrandbits(23) | 1 << 23; q = Fraction(2 * m + 1) * Fraction(2) ** rnd.randint(-150, 60); d = q.denominator.bit_length() - 1; n = str(q.numerator * 5 ** d).rjust(d + 1, '0'); x = n[:len(n) - d] + '.' + n[len(n) - d:]; middle += [x, x + '0' * 9 + '1']
+    ft = [v for v in texts if len(v) < 400 and 'inf' not in v.lower()] + middle + ['3.4028235677973366e38', '3.4028235677973367e38', '1.4e-45', '7.0064923216240853e-46', '7.0064923216240854e-46', '1e39', '1e-60']
+    wrong = [(v[:60], lib.number_f(v.encode()), as_float(Fraction(v))) for v in ft if lib.number_f(v.encode()) != as_float(Fraction(v))]; t.ok('strtof reads %d texts, each rounded once' % len(ft), not wrong, wrong[:4])
+    m = Fraction((1 << 53) + 1) / Fraction(2) ** 53 * Fraction(2) ** -1022; d = m.denominator.bit_length() - 1; x = '0.' + str(m.numerator * 5 ** d).rjust(d, '0'); long = [x, x + '1', x + '0' * 50 + '1', x[:-1] + '4' + '9' * 40]
+    t.eq('digits that come very late count as well', [lib.number(v.encode(), ctypes.byref(used)) for v in long], [float(v) for v in long])

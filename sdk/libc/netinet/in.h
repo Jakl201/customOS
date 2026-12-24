@@ -1,5 +1,8 @@
 #pragma once
 #include <sys/socket.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef uint32_t in_addr_t;
 typedef uint16_t in_port_t;
 struct in_addr { in_addr_t s_addr; };
@@ -17,3 +20,6 @@ static inline uint16_t htons(uint16_t x) { return (uint16_t)(x << 8 | x >> 8); }
 static inline uint16_t ntohs(uint16_t x) { return htons(x); }
 static inline uint32_t htonl(uint32_t x) { return x << 24 | (x & 0xFF00) << 8 | (x >> 8 & 0xFF00) | x >> 24; }
 static inline uint32_t ntohl(uint32_t x) { return htonl(x); }
+#ifdef __cplusplus
+}
+#endif

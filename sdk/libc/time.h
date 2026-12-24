@@ -1,5 +1,9 @@
 #pragma once
 #include <stddef.h>
+#include <locale.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef long time_t;
 typedef long clock_t;
 typedef int clockid_t;
@@ -18,4 +22,11 @@ size_t strftime(char *s, size_t cap, const char *fmt, const struct tm *t);
 int nanosleep(const struct timespec *t, struct timespec *rest);
 #define CLOCK_MONOTONIC 0
 #define CLOCK_REALTIME 1
-int clock_gettime(clockid_t which, struct timespec *t);
+#define CLOCK_PROCESS_CPUTIME_ID 2
+#define TIME_UTC 1
+void tzset(void); /* the zone is always the one of the settings */
+int clock_gettime(clockid_t which, struct timespec *t), clock_getres(clockid_t which, struct timespec *t), timespec_get(struct timespec *t, int base);
+size_t strftime_l(char *s, size_t cap, const char *fmt, const struct tm *t, locale_t l);
+#ifdef __cplusplus
+}
+#endif

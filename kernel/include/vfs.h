@@ -21,6 +21,7 @@ struct file {
     const struct file_ops *ops;
     void *priv;
     struct inode *inode;
+    char *path;                                        /* of a folder: how it was opened */
 };
 
 /* Filesystem driver interface. All calls run under fs->lock. */
@@ -28,6 +29,7 @@ struct fs_ops {
     int (*lookup)(struct inode *dir, const char *name, struct inode **out);
     int (*create)(struct inode *dir, const char *name, u32 type, const struct owner *o, struct inode **out);
     int (*chown)(struct inode *i, const struct owner *o);
+    int (*utime)(struct inode *i, i64 t);
     int (*unlink)(struct inode *dir, const char *name, bool want_dir);
     int (*rename)(struct inode *od, const char *on, struct inode *nd, const char *nn);
     ssize_t (*read)(struct inode *i, void *buf, size_t n, u64 off);
@@ -71,7 +73,11 @@ int  vfs_canon(char *out, const char *cwd, const char *path); /* absolute, no . 
 #define O_EXEC_ 0x40000000                         /* only inside the kernel: the file is a program that is going to be started */
 int  vfs_open(const char *abspath, u32 flags, struct file **out);
 int  vfs_chown(const char *abspath, u32 uid, u32 gid, u32 mode); /* ~0 = as it is */
+int  vfs_utime(const char *abspath, i64 t, bool now);
 int  vfs_stat(const char *abspath, struct stat *st);
+int  file_chown(struct file *f, u32 uid, u32 gid, u32 mode);
+int  file_utime(struct file *f, i64 t, bool now);
+int  file_path(struct file *f, char out[PATH_MAX]);   /* of a folder; -ENOENT: it is not there any more */
 int  vfs_mkdir(const char *abspath);
 int  vfs_unlink(const char *abspath, bool dir);
 int  vfs_rename(const char *from, const char *to);

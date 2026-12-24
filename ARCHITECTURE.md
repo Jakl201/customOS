@@ -117,6 +117,7 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 - Programs enter the kernel with `SYSCALL`. A crash in a program ends that program only.
 - Programs are static ELF files. `spawn` starts a program directly; there is no `fork`.
 - **Thread-local variables:** the register `FS` points to a block of memory of each thread. The library creates it, the kernel changes the register along with the thread.
+- **C++:** constructors of the program run before `main`, destructors after it in reverse order. Exceptions are the work of LLVM's libunwind inside the program, which finds the tables through the header of the program file; the kernel knows nothing of them. An exception that nobody catches ends in `abort`.
 
 ## Users and rights
 

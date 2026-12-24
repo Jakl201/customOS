@@ -1,7 +1,6 @@
 /* The Xevyron OS shell: line editing, history, completion, pipelines, redirection, globbing, ; && || &. */
 #include <xev.h>
 
-#define MAXARG 64
 static int last_status;
 static bool interactive, gui;           /* gui: inside the Terminal application */
 
@@ -200,7 +199,7 @@ static bool edit_line(const char *prompt, char *b, size_t cap) {
 }
 
 /* ---- parsing ---- */
-struct cmd { char *argv[MAXARG + 1]; int argc; char *in, *out, *err; bool append, err_append; char join; }; /* join: 2>&1 before ('b') or after ('a') the output went to a file; 'o': >&2 */
+struct cmd { char **argv; int argc, room; char *in, *out, *err; bool append, err_append; char join; }; /* join: 2>&1 before ('b') or after ('a') the output went to a file; 'o': >&2 */
 
 static bool match(const char *p, const char *s) {
     for (; *p; p++, s++) {
@@ -209,7 +208,23 @@ static bool match(const char *p, const char *s) {
     }
     return !*s;
 }
+static bool is_text(const char *path) { /* a damaged program must not be read as a list of commands */
+    char b[256];
+    int fd = open(path, O_RDONLY);
+    ssize_t n = fd < 0 ? 0 : read(fd, b, sizeof b);
+    if (fd >= 0) close(fd);
+    return n >= 0 && !memchr(b, 0, (size_t)n);
+}
 static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static void push(struct cmd *c, const char *w) { /* the list ends with NULL and is as long as it has to be */
+    if (c->argc + 2 > c->room) {
+        char **more = realloc(c->argv, (size_t)(c->room = c->room * 2 + 16) * sizeof *more);
+        if (!more) die("sh: %s", strerror(ENOMEM));
+        c->argv = more;
+    }
+    if (!(c->argv[c->argc++] = strdup(w))) die("sh: %s", strerror(ENOMEM));
+    c->argv[c->argc] = NULL;
+}
 static void add_arg(struct cmd *c, const char *w, bool globbing) {
     if (globbing) {
         char dir[256] = "";
@@ -217,16 +232,16 @@ static void add_arg(struct cmd *c, const char *w, bool globbing) {
         if (sl) snprintf(dir, sizeof dir, "%.*s", (int)(sl - w) + 1, w);
         int fd = open(*dir ? dir : ".", O_RDONLY | O_DIRECTORY), first = c->argc;
         struct dirent d;
-        while (fd >= 0 && c->argc < MAXARG && readdir(fd, &d) == 1)
+        while (fd >= 0 && readdir(fd, &d) == 1)
             if (match(pat, d.name) && (d.name[0] != '.' || *pat == '.')) {
                 char full[512];
                 snprintf(full, sizeof full, "%s%s", dir, d.name);
-                c->argv[c->argc++] = strdup(full);
+                push(c, full);
             }
         if (fd >= 0) close(fd);
         if (c->argc > first) { sort(c->argv + first, (size_t)(c->argc - first), sizeof(char *), by_name); return; }
     }
-    if (c->argc < MAXARG) c->argv[c->argc++] = strdup(w);
+    push(c, w);
 }
 /* Next word or operator; returns 0 at the end, 'w' for a word, otherwise the operator ('&&' = 'A', '||' = 'O', '>>' = 'a', '2>' = 'e', '2>>' = 'E', '2>&1' = 'j', '>&2' = 'J'). */
 static int token(const char **sp, char *w, size_t cap, bool *globbing) {
@@ -352,15 +367,17 @@ static int launch(struct cmd *c, int in, int out, u32 flags, bool *window) {
             if (app && pid > 0) *window = true;
         }
         char id[64], *look[2] = {c->argv[0], id};
-        if (pid == -ENOENT && !strchr(c->argv[0], '/') && c->argc < MAXARG - 1 && added(is_command, look)) { /* of an added application: with the permissions it has */
-            char *av[MAXARG + 3] = {"xpkg", "run", id};
-            for (int i = 1; i <= c->argc; i++) av[i + 2] = c->argv[i];
-            pid = spawn("/bin/xpkg", av, fds, flags);
+        if (pid == -ENOENT && !strchr(c->argv[0], '/') && added(is_command, look)) { /* of an added application: with the permissions it has */
+            char **av = malloc((size_t)(c->argc + 3) * sizeof *av);
+            if (av) { av[0] = "xpkg"; av[1] = "run"; av[2] = id; memcpy(av + 3, c->argv + 1, (size_t)c->argc * sizeof *av); }
+            pid = av ? spawn("/bin/xpkg", av, fds, flags) : -ENOMEM;
+            free(av);
         }
-        if (pid == -ENOEXEC && c->argc < MAXARG) { /* not a binary: treat it as a shell script */
-            char *av[MAXARG + 2] = {"sh", path};
-            for (int i = 1; i <= c->argc; i++) av[i + 1] = c->argv[i];
-            pid = spawn("/bin/sh", av, fds, flags);
+        if (pid == -ENOEXEC && is_text(path)) { /* not a binary: treat it as a shell script */
+            char **av = malloc((size_t)(c->argc + 2) * sizeof *av);
+            if (av) { av[0] = "sh"; av[1] = path; memcpy(av + 2, c->argv + 1, (size_t)c->argc * sizeof *av); }
+            pid = av ? spawn("/bin/sh", av, fds, flags) : -ENOMEM;
+            free(av);
         }
         if (pid < 0) fdprintf(2, "sh: %s: %s\n", c->argv[0], pid == -ENOENT ? "command not found" : strerror(pid));
     }
@@ -417,7 +434,7 @@ static void run_line(const char *s) {
                 if (last_status == 139) fdprintf(2, "segmentation fault\n");
             }
         }
-        for (int i = 0; i < 8; i++) { for (int a = 0; a < cmds[i].argc; a++) free(cmds[i].argv[a]); free(cmds[i].in); free(cmds[i].out); free(cmds[i].err); }
+        for (int i = 0; i < 8; i++) { for (int a = 0; a < cmds[i].argc; a++) free(cmds[i].argv[a]); free(cmds[i].argv); free(cmds[i].in); free(cmds[i].out); free(cmds[i].err); }
         if (op == 'A') skip = last_status != 0;
         else if (op == 'O') skip = last_status == 0;
         else skip = 0;

@@ -2,6 +2,9 @@
  * ends with what it returned. */
 #pragma once
 #include <sys/posix.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define STDIN_FILENO 0
 #define STDOUT_FILENO 1
 #define STDERR_FILENO 2
@@ -14,6 +17,14 @@
 #define SEEK_CUR 1
 #define SEEK_END 2
 #endif
+#define _POSIX_VERSION 200809L
+#define _POSIX_TIMERS 200809L
+#define _POSIX_THREADS 200809L
+#define _POSIX_MONOTONIC_CLOCK 200809L
+#define _PC_NAME_MAX 1
+#define _PC_PATH_MAX 2
+#define _PC_PIPE_BUF 3
+#define _PC_LINK_MAX 4
 #define _SC_PAGESIZE 1
 #define _SC_NPROCESSORS_ONLN 2
 #define _SC_OPEN_MAX 3
@@ -40,4 +51,10 @@ long sysconf(int what);
 int getpagesize(void);
 __attribute__((noreturn)) void _exit(int code);
 int execv(const char *path, char *const argv[]), execvp(const char *name, char *const argv[]), execve(const char *path, char *const argv[], char *const env[]);
+int unlinkat(int dir, const char *path, int flags), faccessat(int dir, const char *path, int how, int flags), renameat(int fd1, const char *from, int fd2, const char *to), fchown(int fd, uid_t u, gid_t g), fdatasync(int fd);
+long pathconf(const char *path, int what), fpathconf(int fd, int what);
+int getentropy(void *b, size_t n); /* up to 256 bytes */
 int getopt(int argc, char *const argv[], const char *options);
+#ifdef __cplusplus
+}
+#endif

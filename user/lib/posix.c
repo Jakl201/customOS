@@ -28,6 +28,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/un.h>
+#include <sys/statvfs.h>
 int *__errno(void);
 #define errno (*__errno())
 static i64 ret(i64 r) { if (r >= 0) return r; errno = (int)-r; return -1; }
@@ -36,17 +37,55 @@ static i64 ret(i64 r) { if (r >= 0) return r; errno = (int)-r; return -1; }
 /* ---- files ---- */
 static mode_t mask = 022;
 mode_t umask(mode_t m) { mode_t o = mask; mask = m & 0777; return o; }
-int open(const char *path, int fl, ...) {
+static int open_as(const char *path, int fl, mode_t m) {
     struct k_stat st;
-    va_list ap;
-    va_start(ap, fl);
     bool fresh = fl & O_CREAT && SC(stat, path, &st) == -ENOENT;
-    mode_t m = fl & O_CREAT ? va_arg(ap, mode_t) & ~mask : 0;
-    va_end(ap);
+    m &= ~mask;
     i64 fd = SC(open, path, fl);
     if (fd >= 0 && fresh && m != 0644) SC(chmod, path, m);
     return (int)ret(fd);
 }
+int open(const char *path, int fl, ...) { va_list ap; va_start(ap, fl); mode_t m = fl & O_CREAT ? va_arg(ap, mode_t) : 0; va_end(ap); return open_as(path, fl, m); }
+/* Names that begin at an open folder. The kernel knows where it is, also after others have been opened. */
+static const char *at(int dir, const char *path, char b[PATH_MAX]) {
+    if (*path == '/' || dir == AT_FDCWD) return path;
+    if (!*path) { errno = ENOENT; return NULL; }
+    if (CALL(fdctl, dir, FD_PATH, b) < 0) return NULL;
+    size_t n = strlen(b), l = strlen(path);
+    if (n + l + 2 > PATH_MAX) { errno = ENAMETOOLONG; return NULL; }
+    b[n] = '/';
+    memcpy(b + n + 1, path, l + 1);
+    return b;
+}
+#define AT(dir, path, call) char b_[PATH_MAX]; const char *p = at(dir, path, b_); return p ? call : -1
+int openat(int dir, const char *path, int fl, ...) { va_list ap; va_start(ap, fl); mode_t m = fl & O_CREAT ? va_arg(ap, mode_t) : 0; va_end(ap); AT(dir, path, open_as(p, fl, m)); }
+int unlinkat(int dir, const char *path, int flags) { AT(dir, path, flags & AT_REMOVEDIR ? rmdir(p) : unlink(p)); }
+int mkdirat(int dir, const char *path, mode_t m) { AT(dir, path, mkdir(p, m)); }
+int fstatat(int dir, const char *path, struct stat *s, int flags) { AT(dir, path, stat(p, s)); }
+int faccessat(int dir, const char *path, int how, int flags) { AT(dir, path, access(p, how)); }
+int fchmodat(int dir, const char *path, mode_t m, int flags) { AT(dir, path, chmod(p, m)); }
+int renameat(int d1, const char *from, int d2, const char *to) { char b[PATH_MAX]; const char *f = at(d1, from, b); if (!f) return -1; AT(d2, to, CALL(rename, f, p)); }
+int fchmod(int fd, mode_t m) { return CALL(fdctl, fd, FD_CHMOD, m & 07777); }
+int fchown(int fd, uid_t u, gid_t g) { return CALL(fdctl, fd, FD_CHOWN, (u64)u << 32 | (u32)g); }
+static int time_of(const struct timespec t[2], u64 *v) { /* 1: nothing to do. When a file was read is not written down */
+    if (t && t[1].tv_nsec == UTIME_OMIT) return 1;
+    if (t && t[1].tv_nsec != UTIME_NOW && (t[1].tv_nsec < 0 || t[1].tv_nsec > 999999999)) { errno = EINVAL; return -1; }
+    *v = !t || t[1].tv_nsec == UTIME_NOW ? UTIME_NOW_ : (u64)t[1].tv_sec;
+    return 0;
+}
+int utimensat(int dir, const char *path, const struct timespec t[2], int flags) { u64 v; int r = time_of(t, &v); if (r) return MIN(r, 0); AT(dir, path, CALL(utime, p, v)); }
+int futimens(int fd, const struct timespec t[2]) { u64 v; int r = time_of(t, &v); return r ? MIN(r, 0) : CALL(fdctl, fd, FD_UTIME, v); }
+int utimes(const char *path, const struct timeval t[2]) { struct timespec s[2] = {{0}}; if (t) for (int i = 0; i < 2; i++) s[i] = (struct timespec){t[i].tv_sec, t[i].tv_usec * 1000}; return utimensat(AT_FDCWD, path, t ? s : NULL, 0); }
+int statvfs(const char *path, struct statvfs *s) {
+    struct statfs k;
+    if (CALL(statfs, path, &k)) return -1;
+    *s = (struct statvfs){k.block_size, k.block_size, k.blocks, k.free_blocks, k.free_blocks, k.inodes, k.free_inodes, k.free_inodes, 0, 0, NAME_MAX};
+    return 0;
+}
+int fstatvfs(int fd, struct statvfs *s) { char b[PATH_MAX]; return CALL(fdctl, fd, FD_PATH, b) ? -1 : statvfs(b, s); }
+long pathconf(const char *path, int what) { if (what == _PC_NAME_MAX) return NAME_MAX; if (what == _PC_PATH_MAX) return PATH_MAX; if (what == _PC_PIPE_BUF) return 4096; if (what == _PC_LINK_MAX) return 1; errno = EINVAL; return -1; }
+long fpathconf(int fd, int what) { return pathconf("", what); }
+int getentropy(void *b, size_t n) { if (n > 256) { errno = EIO; return -1; } return CALL(random, b, n); }
 int creat(const char *path, mode_t m) { return open(path, O_WRONLY | O_CREAT | O_TRUNC, m); }
 int close(int fd) { return CALL(close, fd); }
 ssize_t read(int fd, void *b, size_t n) { return ret(SC(read, fd, b, n)); }
@@ -58,7 +97,9 @@ int dup(int fd) { return CALL(fdctl, fd, FD_DUP, 0); }
 int dup2(int a, int b) { return CALL(dup2, a, b); }
 int pipe(int fd[2]) { return CALL(pipe, fd); }
 int isatty(int fd) { if (SC(ttyctl, fd, TTY_ISATTY, 0) == 1) return 1; errno = ENOTTY; return 0; }
+int mkfifo(const char *path, mode_t mode) { errno = ENOSYS; return -1; }
 int fsync(int fd) { return CALL(sync); }
+int fdatasync(int fd) { return CALL(sync); }
 void sync(void) { SC(sync); }
 int truncate(const char *path, off_t n) { return CALL(truncate, path, n); }
 int ftruncate(int fd, off_t n) { return CALL(fdctl, fd, FD_TRUNCATE, n); }
@@ -75,7 +116,7 @@ ssize_t readlink(const char *path, char *b, size_t n) { struct stat s; if (!stat
 static int stat_of(i64 r, const struct k_stat *k, struct stat *s) {
     static const mode_t kind[] = {[FT_FILE] = S_IFREG, [FT_DIR] = S_IFDIR, [FT_CHAR] = S_IFCHR, [FT_PIPE] = S_IFIFO, [FT_SOCK] = S_IFSOCK, [FT_PORT] = S_IFIFO, [FT_DISK] = S_IFBLK, [FT_LOCAL] = S_IFSOCK};
     if (r < 0) return (int)ret(r);
-    *s = (struct stat){k->dev, k->ino, kind[k->type] | k->mode, k->nlink, k->uid, k->gid, (off_t)k->size, 4096, (blkcnt_t)((k->size + 511) / 512), k->mtime, k->mtime, k->ctime};
+    *s = (struct stat){k->dev, k->ino, kind[k->type] | k->mode, k->nlink, k->uid, k->gid, (off_t)k->size, 4096, (blkcnt_t)((k->size + 511) / 512), {k->mtime, 0}, {k->mtime, 0}, {k->ctime, 0}};
     return 0;
 }
 int stat(const char *path, struct stat *s) { struct k_stat k; return stat_of(SC(stat, path, &k), &k, s); }
@@ -109,13 +150,19 @@ int fcntl(int fd, int what, ...) {
 }
 
 struct xev_dir { int fd; struct dirent d; };
-DIR *opendir(const char *path) {
-    int fd = open(path, O_RDONLY | O_DIRECTORY);
-    DIR *d = fd < 0 ? NULL : malloc(sizeof *d);
-    if (!d) { if (fd >= 0) close(fd); return NULL; }
-    d->fd = fd;
+DIR *fdopendir(int fd) {
+    char b[PATH_MAX];
+    DIR *d = CALL(fdctl, fd, FD_PATH, b) < 0 ? NULL : malloc(sizeof *d);
+    if (d) d->fd = fd;
     return d;
 }
+DIR *opendir(const char *path) {
+    int fd = open(path, O_RDONLY | O_DIRECTORY);
+    DIR *d = fd < 0 ? NULL : fdopendir(fd);
+    if (!d && fd >= 0) close(fd);
+    return d;
+}
+int dirfd(DIR *d) { return d->fd; }
 struct dirent *readdir(DIR *d) {
     static const u8 kind[] = {[FT_FILE] = DT_REG, [FT_DIR] = DT_DIR, [FT_CHAR] = DT_CHR, [FT_PIPE] = DT_FIFO, [FT_SOCK] = DT_SOCK, [FT_PORT] = DT_FIFO, [FT_DISK] = DT_BLK};
     struct k_dirent k;
@@ -276,13 +323,7 @@ int select(int n, fd_set *in, fd_set *out, fd_set *bad, struct timeval *w) {
     }
     return r;
 }
-int gettimeofday(struct timeval *t, void *zone) { /* the clock counts whole seconds, so the rest comes from the other one */
-    static i64 base;
-    i64 up = (i64)clock_ns() / 1000, s = time_now();
-    if (!base || (up + base) / 1000000 != s) base = s * 1000000 - up;
-    t->tv_sec = (up + base) / 1000000; t->tv_usec = (up + base) % 1000000;
-    return 0;
-}
+int gettimeofday(struct timeval *t, void *zone) { i64 us = SC(clock, CLOCK_REALTIME_NS) / 1000; t->tv_sec = us / 1000000; t->tv_usec = us % 1000000; return 0; }
 int tcgetattr(int fd, struct termios *t) {
     i64 m = SC(ttyctl, fd, TTY_GETMODE, 0);
     if (m < 0) { errno = ENOTTY; return -1; }

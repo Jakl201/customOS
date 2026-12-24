@@ -13,16 +13,19 @@ static void put(struct type *y, int off, const struct member *bits, struct node 
     *tail = e; tail = &e->next;
 }
 static struct node *next_value(void) { struct node *n = pending ? pending : assign(); pending = NULL; typed(n); return n; }
-static bool char_array(const struct type *y) { return y->kind == Y_ARRAY && y->base->kind == Y_CHAR; }
+static bool for_text(const struct type *y, const struct token *k) { /* an array that takes the text at k */
+    int unit = 1;
+    if (y->kind != Y_ARRAY || k->kind != T_STR) return false;
+    for (; k->kind == T_STR; k = k->next) unit = MAX(unit, k->unit);
+    return y->base->kind == (unit == 1 ? Y_CHAR : unit == 2 ? Y_SHORT : Y_INT);
+}
 static int value(struct type *y, int off, const struct member *bits);
-static int text(struct type *y, int off) { /* "..." for an array of characters; -> length of the array */
+static int text(struct type *y, int off) { /* "..." for an array of characters, L"..." for one of wide ones; -> length of the array */
     struct token *at = t;
-    size_t len = 0, k = 0;
-    for (struct token *q = t; q->kind == T_STR; q = q->next) len += q->slen - 1;
-    char *s = zalloc(len + 16);
-    for (; t->kind == T_STR; t = t->next) { memcpy(s + k, t->str, t->slen - 1); k += t->slen - 1; }
-    int n = y->len < 0 ? (int)len + 1 : y->len, use = MIN(n, (int)len);
-    if (y->len >= 0 && (int)len > y->len) fail_at(at, "this text is longer than the array");
+    int unit, len;
+    char *s = joined(&unit, &len);
+    int n = y->len < 0 ? len + 1 : y->len, use = MIN(n, len) * unit;
+    if (y->len >= 0 && len > y->len) fail_at(at, "this text is longer than the array");
     int o = 0;
     for (; o + 8 <= use; o += 8) { u64 v; memcpy(&v, s + o, 8); put(&t_long, off + o, NULL, mk_num((i64)v, &t_long, at)); }
     for (; o < use; o++) put(&t_char, off + o, NULL, mk_num(s[o], &t_char, at));
@@ -116,11 +119,11 @@ static int with_braces(struct type *y, int off) { /* behind the '{'; -> length o
 }
 static int value(struct type *y, int off, const struct member *bits) { /* -> length of an array whose length is not known yet */
     if (y->size < 0 && y->kind != Y_ARRAY) fail_at(t, "nothing is known about the size of this");
-    if (!pending && char_array(y)) {
-        if (t->kind == T_STR) return text(y, off);
+    if (!pending && y->kind == Y_ARRAY) {
+        if (for_text(y, t)) return text(y, off);
         const struct token *k = t->next;
         while (is('{') && k->kind == T_STR) k = k->next;
-        if (is('{') && k != t->next && k->kind == T_PUNCT && (k->punct == '}' || k->punct == ',')) { t = t->next; int n = text(y, off); take(','); need('}'); return n; }
+        if (is('{') && for_text(y, t->next) && k != t->next && k->kind == T_PUNCT && (k->punct == '}' || k->punct == ',')) { t = t->next; int n = text(y, off); take(','); need('}'); return n; }
     }
     if (!pending && take('{')) {
         if (is_scalar(y)) { if (take('}')) return 0; value(y, off, bits); take(','); need('}'); return 0; }
@@ -143,7 +146,7 @@ static struct entry *all_of(struct obj *v) { /* reads what stands behind the = a
     struct entry *keep = head, **keep_tail = tail, *r;
     struct node *was = pending;
     head = NULL; tail = &head; pending = NULL;
-    if (v->ty->kind == Y_ARRAY && !is('{') && !(char_array(v->ty) && t->kind == T_STR)) fail_at(t, "an array begins with '{'");
+    if (v->ty->kind == Y_ARRAY && !is('{') && !for_text(v->ty, t)) fail_at(t, "an array begins with '{'");
     int n = value(v->ty, 0, NULL);
     if (v->ty->kind == Y_ARRAY && v->ty->len < 0) v->ty = array_of(v->ty->base, n);
     r = head;

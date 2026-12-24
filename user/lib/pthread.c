@@ -2,13 +2,16 @@
 #define XEV_RAW
 #include <xev.h>
 #include <pthread.h>
-#define KEYS 32
+#include <locale.h>
+#define KEYS 128
 #define THREADS 255
-struct xev_pthread { volatile u32 done, used; bool detached; int error; void *(*f)(void *); void *arg, *result; u64 lo, size; const void *keys[KEYS]; };
+struct xev_pthread { volatile u32 done, used; bool detached; int error; void *(*f)(void *); void *arg, *result; u64 lo, size; const void **keys; void *locale; struct last *last; };
+struct last { void (*f)(void *); void *arg; struct last *next; };
 static struct xev_pthread first, others[THREADS];
 static struct mutex busy;
 static u32 nkeys;
 static void (*key_end[KEYS])(void *);
+static bool key_used[KEYS];
 
 pthread_t pthread_self(void) {
     pthread_t t;
@@ -17,9 +20,33 @@ pthread_t pthread_self(void) {
 }
 int *__errno(void) { return &pthread_self()->error; }
 int pthread_equal(pthread_t a, pthread_t b) { return a == b; }
-static void keys_end(pthread_t t) { for (int round = 0, more = 1; more && round < 4; round++) { more = 0; for (u32 i = 0; i < nkeys; i++) { void *v = (void *)t->keys[i]; t->keys[i] = NULL; if (v && key_end[i]) { key_end[i](v); more = 1; } } } }
+static void keys_end(pthread_t t) {
+    for (int round = 0, more = 1; t->keys && more && round < 4; round++) {
+        more = 0;
+        for (u32 i = 0; i < nkeys; i++) { void *v = (void *)t->keys[i]; t->keys[i] = NULL; if (v && key_end[i]) { key_end[i](v); more = 1; } }
+    }
+    mutex_lock(&busy);
+    const void **k = t->keys;
+    t->keys = NULL;
+    mutex_unlock(&busy);
+    free(k);
+}
+/* C++ calls the first for every thread_local object with a destructor. They end with their thread, and before the static ones. */
+extern void (*at_exit)(void);
+void all_done(void);
+int __cxa_thread_atexit(void (*f)(void *), void *arg, void *of) {
+    struct last *l = malloc(sizeof *l);
+    pthread_t t = pthread_self();
+    if (!l) return -1;
+    *l = (struct last){f, arg, t->last};
+    t->last = l;
+    at_exit = all_done;
+    return 0;
+}
+void thread_done(void) { for (struct last *l; (l = pthread_self()->last);) { struct last now = *l; pthread_self()->last = now.next; free(l); now.f(now.arg); } }
 void pthread_exit(void *result) {
     pthread_t t = pthread_self();
+    thread_done();
     keys_end(t);
     if (t == &first) { for (int i = 0; i < THREADS; i++) while (others[i].used && !others[i].done) SC(futex_wait, &others[i].done, 0, FOREVER); exit(0); }
     t->result = result;
@@ -31,7 +58,7 @@ static void begin(pthread_t t) { SC(threadptr, tls_tp((void *)(t->lo + t->size))
 static void clear(pthread_t t) { SC(munmap, t->lo, t->size); t->used = 0; }
 int pthread_create(pthread_t *out, const pthread_attr_t *a, void *(*f)(void *), void *arg) {
     pthread_t t = NULL;
-    u64 size = a && a->size ? ALIGN_UP((u64)a->size, PAGE_SIZE) : 256 * 1024;
+    u64 size = a && a->size ? ALIGN_UP((u64)a->size, PAGE_SIZE) : 1024 * 1024; /* only what is used takes memory */
     size += tls_room();
     mutex_lock(&busy);
     for (int i = 0; i < THREADS; i++) {
@@ -94,26 +121,82 @@ int pthread_mutex_unlock(pthread_mutex_t *m) {
     mutex_unlock((struct mutex *)&m->v);
     return 0;
 }
-int pthread_cond_init(pthread_cond_t *c, const pthread_condattr_t *a) { c->seq = 0; return 0; }
+/* How long until this moment, in milliseconds and rounded up, so that nobody comes back too early; 0: it is over */
+static u64 until(int clock, const struct timespec *t) { i64 ns = t->tv_sec * 1000000000 + t->tv_nsec - SC(clock, clock == CLOCK_MONOTONIC ? CLOCK_MONOTONIC : CLOCK_REALTIME_NS); return ns <= 0 ? 0 : (u64)(ns + 999999) / 1000000; }
+int pthread_mutex_clocklock(pthread_mutex_t *m, int clock, const struct timespec *t) {
+    int r;
+    while ((r = pthread_mutex_trylock(m)) == EBUSY) {
+        u64 ms = until(clock, t);
+        if (!ms) return ETIMEDOUT;
+        if (__atomic_exchange_n(&m->v, 2, __ATOMIC_ACQUIRE) == 0) { m->owner = m->kind ? pthread_self() : NULL; return 0; }
+        SC(futex_wait, &m->v, 2, ms);
+    }
+    return r;
+}
+int pthread_mutex_timedlock(pthread_mutex_t *m, const struct timespec *t) { return pthread_mutex_clocklock(m, CLOCK_REALTIME, t); }
+int pthread_condattr_init(pthread_condattr_t *a) { *a = CLOCK_REALTIME; return 0; }
+int pthread_condattr_destroy(pthread_condattr_t *a) { return 0; }
+int pthread_condattr_setclock(pthread_condattr_t *a, int clock) { if (clock != CLOCK_MONOTONIC && clock != CLOCK_REALTIME) return EINVAL; *a = clock; return 0; }
+int pthread_condattr_getclock(const pthread_condattr_t *a, int *clock) { *clock = *a; return 0; }
+/* Every waiting thread stands in the list with a word of its own, so a signal reaches exactly one that was there before, the one that waits longest.
+   Nobody touches the condition after the last waiter has been let go: that one may destroy it at once. */
+enum { WAITING, CLAIMED, GO, LATE };
+struct xev_waiter { volatile u32 state; struct xev_waiter *next, *prev; };
+#define LOCK_OF(c) ((struct mutex *)(void *)&(c)->lock)
+int pthread_cond_init(pthread_cond_t *c, const pthread_condattr_t *a) { *c = (pthread_cond_t){.monotonic = a && *a == CLOCK_MONOTONIC}; return 0; }
 int pthread_cond_destroy(pthread_cond_t *c) { return 0; }
-static int wait_for(pthread_cond_t *c, pthread_mutex_t *m, u64 ms) {
-    u32 seq = __atomic_load_n(&c->seq, __ATOMIC_ACQUIRE);
-    int depth = m->depth;
+static void unlink_waiter(pthread_cond_t *c, struct xev_waiter *w) {
+    if (w->prev) w->prev->next = w->next; else c->first = w->next;
+    if (w->next) w->next->prev = w->prev; else c->last = w->prev;
+}
+static void wake(pthread_cond_t *c, bool all) {
+    struct xev_waiter *list = NULL, **end = &list;
+    mutex_lock(LOCK_OF(c));
+    for (struct xev_waiter *w = c->first, *next; w && (all || !list); w = next) {
+        u32 is = WAITING;
+        next = w->next;
+        if (!__atomic_compare_exchange_n(&w->state, &is, CLAIMED, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue; /* its time is over, and it is about to leave by itself */
+        unlink_waiter(c, w);
+        w->next = NULL;
+        *end = w;
+        end = &w->next;
+    }
+    mutex_unlock(LOCK_OF(c));
+    for (struct xev_waiter *w = list, *next; w; w = next) { next = w->next; __atomic_store_n(&w->state, GO, __ATOMIC_RELEASE); SC(futex_wake, &w->state, 1); } /* its stack may be gone by now: then nobody is woken */
+}
+static int wait_for(pthread_cond_t *c, pthread_mutex_t *m, int clock, const struct timespec *t) {
+    struct xev_waiter me = {WAITING, NULL, NULL};
+    int depth = m->depth, r = 0;
+    mutex_lock(LOCK_OF(c));
+    me.prev = c->last;
+    if (c->last) c->last->next = &me; else c->first = &me;
+    c->last = &me;
+    mutex_unlock(LOCK_OF(c));
     m->depth = 0;
     pthread_mutex_unlock(m);
-    i64 r = SC(futex_wait, &c->seq, seq, ms);
+    for (u32 s; (s = __atomic_load_n(&me.state, __ATOMIC_ACQUIRE)) != GO;) {
+        u64 ms = t && s == WAITING ? until(clock, t) : FOREVER;
+        if (ms) { SC(futex_wait, &me.state, s, ms); continue; }
+        if (!__atomic_compare_exchange_n(&me.state, &s, LATE, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue; /* a signal came in the last moment */
+        mutex_lock(LOCK_OF(c)); unlink_waiter(c, &me); mutex_unlock(LOCK_OF(c));
+        r = ETIMEDOUT;
+        break;
+    }
     pthread_mutex_lock(m);
     m->depth = depth;
-    return r == -ETIMEDOUT ? ETIMEDOUT : 0;
+    return r;
 }
-int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) { return wait_for(c, m, FOREVER); }
-int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t) { i64 ms = (t->tv_sec - time_now()) * 1000 + t->tv_nsec / 1000000; return ms <= 0 ? ETIMEDOUT : wait_for(c, m, (u64)ms); }
-int pthread_cond_signal(pthread_cond_t *c) { __atomic_add_fetch(&c->seq, 1, __ATOMIC_RELEASE); SC(futex_wake, &c->seq, 1); return 0; }
-int pthread_cond_broadcast(pthread_cond_t *c) { __atomic_add_fetch(&c->seq, 1, __ATOMIC_RELEASE); SC(futex_wake, &c->seq, 1000); return 0; }
+int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) { return wait_for(c, m, 0, NULL); }
+int pthread_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, int clock, const struct timespec *t) { return wait_for(c, m, clock, t); }
+int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t) { return pthread_cond_clockwait(c, m, c->monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, t); }
+int pthread_cond_signal(pthread_cond_t *c) { wake(c, false); return 0; }
+int pthread_cond_broadcast(pthread_cond_t *c) { wake(c, true); return 0; }
 int pthread_rwlock_init(pthread_rwlock_t *l, const pthread_rwlockattr_t *a) { *l = (pthread_rwlock_t){0}; return 0; }
 int pthread_rwlock_destroy(pthread_rwlock_t *l) { return 0; }
 int pthread_rwlock_rdlock(pthread_rwlock_t *l) { pthread_mutex_lock(&l->m); while (l->writer) pthread_cond_wait(&l->c, &l->m); l->readers++; pthread_mutex_unlock(&l->m); return 0; }
 int pthread_rwlock_wrlock(pthread_rwlock_t *l) { pthread_mutex_lock(&l->m); while (l->writer || l->readers) pthread_cond_wait(&l->c, &l->m); l->writer = 1; pthread_mutex_unlock(&l->m); return 0; }
+int pthread_rwlock_tryrdlock(pthread_rwlock_t *l) { pthread_mutex_lock(&l->m); int r = l->writer ? EBUSY : 0; if (!r) l->readers++; pthread_mutex_unlock(&l->m); return r; }
+int pthread_rwlock_trywrlock(pthread_rwlock_t *l) { pthread_mutex_lock(&l->m); int r = l->writer || l->readers ? EBUSY : 0; if (!r) l->writer = 1; pthread_mutex_unlock(&l->m); return r; }
 int pthread_rwlock_unlock(pthread_rwlock_t *l) { pthread_mutex_lock(&l->m); if (l->writer) l->writer = 0; else l->readers--; pthread_cond_broadcast(&l->c); pthread_mutex_unlock(&l->m); return 0; }
 int pthread_once(pthread_once_t *o, void (*f)(void)) {
     u32 c = 0;
@@ -121,20 +204,26 @@ int pthread_once(pthread_once_t *o, void (*f)(void)) {
     else while (__atomic_load_n(o, __ATOMIC_ACQUIRE) != 2) SC(futex_wait, o, 1, FOREVER);
     return 0;
 }
-int pthread_key_create(pthread_key_t *k, void (*end)(void *)) { mutex_lock(&busy); int r = nkeys < KEYS ? 0 : EAGAIN; if (!r) { key_end[nkeys] = end; *k = nkeys++; } mutex_unlock(&busy); return r; }
-int pthread_key_delete(pthread_key_t k) { if (k >= nkeys) return EINVAL; key_end[k] = NULL; return 0; }
-int pthread_setspecific(pthread_key_t k, const void *v) { if (k >= nkeys) return EINVAL; pthread_self()->keys[k] = v; return 0; }
-void *pthread_getspecific(pthread_key_t k) { return k < nkeys ? (void *)pthread_self()->keys[k] : NULL; }
+int pthread_key_create(pthread_key_t *k, void (*end)(void *)) {
+    u32 i = 0;
+    mutex_lock(&busy);
+    while (i < KEYS && key_used[i]) i++;
+    if (i < KEYS) { /* an old one may have left values */
+        if (first.keys) first.keys[i] = NULL;
+        for (int t = 0; t < THREADS; t++) if (others[t].used && others[t].keys) others[t].keys[i] = NULL;
+        key_used[i] = true; key_end[i] = end; nkeys = MAX(nkeys, i + 1); *k = i;
+    }
+    mutex_unlock(&busy);
+    return i < KEYS ? 0 : EAGAIN;
+}
+int pthread_key_delete(pthread_key_t k) { if (k >= KEYS || !key_used[k]) return EINVAL; mutex_lock(&busy); key_end[k] = NULL; key_used[k] = false; mutex_unlock(&busy); return 0; }
+int pthread_setspecific(pthread_key_t k, const void *v) {
+    pthread_t t = pthread_self();
+    if (k >= KEYS || !key_used[k]) return EINVAL;
+    if (!t->keys && (!v || !(t->keys = calloc(KEYS, sizeof *t->keys)))) return v ? ENOMEM : 0;
+    t->keys[k] = v;
+    return 0;
+}
+void *pthread_getspecific(pthread_key_t k) { pthread_t t = pthread_self(); return k < KEYS && t->keys ? (void *)t->keys[k] : NULL; }
+locale_t uselocale(locale_t l) { pthread_t t = pthread_self(); locale_t old = t->locale ? t->locale : LC_GLOBAL_LOCALE; if (l) t->locale = l; return old; }
 int sched_yield(void) { SC(yield); return 0; }
-
-/* ---- <stdio.h>: a lock that threads take when they use the same file; there is one for all files ---- */
-struct xev_file;
-int fgetc(struct xev_file *f), fputc(int c, struct xev_file *f), getchar(void), putchar(int c);
-static pthread_mutex_t files = {.kind = PTHREAD_MUTEX_RECURSIVE};
-void flockfile(struct xev_file *f) { pthread_mutex_lock(&files); }
-void funlockfile(struct xev_file *f) { pthread_mutex_unlock(&files); }
-int ftrylockfile(struct xev_file *f) { return pthread_mutex_trylock(&files); }
-int getc_unlocked(struct xev_file *f) { return fgetc(f); }
-int getchar_unlocked(void) { return getchar(); }
-int putc_unlocked(int c, struct xev_file *f) { return fputc(c, f); }
-int putchar_unlocked(int c) { return putchar(c); }

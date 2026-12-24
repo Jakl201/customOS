@@ -35,10 +35,20 @@ size_t tls_room(void) { return 0; }
 struct tcb *tls_tp(void *end) { return end; }
 void *tls_init(struct tcb *tp) { return tp; }
 #endif
-NORETURN void xev_main(int argc, char **argv) { tls_first(); environ = argv + argc + 1; exit(main(argc, argv)); }
+/* What C++ and __attribute__((constructor)) want to run before main and at the end. The linker script says where the lists are. */
+#ifndef XEV_MODEL
+typedef void (*starter)(int argc, char **argv, char **env);
+extern const starter __init_start[], __init_end[], __fini_start[], __fini_end[];
+static void starters(int argc, char **argv) { for (u64 p = (u64)__init_start; p < (u64)__init_end; p += 8) (*(const starter *)p)(argc, argv, environ); }
+void run_enders(void) { static bool done; if (done) return; done = true; for (u64 p = (u64)__fini_end; p > (u64)__fini_start;) { p -= 8; ((void (*)(void))*(const starter *)p)(); } }
+#else
+static void starters(int argc, char **argv) {}
+void run_enders(void) {}
+#endif
+NORETURN void xev_main(int argc, char **argv) { tls_first(); environ = argv + argc + 1; starters(argc, argv); exit(main(argc, argv)); }
 NORETURN void _exit(int code) { SC(exit, code); for (;;) {} }
 void (*at_exit)(void); /* the standard library has more to do, when it is used */
-NORETURN void exit(int code) { if (at_exit) at_exit(); flush(); _exit(code); }
+NORETURN void exit(int code) { if (at_exit) at_exit(); run_enders(); flush(); _exit(code); }
 
 /* ---- threads ---- */
 void mutex_lock(struct mutex *m) {
@@ -128,20 +138,24 @@ int write_all(int fd, const void *d, size_t n) {
     }
     return 0;
 }
-void flush(void) {
+static struct mutex oput;
+static void flush_(void) {
     size_t n = olen;
     olen = 0;
     if (n && write_all(1, obuf, n) == -EPIPE) _exit(141); /* like SIGPIPE: the reader went away */
 }
+void flush(void) { mutex_lock(&oput); flush_(); mutex_unlock(&oput); }
 void puts_n(const char *s, size_t n) {
     if (otty < 0) otty = isatty(1);
     bool nl = false;
+    mutex_lock(&oput); /* threads may write at the same time */
     for (size_t i = 0; i < n; i++) {
-        if (olen == sizeof obuf) flush();
+        if (olen == sizeof obuf) flush_();
         obuf[olen++] = s[i];
         nl |= s[i] == '\n';
     }
-    if (nl && otty) flush();
+    if (nl && otty) flush_();
+    mutex_unlock(&oput);
 }
 void putch(char c) { puts_n(&c, 1); }
 int printf(const char *fmt, ...) {
@@ -189,6 +203,8 @@ char *strerror(int e) {
         {ECONNREFUSED, "connection refused"}, {EHOSTUNREACH, "host unreachable"}, {EISCONN, "already connected"},
         {EDOM, "argument out of domain"}, {ERANGE, "result out of range"}, {EILSEQ, "invalid text"}, {ESRCH, "no such process"}, {EDEADLK, "it would wait forever"}, {ENOTSOCK, "not a socket"},
         {EOPNOTSUPP, "not supported"}, {EAFNOSUPPORT, "address family not supported"}, {EPROTONOSUPPORT, "protocol not supported"}, {ENOPROTOOPT, "option not supported"}, {EOVERFLOW, "value too large"},
+        {ENXIO, "no such device or address"}, {ENFILE, "too many open files in the system"}, {ETXTBSY, "the program is running"}, {EMLINK, "too many links"}, {ENOLCK, "no locks left"}, {ELOOP, "too many links on the way"}, {ENOMSG, "no such message"}, {EIDRM, "the identifier is gone"}, {ENODATA, "no data"}, {ETIME, "the time is over"}, {EPROTO, "protocol error"}, {EBADMSG, "bad message"},
+        {EDESTADDRREQ, "an address is needed"}, {EPROTOTYPE, "wrong protocol for this socket"}, {EADDRNOTAVAIL, "address not available"}, {ENETRESET, "the network has dropped the connection"}, {ECONNABORTED, "connection aborted"}, {ENOBUFS, "no buffer space left"}, {EALREADY, "already in progress"}, {EINPROGRESS, "in progress"}, {ESTALE, "the file is gone"}, {ECANCELED, "cancelled"}, {EOWNERDEAD, "the owner of the lock is gone"}, {ENOTRECOVERABLE, "the state cannot be recovered"},
     };
     for (u32 i = 0; i < ARRAY_LEN(t); i++) if (t[i].e == e) return (char *)t[i].s;
     return (char *)"unknown error";

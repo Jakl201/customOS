@@ -573,12 +573,11 @@ static struct node *primary(void) {
         return n;
     case T_CHAR: t = t->next; return mk_num((i64)at->ival, &t_int, at);
     case T_STR: {
-        size_t len = 1;
-        for (struct token *k = t; k->kind == T_STR; k = k->next) len += k->slen - 1;
-        char *s = zalloc(len + 1);
-        len = 0;
-        for (; t->kind == T_STR; t = t->next) { memcpy(s + len, t->str, t->slen - 1); len += t->slen - 1; }
-        return mk_var(string_object(s, len + 1), at);
+        int unit, len;
+        char *s = joined(&unit, &len);
+        struct obj *o = string_object(s, (size_t)((len + 1) * unit));
+        if (unit > 1) o->ty = array_of(unit == 2 ? &t_ushort : &t_int, len + 1);
+        return mk_var(o, at);
     }
     case T_ID: break;
     default: fail_at(t, t->kind == T_EOF ? "the file ends in the middle of this" : "something with a value is expected here, not '%.*s'", MIN(t->len, 40), t->loc);

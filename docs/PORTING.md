@@ -1,6 +1,6 @@
 # Bringing programs from other systems
 
-Many C programs without a window can be compiled as they are. Large ones such as VLC, GIMP and Firefox cannot run yet. The second half of this page lists what is missing for each of them and in which order it can be done.
+Many C and C++ programs without a window can be compiled as they are. Large ones such as VLC, GIMP and Firefox cannot run yet. The second half of this page lists what is missing for each of them and in which order it can be done.
 
 ## What is there
 
@@ -8,14 +8,15 @@ The library follows standard C and a part of POSIX. The headers are in `/sys/sdk
 
 | Area | Headers |
 |---|---|
-| Standard C | `assert ctype errno float inttypes limits locale math setjmp signal stdint stdio stdlib string time` |
-| Files | `dirent fcntl libgen poll unistd sys/ioctl sys/select sys/stat sys/types sys/time` |
+| Standard C | `assert ctype errno fenv float inttypes limits locale math setjmp signal stdint stdio stdlib string time uchar wchar wctype` |
+| Files | `dirent fcntl libgen poll unistd sys/ioctl sys/select sys/stat sys/statvfs sys/types sys/time` |
 | Processes and threads | `pthread sched spawn sys/wait` |
 | Memory | `sys/mman` |
-| Terminal | `termios` |
+| Terminal, language | `termios langinfo` |
+| C++, with `tools/xevcc.py` only | all of standard C++23 that libc++ 23 has, see [C++](#c) |
 | Network and local sockets | `sys/socket sys/un sys/uio netinet/in netinet/tcp arpa/inet netdb` |
 
-`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`, memory and local sockets by `tools/xcc/mapping.c`.
+`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`, memory and local sockets by `tools/xcc/mapping.c`, wide characters and what else came with version 0.11 by `tools/xcc/wide.c`.
 
 These things are different:
 
@@ -26,7 +27,9 @@ These things are different:
 | Links | there are neither symbolic nor hard ones; `link` and `symlink` fail |
 | `mmap`, `mprotect` | Memory is never writable and executable at the same time (`EACCES`); write first, then change it with `mprotect`. Shared memory is never executable. An application needs the permission `code` for `PROT_EXEC`. |
 | Shared libraries | do not exist, and so there is no `dlopen`. Programs are linked statically for a fixed address. |
-| Wide characters, `iconv` | missing. Text is UTF-8 everywhere. `setlocale` knows "C" only. |
+| Characters | Text is UTF-8 everywhere, also in the locale "C", the only one `setlocale` knows. `wchar_t` has 32 bits. `iconv` is missing. |
+| `long double` | is the same as `double`, 64 bits. This is allowed, but other systems on these processors have 80. |
+| Special files | no `mkfifo`; `pipe` works |
 | Thread-local variables | with `tools/xevcc.py` only; `xcc` does not know them. `pthread_getspecific` works with both. |
 | Local sockets | `SOCK_STREAM`, `SOCK_SEQPACKET`, and `SOCK_DGRAM` for `socketpair` only. A name is no file: it appears in no folder and is free again when its socket is closed. Only programs of the same user find it. One message holds at most 64 KB and 64 descriptors. |
 | IPv6 | missing |
@@ -40,7 +43,7 @@ A source file includes either `<xev.h>`, `<gui.h>` or the POSIX headers such as 
 
 **`xcc` on Xevyron OS** compiles C11 without inline assembly, variable-length arrays, `<stdatomic.h>` and vectors.
 
-**`tools/xevcc.py` on another computer** is clang with the headers and the library of Xevyron OS. It has everything clang has for C, and its programs are as fast as clang makes them:
+**`tools/xevcc.py` on another computer** is clang with the headers and the library of Xevyron OS. It has everything clang has for C and C++, and its programs are as fast as clang makes them:
 
 ```powershell
 python build.py
@@ -57,6 +60,24 @@ chmod 755 hello
 ```
 
 It accepts the options of clang and ignores `-l…`, so a Makefile can use it: `make CC="python C:/os/tools/xevcc.py"`. For `configure` scripts and CMake name `x86_64-unknown-none-elf` as the target, say that programs cannot be run while configuring, and switch shared libraries off.
+
+### C++
+
+A file whose name ends in `.cpp`, `.cc`, `.cxx` or `.C` is compiled as C++, also together with files in C:
+
+```powershell
+python tools/xevcc.py -O2 -o hello hello.cpp part.c
+```
+
+The library is libc++ of LLVM 23 with libc++abi and libunwind, unchanged. Without `-std=` the language is C++23. Exceptions, `dynamic_cast`, threads, `thread_local`, atomics with waiting, streams, `<filesystem>`, `<format>`, `<print>`, `<regex>` and `<charconv>` work. An exception that nobody catches ends the program with its type and text.
+
+| Different from other systems | |
+|---|---|
+| Missing | `import std`, time zones of `<chrono>`, parallel algorithms, `<stacktrace>` |
+| Exceptions through functions in C | end the program, for example out of the function that `qsort` calls. Functions of the C library cannot be unwound. |
+| Files of wide characters (`std::wfstream`) | cannot be moved to a place relative to the present one, because the characters in the file have different lengths |
+| Memory | is given only when it is used for the first time. A program that uses more than there is ends with a segmentation fault and not with `std::bad_alloc`. |
+| Windows | `gui.h` and `xev.h` are headers for C. Put the window into a file in C and call it through `extern "C"`. |
 
 ## Steps for a port
 
@@ -96,7 +117,7 @@ What they need, and whether it is there:
 | | VLC | GIMP | Firefox | Xevyron OS |
 |---|---|---|---|---|
 | C library, threads, sockets | yes | yes | yes | present, with the gaps above |
-| C++ with exceptions and its library | yes | some | yes | missing |
+| C++ with exceptions and its library | yes | some | yes | present |
 | Rust | no | no | yes | missing |
 | Thread-local variables | yes | yes | yes | present |
 | Files in memory (`mmap`), changing protection (`mprotect`) | yes | yes | yes | present |
@@ -117,7 +138,7 @@ Each step is useful by itself, and each can be tested.
 
 1. **Small libraries in C** – done in version 0.7: zlib, libpng, libjpeg-turbo without assembly, FreeType. Not one line of their sources had to be changed, and their own tests pass.
 2. **Kernel** – done in version 0.10: files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables, local sockets that pass descriptors. Larger volumes are still to come; they are needed when the first of the large programs is there.
-3. **C++:** `libunwind`, `libc++abi` and `libc++` from LLVM, compiled with `tools/xevcc.py` extended by C++. Exceptions need `.eh_frame`, which the linker script drops today.
+3. **C++** – done in version 0.11: `libunwind`, `libc++abi` and `libc++` from LLVM, without a change in their sources, and what they needed in the C library: wide characters, exact condition variables, files in memory, times of files.
 4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
 5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
 6. **TLS, Rust with a target for Xevyron OS:** the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.

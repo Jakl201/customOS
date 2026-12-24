@@ -29,7 +29,7 @@ WARN = '-Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-sign-compare -Wno-miss
 COMMON = '-std=gnu17 -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing -O2 -g -Iinclude'.split() + WARN
 LOADER = '-target x86_64-unknown-windows -fshort-wchar -mno-red-zone -mno-stack-arg-probe -mgeneral-regs-only'.split()
 KERNEL = '-target x86_64-unknown-none-elf -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fno-pic -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -Ikernel/include -Ilib'.split()
-USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -DXEV_USER -Iuser/lib -Iuser/lib/picture -Isdk/libc -ffunction-sections -fdata-sections'.split()
+USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -mlong-double-64 -DXEV_USER -Iuser/lib -Iuser/lib/picture -Isdk/libc -ffunction-sections -fdata-sections'.split()
 
 class Build:
     def __init__(self):
@@ -60,7 +60,7 @@ class Build:
         if src.endswith('.asm'):
             self.run([self.nasm, '-f', 'elf64', '-g', '-F', 'dwarf', '-MD', dep, '-o', out, src])
         else:
-            self.run([self.cc] + flags + ['-MMD', '-MF', dep, '-c', src, '-o', out])
+            self.run([self.cc] + flags + ['-MD', '-MF', dep, '-c', src, '-o', out])
         return True
 
     def compile_all(self):
@@ -139,6 +139,7 @@ def main():
             if srcs: progs.append((kind, os.path.basename(d.rstrip('/\\')), [b.obj(s.replace('\\', '/'), 'user', COMMON + USER) for s in srcs]))
     import libraries
     third = {n: [b.obj(s, 'third', libraries.FLAGS + fl) for s in src] for n, (_, _, src, fl) in libraries.LIBRARIES.items()} # of other projects; each becomes an archive, so programs take only what they call
+    third['c++'] = [b.obj(s, 'third', f) for s, f in libraries.cxx_sources()]
     import packages
     ports = {n: [b.obj(s, 'ports', COMMON + USER + f if own else libraries.FLAGS + f) for s, own, f in packages.sources(p)] for n, p in packages.PACKAGES.items()} # applications of others, see ports/
     b.compile_all()

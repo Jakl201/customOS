@@ -3,6 +3,9 @@
 #pragma once
 #include <sys/posix.h>
 #include <sys/uio.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef unsigned socklen_t;
 typedef unsigned short sa_family_t;
 struct sockaddr { sa_family_t sa_family; char sa_data[14]; };
@@ -54,3 +57,6 @@ int socket(int family, int kind, int protocol), connect(int fd, const struct soc
 ssize_t send(int fd, const void *b, size_t n, int flags), recv(int fd, void *b, size_t n, int flags);
 ssize_t sendto(int fd, const void *b, size_t n, int flags, const struct sockaddr *a, socklen_t an), recvfrom(int fd, void *b, size_t n, int flags, struct sockaddr *a, socklen_t *an);
 int setsockopt(int fd, int level, int name, const void *v, socklen_t n), getsockopt(int fd, int level, int name, void *v, socklen_t *n); /* SO_RCVTIMEO works; REUSEADDR, KEEPALIVE, BROADCAST and NODELAY describe what is so anyway */
+#ifdef __cplusplus
+}
+#endif

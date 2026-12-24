@@ -2,6 +2,9 @@
  * memory is never executable, and an application needs the permission "code" for PROT_EXEC. Pages behind the end of a file end the program. */
 #pragma once
 #include <sys/posix.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define PROT_NONE  0
 #define PROT_READ  1
 #define PROT_WRITE 2
@@ -29,3 +32,6 @@ void *mmap(void *at, size_t n, int prot, int flags, int fd, off_t from);
 int munmap(void *at, size_t n), mprotect(void *at, size_t n, int prot), msync(void *at, size_t n, int how), madvise(void *at, size_t n, int what);
 int memfd_create(const char *name, unsigned flags); /* a file without a name; the name is not kept anywhere */
 int shm_open(const char *name, int flags, mode_t mode), shm_unlink(const char *name);
+#ifdef __cplusplus
+}
+#endif

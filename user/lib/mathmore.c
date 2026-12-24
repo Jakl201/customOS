@@ -5,7 +5,7 @@ static u64 bits(double x) { u64 u; memcpy(&u, &x, 8); return u; }
 int __signbit(double x) { return (int)(bits(x) >> 63); }
 int __fpclass(double x) { u64 e = bits(x) >> 52 & 0x7FF, m = bits(x) << 12; return e == 0x7FF ? m ? FP_NAN : FP_INFINITE : e ? FP_NORMAL : m ? FP_SUBNORMAL : FP_ZERO; }
 double round(double x) { double t = trunc(x); return fabs(x - t) >= 0.5 ? t + copysign(1, x) : t; }
-double rint(double x) { double r = round(x); return fabs(x - trunc(x)) == 0.5 && fmod(r, 2) != 0 ? r - copysign(1, x) : copysign(r, x); }
+double rint(double x) { volatile double big = copysign(4503599627370496.0, x), t; if (!(fabs(x) < 4503599627370496.0)) return x; t = x + big; return copysign(t - big, x); } /* the way <fenv.h> says */
 double nearbyint(double x) { return rint(x); }
 long lround(double x) { return (long)round(x); }
 long lrint(double x) { return (long)rint(x); }

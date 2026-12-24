@@ -2,6 +2,9 @@
 #define XEV_STDIO_H
 #include <stddef.h>
 #include <stdarg.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define EOF (-1)
 #define BUFSIZ 4096
 #define FILENAME_MAX 512
@@ -18,6 +21,9 @@
 #endif
 typedef struct xev_file FILE;
 typedef long fpos_t;
+#define stdin stdin
+#define stdout stdout
+#define stderr stderr
 extern FILE *stdin, *stdout, *stderr; /* stdout is what printf of <xev.h> writes to as well */
 #ifdef __clang__
 #define XEV_FORMAT(a, b) __attribute__((format(printf, a, b)))
@@ -28,15 +34,16 @@ FILE *fopen(const char *path, const char *mode);
 FILE *fdopen(int fd, const char *mode);
 FILE *freopen(const char *path, const char *mode, FILE *f);
 FILE *tmpfile(void);
+FILE *fmemopen(void *b, size_t n, const char *mode), *open_memstream(char **b, size_t *n); /* a file in memory: of n bytes, or one that grows and that the program frees after fclose() */
 FILE *popen(const char *command, const char *mode); /* "r" or "w" */
 int pclose(FILE *f);
 int fclose(FILE *f), fflush(FILE *f), fileno(FILE *f), feof(FILE *f), ferror(FILE *f);
 void clearerr(FILE *f), rewind(FILE *f), setbuf(FILE *f, char *b), perror(const char *s);
 int setvbuf(FILE *f, char *b, int mode, size_t n);
 size_t fread(void *p, size_t size, size_t n, FILE *f), fwrite(const void *p, size_t size, size_t n, FILE *f);
-int fgetc(FILE *f), ungetc(int c, FILE *f), getchar(void), fputc(int c, FILE *f), putchar(int c), fputs(const char *s, FILE *f), puts(const char *s);
+int fgetc(FILE *f), ungetc(int c, FILE *f), getchar(void), fputc(int c, FILE *f), getc(FILE *f), putc(int c, FILE *f), putchar(int c), fputs(const char *s, FILE *f), puts(const char *s);
 #define getc(f) fgetc(f)
-void flockfile(FILE *f), funlockfile(FILE *f); /* one lock for all files; it counts for threads that ask for it, too */
+void flockfile(FILE *f), funlockfile(FILE *f); /* every file has a lock that all functions take; a thread can hold it for longer */
 int ftrylockfile(FILE *f), getc_unlocked(FILE *f), getchar_unlocked(void), putc_unlocked(int c, FILE *f), putchar_unlocked(int c);
 #define putc(c, f) fputc(c, f)
 char *fgets(char *s, int n, FILE *f);
@@ -58,3 +65,6 @@ int remove(const char *path);
 int rename(const char *from, const char *to);
 #endif
 char *tmpnam(char *s);
+#ifdef __cplusplus
+}
+#endif

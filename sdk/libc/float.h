@@ -3,6 +3,10 @@
 #define FLT_EVAL_METHOD 0
 #define FLT_ROUNDS 1
 #define DECIMAL_DIG 17
+#define FLT_HAS_SUBNORM 1
+#define DBL_HAS_SUBNORM 1
+#define LDBL_HAS_SUBNORM 1
+#define FLT_TRUE_MIN 1.40129846432481707e-45f
 #define FLT_MANT_DIG 24
 #define FLT_DIG 6
 #define FLT_DECIMAL_DIG 9
@@ -24,3 +28,15 @@
 #define DBL_MIN 2.22507385850720138e-308
 #define DBL_TRUE_MIN 4.94065645841246544e-324
 #define DBL_EPSILON 2.22044604925031308e-16
+/* a long double is a double: tools/xevcc.py compiles with -mlong-double-64, and xcc knows no other */
+#define LDBL_MANT_DIG DBL_MANT_DIG
+#define LDBL_DIG DBL_DIG
+#define LDBL_DECIMAL_DIG DBL_DECIMAL_DIG
+#define LDBL_MIN_EXP DBL_MIN_EXP
+#define LDBL_MAX_EXP DBL_MAX_EXP
+#define LDBL_MIN_10_EXP DBL_MIN_10_EXP
+#define LDBL_MAX_10_EXP DBL_MAX_10_EXP
+#define LDBL_MAX DBL_MAX
+#define LDBL_MIN DBL_MIN
+#define LDBL_TRUE_MIN DBL_TRUE_MIN
+#define LDBL_EPSILON DBL_EPSILON

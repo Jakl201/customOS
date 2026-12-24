@@ -1,5 +1,9 @@
 #pragma once
 #include <stddef.h>
+#include <locale.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 #define RAND_MAX 2147483647
@@ -13,7 +17,8 @@ void free(void *p);
 __attribute__((noreturn)) void exit(int code);
 __attribute__((noreturn)) void _Exit(int code);
 __attribute__((noreturn)) void abort(void);
-int atexit(void (*f)(void));
+int atexit(void (*f)(void)), at_quick_exit(void (*f)(void));
+__attribute__((noreturn)) void quick_exit(int code);
 char *getenv(const char *name);
 int setenv(const char *name, const char *value, int replace), unsetenv(const char *name), putenv(char *s);
 int system(const char *command); /* /bin/sh -c command */
@@ -22,6 +27,7 @@ long atol(const char *s);
 long long atoll(const char *s);
 double atof(const char *s), strtod(const char *s, char **end);
 float strtof(const char *s, char **end);
+long double strtold(const char *s, char **end); /* here a long double is a double */
 long strtol(const char *s, char **end, int base);
 long long strtoll(const char *s, char **end, int base);
 unsigned long strtoul(const char *s, char **end, int base);
@@ -44,3 +50,9 @@ int mkstemp(char *pattern);
 char *mkdtemp(char *pattern);
 int mblen(const char *s, size_t n), mbtowc(wchar_t *c, const char *s, size_t n), wctomb(char *s, wchar_t c); /* UTF-8 */
 size_t mbstowcs(wchar_t *to, const char *s, size_t n), wcstombs(char *to, const wchar_t *s, size_t n);
+double strtod_l(const char *s, char **end, locale_t l);
+float strtof_l(const char *s, char **end, locale_t l);
+long double strtold_l(const char *s, char **end, locale_t l);
+#ifdef __cplusplus
+}
+#endif

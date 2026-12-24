@@ -39,7 +39,16 @@
 #define ENOSYS 38
 #define ENOTEMPTY 39
 #define ELOOP 40
+#define ENOMSG 42
+#define EIDRM 43
+#define ENOSTR 60
+#define ENODATA 61
+#define ETIME 62
+#define ENOSR 63
+#define ENOLINK 67
 #define EPROTO 71
+#define EMULTIHOP 72
+#define EBADMSG 74
 #define EOVERFLOW 75
 #define EILSEQ 84
 #define ENOTSOCK 88
@@ -54,6 +63,7 @@
 #define EADDRNOTAVAIL 99
 #define ENETDOWN 100
 #define ENETUNREACH 101
+#define ENETRESET 102
 #define ECONNABORTED 103
 #define ECONNRESET 104
 #define ENOBUFS 105
@@ -64,6 +74,10 @@
 #define EHOSTUNREACH 113
 #define EALREADY 114
 #define EINPROGRESS 115
+#define ESTALE 116
+#define EDQUOT 122
 #define ECANCELED 125
+#define EOWNERDEAD 130
+#define ENOTRECOVERABLE 131
 #define EWOULDBLOCK EAGAIN
 #define ENOTSUP EOPNOTSUPP

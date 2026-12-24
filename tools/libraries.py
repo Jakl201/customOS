@@ -4,7 +4,7 @@ import glob, os, re
 T = 'third_party'
 C = '-I%s/config' % T
 Z = '-I%s/zlib' % T
-FLAGS = '-target x86_64-unknown-none-elf -std=gnu17 -O2 -w -nostdlibinc -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -ffunction-sections -fdata-sections -D__xevyron__=1 -DXEV_USER -Isdk/libc -Iinclude'.split()
+FLAGS = '-target x86_64-unknown-none-elf -std=gnu17 -O2 -w -nostdlibinc -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -mlong-double-64 -ffunction-sections -fdata-sections -D__xevyron__=1 -DXEV_USER -Isdk/libc -Iinclude'.split()
 FT = 'autofit/autofit base/ftbase base/ftbbox base/ftbdf base/ftbitmap base/ftcid base/ftdebug base/ftfstype base/ftgasp base/ftglyph base/ftinit base/ftmm base/ftstroke base/ftsynth base/ftsystem base/fttype1 bdf/bdf bzip2/ftbzip2 cff/cff gzip/ftgzip lzw/ftlzw pcf/pcf psaux/psaux pshinter/pshinter psnames/psnames raster/raster sdf/sdf sfnt/sfnt smooth/smooth svg/svg truetype/truetype type1/type1'
 
 def jpeg():
@@ -21,6 +21,30 @@ LIBRARIES = {
     'picture': (0x18000000, ['z', 'png', 'jpeg'], ['user/lib/picture/picture.c'], ['-fno-builtin', '-Iuser/lib', '-Iuser/lib/picture', C, Z, '-I%s/libpng' % T, '-I%s/libjpeg-turbo/src' % T]),
 }
 
+# ---- C++: libunwind, libc++abi and libc++ of LLVM, together in one archive. xcc knows only C, so they are for tools/xevcc.py ----
+L = T + '/llvm'
+CXX_BASE = [f for f in FLAGS if f not in ('-std=gnu17', '-w', '-Isdk/libc', '-Iinclude', '-O2')]
+def cxx_flags(root=''):
+    """For every C++ source: the headers of the library before those of C, which do not know that they are read as C++."""
+    inc = [x for d in ('/config/llvm', '/llvm/libcxx/include', '/llvm/libcxxabi/include', '/llvm/libunwind/include') for x in ('-isystem', root + T + d)]
+    return ['-nostdinc++'] + inc + ['-idirafter', root + 'sdk/libc', '-idirafter', root + 'include'] + ['-fexceptions', '-frtti', '-faligned-allocation', '-fasynchronous-unwind-tables']
+def cxx_sources():
+    """What the CMakeLists.txt of the three projects name, for a system with threads, files and locales."""
+    def named(path, *lists):
+        text = open(path, encoding='utf-8').read()
+        return [f for l in lists for f in re.search(l + r'\s([^)]*)\)', text)[1].split() if f.endswith(('.cpp', '.c', '.S'))]
+    A = '(?s)%s.*?list\\(APPEND LIBCXX_SOURCES'
+    cxx = named(L + '/libcxx/src/CMakeLists.txt', r'set\(LIBCXX_SOURCES', *[A % (r'if \(LIBCXX_ENABLE_%s\)' % n) for n in ('THREADS', 'RANDOM_DEVICE', 'LOCALIZATION', 'FILESYSTEM', 'NEW_DELETE_DEFINITIONS')])
+    abi = named(L + '/libcxxabi/src/CMakeLists.txt', r'set\(LIBCXXABI_SOURCES') + ['cxa_exception.cpp', 'cxa_personality.cpp']
+    lib = ['-O2', '-w', '-DNDEBUG', '-std=c++26', '-fvisibility=hidden', '-I%s/libcxx/src' % L] + cxx_flags()
+    out = [('%s/libcxx/src/%s' % (L, f), lib + ['-D_LIBCPP_BUILDING_LIBRARY', '-DLIBCXX_BUILDING_LIBCXXABI', '-DLIBC_NAMESPACE=__llvm_libc_common_utils', '-I%s/libc' % L]) for f in cxx if f != 'atomic.cpp']
+    out += [(T + '/config/llvm/futex/atomic.cpp', ['-I%s/config/llvm/futex' % T] + out[0][1])]
+    out += [('%s/libcxxabi/src/%s' % (L, f), lib + ['-D_LIBCXXABI_BUILDING_LIBRARY', '-D_LIBCPP_BUILDING_LIBRARY']) for f in abi] # __cxa_thread_atexit is in user/lib/pthread.c
+    under = ['-O2', '-w', '-DNDEBUG', '-D_LIBUNWIND_IS_BAREMETAL', '-funwind-tables', '-I%s/libunwind/include' % L]
+    out += [(L + '/libunwind/src/libunwind.cpp', under + ['-std=c++17', '-fno-exceptions', '-fno-rtti', '-idirafter', 'sdk/libc', '-idirafter', 'include'])]
+    out += [('%s/libunwind/src/%s' % (L, f), under + ['-std=c99', '-fexceptions', '-Isdk/libc', '-Iinclude']) for f in ('UnwindLevel1.c', 'UnwindLevel1-gcc-ext.c')]
+    return [(s, CXX_BASE + f) for s, f in out + [('%s/libunwind/src/%s' % (L, f), under) for f in ('UnwindRegistersRestore.S', 'UnwindRegistersSave.S')]]
+
 def headers():
     """What developers include -> where it is here."""
     h = {n: '%s/zlib/%s' % (T, n) for n in ('zlib.h', 'zconf.h')}
@@ -33,5 +57,5 @@ def headers():
     h['freetype/config/ftmodule.h'] = T + '/config/ftmodule.h'
     return h
 
-LICENSES = {'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README', 'iwlwifi.txt': T + '/iwlwifi/LICENCE.iwlwifi_firmware'}
+LICENSES = {'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'llvm.txt': T + '/llvm/libcxx/LICENSE.TXT', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README', 'iwlwifi.txt': T + '/iwlwifi/LICENCE.iwlwifi_firmware'}
 FIRMWARE = [T + '/iwlwifi/iwlwifi-cc-a0-77.ucode'] # programs for chips, in /sys/firmware

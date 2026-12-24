@@ -137,6 +137,8 @@ int e = volume_eject(v[0].path, false); /* writes everything first. -EBUSY: a fi
 
 `volumes_get` lists all of them, also those that are not open. A stick may be pulled out at any time: then every call for a file on it returns `-EIO`. Names there follow the rules of FAT and exFAT: no `" * / : < > ? \ |`, and capital letters make no difference.
 
+`SYS_utime` with a path and seconds since 1970, or `UTIME_NOW_`, sets when a file was changed. The POSIX headers have `utimensat` and `futimens` for this.
+
 ## Programs
 
 ```c

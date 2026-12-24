@@ -121,6 +121,7 @@ static void field(struct out *o, const struct form *f, const char *pre, const ch
     if (f->left) pad(o, ' ', fill);
 }
 #if defined(XEV_USER) && !defined(XEV_MODEL)
+int utf8_put(char *out, u32 cp);
 /* float_digits gives all digits of the number, so what is rounded here is rounded once, to the even neighbour when it is exactly between two. */
 static int round_digits(char *d, int n, int keep, int *point) {
     if (keep >= n) return n;
@@ -226,8 +227,29 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
         u64 v;
         u32 base = 10;
         switch (*fmt) {
+#if defined(XEV_USER) && !defined(XEV_MODEL)
+        case 'S': size = 8; /* fallthrough */
+        case 's': case 'c':
+            if (size == 8) { /* characters of 32 bits; a precision counts bytes and cuts none in half */
+                wchar_t one[2] = {0};
+                const wchar_t *w = one;
+                if (*fmt == 'c') one[0] = va_arg(ap, wchar_t); else if (!(w = va_arg(ap, const wchar_t *))) w = L"(null)";
+                char u[4];
+                int len = 0;
+                const wchar_t *end = w;
+                for (int k; *end || (*fmt == 'c' && end == one); end++, len += k) { k = utf8_put(u, (u32)*end); if (*fmt != 'c' && f.prec >= 0 && len + k > f.prec) break; }
+                if (!f.left) pad(&o, ' ', f.width - len);
+                for (; w < end; w++) { int k = utf8_put(u, (u32)*w); for (int i = 0; i < k; i++) put(&o, u[i]); }
+                if (f.left) pad(&o, ' ', f.width - len);
+                continue;
+            }
+            if (*fmt == 's') goto text;
+            c = (char)va_arg(ap, int); f.zero = false; field(&o, &f, "", &c, 1, 0); continue;
+        text: {
+#else
         case 'c': c = (char)va_arg(ap, int); f.zero = false; field(&o, &f, "", &c, 1, 0); continue;
         case 's': {
+#endif
             const char *s = va_arg(ap, const char *);
             if (!s) s = "(null)";
             f.zero = false;

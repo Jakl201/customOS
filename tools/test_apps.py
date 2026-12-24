@@ -39,6 +39,9 @@ def apps_rights(t):
     out = sh('cp /home/s2 /home/letter2; xpkg run t.sh2 /home/letter2'); t.ok('what it starts may not read more than it does', no(out) and 'my diary' not in out and 'my letter' not in out, out)
     for l in ('#include <stdio.h>', '#include <sys/mman.h>', 'int main(void) { unsigned char *p = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); *p = 0xC3; if (mprotect(p, 4096, PROT_READ | PROT_EXEC)) { perror("no code"); return 1; } ((void (*)(void))p)(); puts("its code ran"); return 0; }'): sh("echo '%s' >> /tmp/code.c" % l)
     for id, conf in (('t.code', 'permissions=files,network,sound,programs'), ('t.code2', 'permissions=code')): make(v, id, '/bin/true', conf); sh('xcc /tmp/code.c -o /tmp/%s/run' % id); out = sh('xpkg run /tmp/' + id); t.ok('without "code" it runs none that it made itself' if id == 't.code' else 'with it, it may', no(out) and 'its code ran' not in out if id == 't.code' else 'its code ran' in out, out)
+    own = ('#include <fcntl.h>', '#include <stdio.h>', '#include <sys/stat.h>', '#include <time.h>', 'static int change(const char *p) { struct timespec t[2] = {{1, 0}, {1, 0}}; int fd = open(p, O_RDONLY); return fd < 0 ? 9 : !fchmod(fd, 0777) + 2 * !futimens(fd, t); }', 'int main(int n, char **a) { mkdir("/home/.apps/t.own/f", 0700); printf("home %d, letter %d, own %d\\n", change("/home"), change(a[1]), change("/home/.apps/t.own/f")); return 0; }')
+    for l in own: sh("echo '%s' >> /tmp/own.c" % l)
+    make(v, 't.own', '/bin/true', ''); out = sh('xcc /tmp/own.c -o /tmp/t.own/run && xpkg build /tmp/t.own /tmp/p.xvapp; xpkg install /tmp/p.xvapp; xpkg run t.own /home/letter'); t.ok('what it can only read keeps its rights and its time, also through an open file', 'home 0, letter 0, own 3' in out, out)
     srv.shutdown()
 
 @group(90)

@@ -211,7 +211,7 @@ static bool wide_sub(struct wide *a, const struct wide *b) { /* a -= b, if a is 
     while (a->n && !a->p[a->n - 1]) a->n--;
     return true;
 }
-static double nearest(const char *s, int digits, int e10) { /* digits (a '.' among them is skipped) * 10^e10, rounded to the nearest fraction there is */
+static double nearest(const char *s, int digits, int e10, bool more, int bits, int least) { /* digits (a '.' among them is skipped; more: others follow) * 10^e10, rounded once to the nearest fraction of so many bits, the last of them not below 2^least */
     static struct mutex busy;
     static struct wide a, b;
     u64 q = 0;
@@ -223,7 +223,7 @@ static double nearest(const char *s, int digits, int e10) { /* digits (a '.' amo
     for (int i = 0; i > e10; i--) wide_mul(&b, 10, 0);
     int e = wide_bits(&a) - wide_bits(&b) - 54; /* so the quotient has 54 or 55 bits */
     if (a.n) {
-        if (e < -1075) e = -1075; /* the smallest fractions have fewer */
+        if (e < least - 1) e = least - 1; /* the smallest fractions have fewer */
         if (e > 0) wide_up(&b, e); else wide_up(&a, -e);
         int k = MAX(wide_bits(&a) - wide_bits(&b), 0);
         wide_up(&b, k);
@@ -236,14 +236,15 @@ static double nearest(const char *s, int digits, int e10) { /* digits (a '.' amo
             while (b.n && !b.p[b.n - 1]) b.n--;
         }
     }
-    bool rest = a.n;
+    bool rest = a.n || more;
     mutex_unlock(&busy);
-    int cut = MAX(64 - __builtin_clzll(q | 1) - 53, -1074 - e);
+    int cut = MAX(64 - __builtin_clzll(q | 1) - bits, least - e);
     if (cut > 0) { u64 low = q & ((1ull << cut) - 1), half = 1ull << (cut - 1); q >>= cut; e += cut; if (low > half || (low == half && (rest || (q & 1)))) q++; }
     if (!q) return 0;
+    while (!(q >> 52) && e > -1074) { q <<= 1; e--; }
     if (q >> 53) { q >>= 1; e++; }
-    u64 bits = e > 971 ? 0x7FFull << 52 : q >> 52 ? (u64)(e + 1075) << 52 | (q & ~(1ull << 52)) : q;
-    memcpy(&v, &bits, 8);
+    u64 b64 = e > 971 ? 0x7FFull << 52 : q >> 52 ? (u64)(e + 1075) << 52 | (q & ~(1ull << 52)) : q;
+    memcpy(&v, &b64, 8);
     return v;
 }
 int float_digits(double v, char *d, int *point) {
@@ -264,7 +265,7 @@ int float_digits(double v, char *d, int *point) {
     while (zeros < n && d[n - 1 - zeros] == '0') zeros++;
     return n - zeros;
 }
-static double hexadecimal(const char *s, const char **end) { /* behind 0x */
+static double hexadecimal(const char *s, const char **end, int bits, int least, bool *range) { /* behind 0x */
     u64 m = 0;
     int e = 0;
     bool point = false, rest = false;
@@ -277,33 +278,43 @@ static double hexadecimal(const char *s, const char **end) { /* behind 0x */
     if ((*s | 32) == 'p' && (isdigit(s[1]) || ((s[1] == '-' || s[1] == '+') && isdigit(s[2])))) { char *x; e += (int)CLAMP(strtol(s + 1, &x, 10), -5000, 5000); s = x; }
     *end = s;
     if (!m) return 0;
-    int cut = MAX(64 - __builtin_clzll(m) - 53, -1074 - e);
-    if (cut > 63) return 0;
+    int cut = MAX(64 - __builtin_clzll(m) - bits, least - e);
+    if (cut > 63) { *range = true; return 0; }
     if (cut > 0) { u64 low = m & ((1ull << cut) - 1), half = 1ull << (cut - 1); m >>= cut; e += cut; if (low > half || (low == half && (rest || (m & 1)))) m++; }
-    return ldexp((double)m, e);
+    double r = ldexp((double)m, e);
+    *range = !r || r - r != 0;
+    return r;
 }
-double strtod(const char *s, char **end) {
-    while (isspace(*s)) s++;
+static double number(const char *s, char **end, int bits, int least, bool *range) { /* range: the number has a value, but it is too large or too small */
     const char *st = s;
+    while (isspace((u8)*s)) s++;
     bool neg = *s == '-', point = false, any = false;
     if (*s == '-' || *s == '+') s++;
-    if (s[0] == '0' && (s[1] | 32) == 'x' && (isdigit(s[2]) || ((s[2] | 32) >= 'a' && (s[2] | 32) <= 'f') || (s[2] == '.' && s[3]))) { const char *x; double h = hexadecimal(s + 2, &x); if (end) *end = (char *)x; return neg ? -h : h; }
+    if (s[0] == '0' && (s[1] | 32) == 'x' && (isdigit(s[2]) || ((s[2] | 32) >= 'a' && (s[2] | 32) <= 'f') || (s[2] == '.' && s[3]))) { const char *x; double h = hexadecimal(s + 2, &x, bits, least, range); if (end) *end = (char *)x; return neg ? -h : h; }
     if (!strncasecmp(s, "inf", 3)) { if (end) *end = (char *)s + (strncasecmp(s + 3, "inity", 5) ? 3 : 8); return neg ? -(double)INFINITY : (double)INFINITY; }
     if (!strncasecmp(s, "nan", 3)) { if (end) *end = (char *)s + 3; return NAN; }
     while (*s == '0') { s++; any = true; }
     const char *from = s;
     u64 v = 0;
     int n = 0, e = 0; /* n: digits that count */
+    bool more = false;
     for (; isdigit(*s) || (*s == '.' && !point); s++) {
         if (*s == '.') { point = true; continue; }
         any = true;
-        if (n < 700) { if (n < 18) v = v * 10 + (u64)(*s - '0'); n++; if (point) e--; } else if (!point) e++;
+        if (!n && *s == '0') { if (point) e--; from = s + 1; continue; } /* zeros in front do not count */
+        if (n < 800) { if (n < 18) v = v * 10 + (u64)(*s - '0'); n++; if (point) e--; } else { more |= *s != '0'; if (!point) e++; }
     }
     if (!any) { if (end) *end = (char *)st; return 0; }
     if ((*s | 32) == 'e' && (isdigit(s[1]) || ((s[1] == '-' || s[1] == '+') && isdigit(s[2])))) { char *x; long k = strtol(s + 1, &x, 10); e += (int)MAX(MIN(k, 5000), -5000); s = x; }
     if (end) *end = (char *)s;
     static const double tens[] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
-    double r = !v && n < 18 ? 0 : n <= 15 && e >= 0 && e <= 22 ? (double)v * tens[e] : n <= 15 && e < 0 && e >= -22 ? (double)v / tens[-e] /* exact numbers, rounded once */
-        : e + n > 310 ? (double)INFINITY : e + n < -326 ? 0 : nearest(from, n, e);
+    double r = !v && n < 18 ? 0 : bits == 53 && n <= 15 && e >= 0 && e <= 22 ? (double)v * tens[e] : bits == 53 && n <= 15 && e < 0 && e >= -22 ? (double)v / tens[-e] /* exact numbers, rounded once */
+        : e + n > 310 ? (double)INFINITY : e + n < -326 ? 0 : nearest(from, n, e, more, bits, least);
+    for (int i = 0, k = 0; !r && k < n; i++) if (from[i] != '.') { *range |= from[i] != '0'; k++; }
+    *range |= r - r != 0;
     return neg ? -r : r;
 }
+extern int *__errno(void);
+#define OUT_OF_RANGE if (range) *__errno() = ERANGE
+double strtod(const char *s, char **end) { bool range = false; double r = number(s, end, 53, -1074, &range); OUT_OF_RANGE; return r; }
+float strtof(const char *s, char **end) { bool range = false; double d = number(s, end, 24, -149, &range); float r = (float)d; range |= d - d == 0 && r - r != 0; OUT_OF_RANGE; return r; }

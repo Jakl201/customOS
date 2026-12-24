@@ -1111,6 +1111,14 @@ static ssize_t f_write(struct inode *i, const void *buf, size_t len, u64 off) {
     if (v->ndirty > CACHE_MAX / 2 && (v->old ? save_all(v) || give_back(v) : write_all(v))) return -EIO;
     return done ? (ssize_t)done : -EIO;
 }
+static int f_utime(struct inode *i, i64 t) {
+    struct node *n = i->priv;
+    if (n->readonly) return -EPERM;
+    i->mtime = t;
+    n->changed = true;
+    ((struct vol *)i->fs->priv)->last_change = now_ns();
+    return 0;
+}
 static int f_truncate(struct inode *i, u64 size) {
     struct vol *v = vol(i);
     struct node *n = i->priv;
@@ -1233,7 +1241,7 @@ static void f_release(struct fs *fs) {
 }
 static const struct fs_ops fat_ops = {
     .lookup = f_lookup, .create = f_create, .chown = f_chown, .unlink = f_unlink, .rename = f_rename, .read = f_read, .write = f_write,
-    .truncate = f_truncate, .readdir = f_readdir, .sync = f_sync, .statfs = f_statfs, .evict = f_evict, .release = f_release,
+    .truncate = f_truncate, .utime = f_utime, .readdir = f_readdir, .sync = f_sync, .statfs = f_statfs, .evict = f_evict, .release = f_release,
 };
 
 static void empty_cache(struct vol *v) { /* nothing in it has been changed */

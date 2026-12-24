@@ -7,7 +7,6 @@
 #include <ctype.h>
 #include <time.h>
 #include <signal.h>
-#include <locale.h>
 #include <inttypes.h>
 #include <libgen.h>
 #include <limits.h>
@@ -42,6 +41,9 @@ void *mempcpy(void *d, const void *s, size_t n) { return (char *)memcpy(d, s, n)
 int strcoll(const char *a, const char *b) { return strcmp(a, b); }
 size_t strxfrm(char *d, const char *s, size_t n) { return strlcpy(d, s, n); }
 int strerror_r(int e, char *s, size_t n) { strlcpy(s, strerror(e), n); return 0; }
+char *index(const char *s, int c) { return strchr(s, c); }
+char *rindex(const char *s, int c) { return strrchr(s, c); }
+void bzero(void *p, size_t n) { memset(p, 0, n); }
 int ffs(int x) { return x ? __builtin_ctz((unsigned)x) + 1 : 0; }
 char *basename(char *p) { if (!p || !*p) return (char *)"."; for (size_t n = strlen(p); n > 1 && p[n - 1] == '/';) p[--n] = 0; char *s = strrchr(p, '/'); return s && s[1] ? s + 1 : p; }
 char *dirname(char *p) { if (!p) return (char *)"."; for (size_t n = strlen(p); n > 1 && p[n - 1] == '/';) p[--n] = 0; char *s = strrchr(p, '/'); if (!s) return (char *)"."; while (s > p && s[-1] == '/') s--; s[s == p] = 0; return p; }
@@ -86,7 +88,9 @@ uintmax_t strtoumax(const char *s, char **end, int base) { return strtoull(s, en
 long atol(const char *s) { return strtol(s, NULL, 10); }
 long long atoll(const char *s) { return strtoll(s, NULL, 10); }
 double atof(const char *s) { return strtod(s, NULL); }
-float strtof(const char *s, char **end) { return (float)strtod(s, end); }
+long double strtold(const char *s, char **end) { return strtod(s, end); }
+intmax_t imaxabs(intmax_t x) { return x < 0 ? -x : x; }
+imaxdiv_t imaxdiv(intmax_t a, intmax_t b) { return (imaxdiv_t){a / b, a % b}; }
 int abs(int x) { return x < 0 ? -x : x; }
 long labs(long x) { return x < 0 ? -x : x; }
 long long llabs(long long x) { return x < 0 ? -x : x; }
@@ -168,9 +172,6 @@ int mblen(const char *s, size_t n) { return mbtowc(NULL, s, n); }
 int wctomb(char *s, wchar_t c) { return s ? utf8_put(s, (u32)c) : 0; }
 size_t mbstowcs(wchar_t *to, const char *s, size_t n) { size_t k = 0; for (;; k++) { wchar_t c; if (to && k == n) return k; int l = mbtowc(&c, s, 4); if (l < 0) return (size_t)-1; if (to) to[k] = c; if (!l) return k; s += l; } }
 size_t wcstombs(char *to, const wchar_t *s, size_t n) { size_t k = 0; for (;; s++) { char b[4]; if (!*s) { if (to && k < n) to[k] = 0; return k; } int l = utf8_put(b, (u32)*s); if (to) { if (k + (size_t)l > n) return k; memcpy(to + k, b, (size_t)l); } k += (size_t)l; } }
-static char empty_[1];
-char *setlocale(int category, const char *name) { return !name || !*name || !strcmp(name, "C") || !strcmp(name, "POSIX") ? (char *)"C" : NULL; }
-struct lconv *localeconv(void) { static struct lconv l = {(char *)".", empty_, empty_, empty_, empty_}; return &l; }
 
 /* ---- signals: only those a program sends to itself ---- */
 static sighandler_t handlers[NSIG];
@@ -208,7 +209,15 @@ clock_t clock(void) {
     return (clock_t)(t / 1000);
 }
 int nanosleep(const struct timespec *t, struct timespec *rest) { if (t->tv_sec < 0 || t->tv_nsec < 0 || t->tv_nsec > 999999999) { errno = EINVAL; return -1; } SC(sleep, t->tv_sec * 1000000000 + t->tv_nsec); if (rest) *rest = (struct timespec){0, 0}; return 0; }
-int clock_gettime(clockid_t which, struct timespec *t) { if (which == CLOCK_REALTIME) *t = (struct timespec){time_now(), 0}; else { u64 n = clock_ns(); *t = (struct timespec){(time_t)(n / 1000000000), (long)(n % 1000000000)}; } return 0; }
+int clock_gettime(clockid_t which, struct timespec *t) {
+    if (which == CLOCK_PROCESS_CPUTIME_ID) { long us = clock(); *t = (struct timespec){us / 1000000, us % 1000000 * 1000}; return 0; }
+    if (which != CLOCK_REALTIME && which != CLOCK_MONOTONIC) { errno = EINVAL; return -1; }
+    i64 n = SC(clock, which == CLOCK_REALTIME ? CLOCK_REALTIME_NS : CLOCK_MONOTONIC);
+    *t = (struct timespec){n / 1000000000, n % 1000000000};
+    return 0;
+}
+int clock_getres(clockid_t which, struct timespec *t) { if (which < CLOCK_MONOTONIC || which > CLOCK_PROCESS_CPUTIME_ID) { errno = EINVAL; return -1; } if (t) *t = (struct timespec){0, which == CLOCK_PROCESS_CPUTIME_ID ? 1000 : 1}; return 0; }
+int timespec_get(struct timespec *t, int base) { return base == TIME_UTC && !clock_gettime(CLOCK_REALTIME, t) ? base : 0; }
 static long days(long y, int m) { /* from 1970 to the first day of month 0..11 */
     y += m / 12; m %= 12;
     if (m < 0) { m += 12; y--; }
@@ -224,6 +233,7 @@ struct tm *gmtime_r(const time_t *t, struct tm *o) {
 }
 struct tm *localtime_r(const time_t *t, struct tm *o) { bool summer; int off = timezone_offset_at(*t, &summer); time_t l = *t + off; gmtime_r(&l, o); o->tm_isdst = summer; o->tm_gmtoff = off; return o; }
 struct tm *gmtime(const time_t *t) { static struct tm o; return gmtime_r(t, &o); }
+void tzset(void) {}
 struct tm *localtime(const time_t *t) { static struct tm o; return localtime_r(t, &o); }
 time_t timegm(struct tm *t) { time_t v = ((days(t->tm_year + 1900l, t->tm_mon) + t->tm_mday - 1) * 24 + t->tm_hour) * 3600 + t->tm_min * 60l + t->tm_sec; gmtime_r(&v, t); return v; }
 time_t mktime(struct tm *t) {

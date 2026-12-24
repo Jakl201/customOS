@@ -118,6 +118,7 @@ u64 now_ns(void) { /* never goes back, not even by the few nanoseconds that rema
 }
 u64 tsc_mhz(void) { return tsc_hz / 1000000; }
 i64 realtime(void) { return epoch0 + (i64)(now_ns() / 1000000000); }
+i64 realtime_ns(void) { return epoch0 * 1000000000 + (i64)now_ns(); }
 void udelay(u64 us) { u64 end = now_ns() + us * 1000; while (now_ns() < end) cpu_relax(); }
 
 static u8 cmos(u8 r) { outb(0x70, r | 0x80); return inb(0x71); }

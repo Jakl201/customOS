@@ -9,15 +9,18 @@ The files here are exactly those of the released archives. What Xevyron OS does 
 | [libjpeg-turbo](https://libjpeg-turbo.org) | 3.2.2 | `libjpeg-turbo-3.2.2.tar.gz` | `6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a` | [IJG](libjpeg-turbo/README.ijg) and [BSD](libjpeg-turbo/LICENSE.md) |
 | [FreeType](https://freetype.org) | 2.15.0 | `freetype-2.15.0.tar.xz` | `93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5` | [FreeType License](freetype/docs/FTL.TXT) |
 | [Program for Intel's Wi-Fi chip AX200](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git) | `iwlwifi-cc-a0-77.ucode`, release/core74::3cda2a2c | the file itself | `19db22bb74427b2be3490ea3dcd19f1a4f1821233c9bfdec822be5a10cf8d335` | [Intel, binary form only](iwlwifi/LICENCE.iwlwifi_firmware) |
+| [libc++, libc++abi, libunwind](https://libcxx.llvm.org), with some headers of LLVM's libc | 23.1.2 | commit `85ac560262434c9ccfc0c183ec22d4138ed647fb` of [llvm-project](https://github.com/llvm/llvm-project), fetched with Git | checked by Git | [Apache 2.0 with LLVM exceptions](llvm/libcxx/LICENSE.TXT) |
 | [Lua](https://www.lua.org) | 5.5.1 | `lua-5.5.1.tar.gz` | `1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce` | [MIT](lua/doc/readme.html) |
 | [doomgeneric](https://github.com/ozkl/doomgeneric) | commit `e257a09` | archive of this commit from GitHub | `26f8f60daa6c6e4d3c01e5eac9fb700d592dede803d13ac848154ff356b2a2e7` | [GPL 2](doomgeneric/LICENSE) |
 | [Freedoom](https://freedoom.github.io) | 0.13.0 | `freedoom-0.13.0.zip` | `3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59` | [BSD](freedoom/COPYING.txt) |
 
 FreeType offers a choice between two licences; Xevyron OS uses the FreeType License. The checksums of zlib, libpng, libjpeg-turbo and Lua were compared with those the projects publish. For FreeType the archives of two official servers were the same; its signature was not checked. That of Freedoom is the one in the checksum file of the project; its signature was not checked either. doomgeneric has no releases and publishes no checksums.
 
-The first four are part of the system, and so is the program for the Wi-Fi chip. Lua, doomgeneric and Freedoom are not: they are in the packages `Lua.xvapp` and `Freedoom.xvapp`, which the user installs or does not.
+The first four are part of the system, and so is the program for the Wi-Fi chip. The library of C++ is not in the system; it becomes part of programs that `tools/xevcc.py` makes. Lua, doomgeneric and Freedoom are not: they are in the packages `Lua.xvapp` and `Freedoom.xvapp`, which the user installs or does not.
 
-`config` holds five small files that the build systems of the projects would generate: `pnglibconf.h` is the ready-made one of libpng, the three for libjpeg-turbo and `ftmodule.h` were written after the templates of the projects.
+`config/llvm` replaces what the build system of LLVM would generate (`__config_site`, `__assertion_handler`), says that waiting for an atomic variable uses a number of 32 bits, and gives `atomic.cpp` the two headers of Linux it asks for, with the calls of Xevyron OS behind them. Of LLVM only the folders `include` and `src` of the three libraries are here, and those files of `libc` that `<charconv>` uses. The tests of LLVM are not included; they were run once for version 0.11, see `DEVELOPMENT_LOG.md`.
+
+The rest of `config` are five small files that the build systems of the projects would generate: `pnglibconf.h` is the ready-made one of libpng, the three for libjpeg-turbo and `ftmodule.h` were written after the templates of the projects.
 
 The pictures and fonts in `libpng/contrib`, `libjpeg-turbo/testimages` and `freetype/tests` are only for the tests and do not get into the system.
 

@@ -204,6 +204,7 @@ void file_put(struct file *f) {
         inode_put(f->inode);
         fs_unlock(fs);
     }
+    if (f->path) kfree(f->path);
     kfree(f);
 }
 
@@ -239,6 +240,7 @@ int vfs_open(const char *given, u32 flags, struct file **out) {
         if (!e && wr && i->own.mode & S_SETUID && i->type == FT_FILE) { struct owner o = i->own; o.mode &= ~(u32)S_SETUID; e = fs->ops->chown(i, &o); } /* it is not the same program any more */
         struct file *f = e ? NULL : file_new(i->type, flags, i->type == FT_CHAR ? i->dev : NULL, i->priv);
         if (!e && !f) e = -ENOMEM;
+        if (!e && i->type == FT_DIR) { if (!(f->path = kstrdup(given))) { kfree(f); e = -ENOMEM; } }
         if (e) inode_put(i);
         else { f->inode = i; *out = f; }
     }
@@ -450,6 +452,20 @@ int vfs_sync(void) {
     return r;
 }
 /* Only the owner decides who may use a file, and only the system gives it to somebody else. */
+static int change_owner(struct inode *i, u32 uid, u32 gid, u32 mode) {
+    struct owner o = {uid == ~0u ? i->own.uid : uid, gid == ~0u ? i->own.gid : gid, mode == ~0u ? i->own.mode : mode & 07777};
+    if (!is_system() && (i->own.uid != self()->cred.uid || o.uid != i->own.uid || (o.gid != i->own.gid && o.gid != self()->cred.gid) || o.mode & S_SETUID)) return -EPERM;
+    if (!i->fs->ops->chown) return -EROFS;
+    if (uid != ~0u && mode == ~0u) o.mode &= ~(u32)S_SETUID;
+    int e = i->fs->ops->chown(i, &o);
+    if (!e) i->own = o;
+    return e;
+}
+#define LAST_TIME 253402300799ll /* the end of the year 9999 */
+static int change_time(struct inode *i, i64 t, bool now) { /* whoever may write can say "now", only the owner another time */
+    if (!is_system() && i->own.uid != self()->cred.uid && !(now && may(i, S_IW))) return now ? -EACCES : -EPERM;
+    return i->fs->ops->utime ? i->fs->ops->utime(i, t) : -EROFS;
+}
 int vfs_chown(const char *given, u32 uid, u32 gid, u32 mode) {
     const char *rest;
     char path[PATH_MAX];
@@ -460,14 +476,62 @@ int vfs_chown(const char *given, u32 uid, u32 gid, u32 mode) {
     struct inode *i;
     fs_lock(fs);
     if (!(e = walk(fs, rest, &i, NULL))) {
-        struct owner o = {uid == ~0u ? i->own.uid : uid, gid == ~0u ? i->own.gid : gid, mode == ~0u ? i->own.mode : mode & 07777};
-        if (!is_system() && (i->own.uid != self()->cred.uid || o.uid != i->own.uid || (o.gid != i->own.gid && o.gid != self()->cred.gid) || o.mode & S_SETUID)) e = -EPERM;
-        else if (!fs->ops->chown) e = -EROFS;
-        else { if (uid != ~0u && mode == ~0u) o.mode &= ~(u32)S_SETUID; if (!(e = fs->ops->chown(i, &o))) i->own = o; }
+        e = change_owner(i, uid, gid, mode);
         inode_put(i);
     }
     fs_unlock(fs);
     return e;
+}
+int vfs_utime(const char *given, i64 t, bool now) {
+    const char *rest;
+    char path[PATH_MAX];
+    if (t < 0 || t > LAST_TIME) return -EINVAL;
+    int e = real_path(path, given, true);
+    if (e) return e;
+    struct fs *fs = fs_for(path, &rest);
+    if (!fs) return -ENOENT;
+    struct inode *i;
+    fs_lock(fs);
+    if (!(e = walk(fs, rest, &i, NULL))) {
+        e = change_time(i, t, now);
+        inode_put(i);
+    }
+    fs_unlock(fs);
+    return e;
+}
+/* The same for a file that is open, wherever its name is by now. */
+static bool changeable(struct file *f) {
+    char path[PATH_MAX];
+    if (!f->inode || !f->inode->fs->ops) return false;
+    if (!self()->confine[0]) return true;
+    if (f->type != FT_DIR) return (f->flags & O_ACCMODE) != O_RDONLY; /* an application that got a file only for reading leaves it as it is */
+    return !file_path(f, path) && !real_path(path, f->path, true); /* folders are never open for writing, so their place decides */
+}
+int file_chown(struct file *f, u32 uid, u32 gid, u32 mode) {
+    if (!changeable(f)) return -EPERM;
+    struct fs *fs = f->inode->fs;
+    fs_lock(fs);
+    int e = fs->gone ? -EIO : change_owner(f->inode, uid, gid, mode);
+    fs_unlock(fs);
+    return e;
+}
+int file_utime(struct file *f, i64 t, bool now) {
+    if (t < 0 || t > LAST_TIME) return -EINVAL;
+    if (!changeable(f)) return -EPERM;
+    struct fs *fs = f->inode->fs;
+    fs_lock(fs);
+    int e = fs->gone ? -EIO : change_time(f->inode, t, now);
+    fs_unlock(fs);
+    return e;
+}
+int file_path(struct file *f, char out[PATH_MAX]) {
+    struct stat st;
+    if (!f->path) return -ENOTDIR;
+    int e = vfs_stat(f->path, &st);
+    if (e) return e;
+    if (st.ino != f->inode->ino || st.dev != f->inode->fs->dev) return -ENOENT; /* another one has its place */
+    strlcpy(out, f->path, PATH_MAX);
+    return 0;
 }
 int vfs_program(const char *path, u8 **data, size_t *size, struct owner *own) {
     struct file *f;

@@ -131,7 +131,7 @@ An application is a folder, and to pass it on a single `.xvapp` file. A double-c
 
 Ready programs to download are in the release [Programs for Xevyron OS](https://github.com/Jakl201/xevyronOS/releases/tag/programs). Installed programs appear in the Finder under **Applications** and in the overview that opens with the Super key.
 
-VLC, GIMP and Firefox do not run on Xevyron OS. They need C++, Rust, GTK or Qt and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
+VLC, GIMP and Firefox do not run on Xevyron OS. They need Rust, GTK or Qt, encryption and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
 
 ### Terminal
 
@@ -168,7 +168,7 @@ cd "First Window"
 xdev run
 ```
 
-Part of the system are the C compiler `xcc`, which also compiles the system's own programs and itself, the debugger `xdb`, the project tool `xdev`, the package tool `xpkg`, headers, templates and examples. The library has the interface of Xevyron OS for windows, drawing, sound and network, and standard C with a part of POSIX for programs from other systems. zlib, libpng, libjpeg-turbo and FreeType are there too; `xcc` links them by itself when a program calls them. For large or fast C programs `tools/xevcc.py` runs clang on another computer.
+Part of the system are the C compiler `xcc`, which also compiles the system's own programs and itself, the debugger `xdb`, the project tool `xdev`, the package tool `xpkg`, headers, templates and examples. The library has the interface of Xevyron OS for windows, drawing, sound and network, and standard C with a part of POSIX for programs from other systems. On another computer, `tools/xevcc.py` compiles C and C++ for it, with the whole standard library of C++. zlib, libpng, libjpeg-turbo and FreeType are there too; `xcc` links them by itself when a program calls them. For large or fast C programs `tools/xevcc.py` runs clang on another computer.
 
 Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 

@@ -11,12 +11,13 @@ struct tnode {
     bool linked;
     char name[NAME_MAX + 1];
     struct tnode *parent, *children, *next;
+    u64 place;                              /* in its folder: the first one has the highest, and nobody gets one twice, so whoever lists a folder can delete meanwhile */
     u8 **pages;
     size_t npages;
     const struct file_ops *dev;
     void *dev_priv;
 };
-struct tfs { u64 next_ino; };
+struct tfs { u64 next_ino, next_place; };
 static u64 used;                            /* pages held by the files of all temporary file systems */
 
 static struct inode *tinode(struct fs *fs, struct tnode *n) {
@@ -39,6 +40,7 @@ static int t_lookup(struct inode *dir, const char *name, struct inode **out) {
     if (!n) return -ENOENT;
     return (*out = tinode(dir->fs, n)) ? 0 : -ENOMEM;
 }
+static void attach(struct fs *fs, struct tnode *n, struct tnode *d) { n->place = ++((struct tfs *)fs->priv)->next_place; n->parent = d; n->next = d->children; d->children = n; }
 static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 type, const struct owner *o) {
     struct tnode *n = kzalloc(sizeof *n);
     if (!n) return NULL;
@@ -46,12 +48,12 @@ static struct tnode *add(struct fs *fs, struct tnode *d, const char *name, u32 t
     n->type = type;
     n->own = *o;
     n->mtime = realtime();
-    n->parent = d;
     n->linked = true;
     strlcpy(n->name, name, sizeof n->name);
-    if (d) { n->next = d->children; d->children = n; }
+    if (d) attach(fs, n, d);
     return n;
 }
+static int t_utime(struct inode *i, i64 t) { if (i->type == FT_CHAR) return -EPERM; i->mtime = ((struct tnode *)i->priv)->mtime = t; return 0; }
 static int t_chown(struct inode *i, const struct owner *o) {
     if (i->type != FT_CHAR) { ((struct tnode *)i->priv)->own = *o; return 0; }
     for (struct tnode *n = ((struct tnode *)i->fs->root->priv)->children; n; n = n->next) if (n->ino == i->ino) n->own = *o;
@@ -91,10 +93,8 @@ static int t_rename(struct inode *od, const char *on, struct inode *nd, const ch
     if (t) { int e = t_unlink(nd, nn, n->type == FT_DIR); if (e) return e; }
     detach(n);
     n->linked = true;
-    n->parent = nd->priv;
     strlcpy(n->name, nn, sizeof n->name);
-    n->next = n->parent->children;
-    n->parent->children = n;
+    attach(nd->fs, n, nd->priv);
     return 0;
 }
 static ssize_t t_read(struct inode *i, void *buf, size_t n, u64 off) {
@@ -160,12 +160,11 @@ static int t_truncate(struct inode *i, u64 size) {
     return 0;
 }
 static int t_readdir(struct inode *dir, u64 *cookie, struct dirent *out) {
-    u64 k = 0;
-    for (struct tnode *n = ((struct tnode *)dir->priv)->children; n; n = n->next, k++) {
-        if (k != *cookie) continue;
+    for (struct tnode *n = ((struct tnode *)dir->priv)->children; n; n = n->next) {
+        if (*cookie && n->place >= *cookie) continue;
         *out = (struct dirent){.ino = n->ino, .size = n->size, .mtime = n->mtime, .type = n->type};
         strlcpy(out->name, n->name, sizeof out->name);
-        ++*cookie;
+        *cookie = n->place;
         return 1;
     }
     return 0;
@@ -184,7 +183,7 @@ static int t_statfs(struct fs *fs, struct statfs *o) { /* files may take all mem
     return 0;
 }
 static const struct fs_ops tmpfs_ops = {
-    .lookup = t_lookup, .create = t_create, .chown = t_chown, .unlink = t_unlink, .rename = t_rename, .read = t_read,
+    .lookup = t_lookup, .create = t_create, .chown = t_chown, .utime = t_utime, .unlink = t_unlink, .rename = t_rename, .read = t_read,
     .write = t_write, .truncate = t_truncate, .readdir = t_readdir, .statfs = t_statfs, .evict = t_evict, .page = t_page,
 };
 
@@ -242,4 +241,5 @@ void devfs_init(void) {
     devfs_add("null", &null_ops, NULL, 0666);
     devfs_add("zero", &zero_ops, NULL, 0666);
     devfs_add("random", &random_ops, NULL, 0666);
+    devfs_add("urandom", &random_ops, NULL, 0666); /* the same; programs from elsewhere ask for it */
 }

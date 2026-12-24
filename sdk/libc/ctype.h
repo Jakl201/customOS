@@ -1,5 +1,9 @@
 /* The letters of ASCII. What is beyond (UTF-8) belongs to no class and stays as it is. */
 #pragma once
+#include <locale.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #ifndef XEV_CTYPE /* <xev.h> has these as well */
 #define XEV_CTYPE_H
 static inline int isdigit(int c) { return c >= '0' && c <= '9'; }
@@ -19,3 +23,7 @@ static inline int isgraph(int c) { return c > 32 && c < 127; }
 static inline int ispunct(int c) { return isgraph(c) && !isalnum(c); }
 static inline int isascii(int c) { return c >= 0 && c < 128; }
 static inline int toascii(int c) { return c & 127; }
+int tolower_l(int c, locale_t l), toupper_l(int c, locale_t l);
+#ifdef __cplusplus
+}
+#endif

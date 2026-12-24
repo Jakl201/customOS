@@ -98,8 +98,9 @@ static const char *literal(struct token *k, const char *p, char quote) { /* p be
     while (p < e) {
         if (*p != '\\') { k->str[k->slen++] = *p++; continue; }
         p++;
-        bool wide = *p == 'u' || *p == 'U';
+        bool wide = *p == 'u' || *p == 'U' || k->unit > 1;
         u32 v = escaped(&p, k);
+        if (wide && v > 0x10FFFF) fail_at(k, "this is larger than every character");
         if (wide) k->slen += (size_t)utf8_put(k->str + k->slen, v); else k->str[k->slen++] = (char)v;
     }
     k->str[k->slen++] = 0;
@@ -129,7 +130,29 @@ void number(struct token *k) {
     free(s);
 }
 
+char *joined(int *unit, int *n) {
+    size_t len = 0, k = 0;
+    int u = 1, out = 0;
+    for (struct token *q = t; q->kind == T_STR; q = q->next) { len += q->slen - 1; u = MAX(u, q->unit); }
+    char *s = zalloc(len + 16);
+    for (; t->kind == T_STR; t = t->next) { memcpy(s + k, t->str, t->slen - 1); k += t->slen - 1; }
+    *unit = u;
+    *n = (int)len;
+    if (u == 1) return s;
+    char *w = zalloc((len + 4) * (size_t)u); /* never more characters than bytes */
+    for (const char *p = s; p < s + len;) {
+        u32 c = utf8_next(&p);
+        if (u == 4) { memcpy(w + 4 * out++, &c, 4); continue; }
+        u16 pair[2] = {(u16)(0xD800 + ((c - 0x10000) >> 10)), (u16)(0xDC00 + (c & 0x3FF))}, one = (u16)c;
+        if (c < 0x10000) memcpy(w + 2 * out++, &one, 2); else { memcpy(w + 2 * out, pair, 4); out += 2; }
+    }
+    *n = out;
+    free(s);
+    return w;
+}
+
 /* ---- the scanner ---- */
+static int prefix(const char *p) { int n = *p == 'L' || *p == 'U' ? 1 : *p == 'u' ? p[1] == '8' ? 2 : 1 : 0; return n && (p[n] == '"' || p[n] == '\'') ? n : 0; } /* of a text or character */
 struct token *scan(struct source *s) {
     struct token head = {0}, *last = &head;
     const char *p = s->text;
@@ -152,7 +175,9 @@ struct token *scan(struct source *s) {
         last = last->next = k;
         bol = space = false;
         if (!*p) { k->kind = T_EOF; k->bol = true; return head.next; }
-        if (word1(*p) && !(*p == 'L' && (p[1] == '\'' || p[1] == '"'))) {
+        int pre = prefix(p);
+        if (pre) { k->unit = pre == 2 ? 1 : *p == 'u' ? 2 : 4; p += pre; }
+        if (word1(*p)) {
             while (word1(*p) || isdigit(*p)) p++;
             k->kind = T_ID;
             k->id = name_of(k->loc, (int)(p - k->loc));
@@ -160,8 +185,7 @@ struct token *scan(struct source *s) {
             for (p++; isalnum(*p) || *p == '.' || *p == '_' || ((*p == '+' || *p == '-') && (p[-1] | 32) == 'e' && (k->loc[1] | 32) != 'x'); p++) {}
             k->kind = T_NUM;
         } else if (*p == '"') { k->kind = T_STR; p = literal(k, p + 1, '"'); }
-        else if (*p == '\'' || *p == 'L') {
-            if (*p == 'L') { if (p[1] == '"') fail_at(k, "wide texts are not supported; ordinary ones are UTF-8"); p++; }
+        else if (*p == '\'') {
             k->kind = T_CHAR;
             p = literal(k, p + 1, '\'');
             const char *q = k->str;

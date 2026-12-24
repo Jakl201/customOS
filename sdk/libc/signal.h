@@ -1,6 +1,9 @@
 /* What standard C promises: a program can send signals to itself with raise(). The system does not interrupt programs: ^C and
  * kill() end them at once, and writing into a closed pipe is an error (EPIPE), not a signal. */
 #pragma once
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef int sig_atomic_t;
 typedef void (*sighandler_t)(int);
 typedef unsigned long sigset_t;
@@ -41,4 +44,7 @@ static inline int sigismember(const sigset_t *s, int n) { return *s >> n & 1; }
 #ifndef XEV_H
 #define XEV_SIGNAL_H
 int kill(int pid, int sig); /* SIGSTOP, SIGCONT; all others end the process; 0: is it there? */
+#endif
+#ifdef __cplusplus
+}
 #endif

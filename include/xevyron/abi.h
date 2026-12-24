@@ -28,6 +28,7 @@ enum syscall_nr {
     SYS_memfile,                /* -> a file in memory that has no name and goes away with whoever has it open or mapped */
     SYS_threadptr,              /* address: what the register FS of this thread points to, for thread-local variables */
     SYS_local,                  /* LOCAL_*, descriptor, ... */
+    SYS_utime,                  /* path, seconds since 1970 or UTIME_NOW_: when the file was changed */
     SYS_COUNT
 };
 
@@ -44,7 +45,8 @@ enum syscall_nr {
 #define O_DIRECTORY 0x10000
 
 /* SYS_fdctl: descriptor, what, value */
-enum { FD_FLAGS, FD_SETFLAGS, FD_DUP, FD_TRUNCATE }; /* -> the O_* it has; O_NONBLOCK and O_APPEND can be changed; the lowest free descriptor from value on; the new size of the file */
+enum { FD_FLAGS, FD_SETFLAGS, FD_DUP, FD_TRUNCATE, FD_PATH, FD_UTIME, FD_CHMOD, FD_CHOWN }; /* -> the O_* it has; O_NONBLOCK and O_APPEND can be changed; the lowest free descriptor from value on; the new size of the file; of an open folder: char[PATH_MAX], where it is; the time as for SYS_utime; the mode; uid << 32 | gid, each may be ~0u */
+#define UTIME_NOW_ (~0ull >> 1)
 
 #define SEEK_SET 0
 #define SEEK_CUR 1
@@ -137,7 +139,8 @@ struct dbgevent { u32 kind, tid; i32 vec, code; u64 addr, err; struct dbgregs r;
 struct crashinfo { u64 seq; i64 time; i32 pid, vec; u32 uid, frames; u64 rip, addr, err, rsp, trace[16]; char name[32]; };
 
 #define CLOCK_MONOTONIC 0
-#define CLOCK_REALTIME 1
+#define CLOCK_REALTIME 1        /* whole seconds since 1970 */
+#define CLOCK_REALTIME_NS 2     /* the same in nanoseconds */
 
 enum { PROC_RUNNING, PROC_READY, PROC_SLEEPING, PROC_ZOMBIE };
 struct procinfo {

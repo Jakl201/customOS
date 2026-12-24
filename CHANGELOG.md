@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.11 (2026-12-24)
+
+C++. This is the third of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.
+
+### Added
+
+- **C++ for programs that are compiled on another computer:** `tools/xevcc.py` takes C++ up to C++23, with exceptions, threads, streams, `<filesystem>`, `<format>`, `<regex>` and the rest of the standard library. It is libc++ of LLVM 23, with libc++abi and libunwind.
+- **Wide characters** in the C library: `<wchar.h>`, `<wctype.h>`, `<uchar.h>`, with the properties of all Unicode characters, and wide texts (`L"…"`, `u"…"`, `U"…"`, `u8"…"`) in `xcc`
+- `<fenv.h>`, `<langinfo.h>`, `<sys/statvfs.h>`, `fmemopen`, `open_memstream`, `openat` and its relatives, `futimens`, `fchmod`, `fchown`, the functions of `<math.h>` for `long double`, and all types and limits of `<stdint.h>`
+- **`touch -d "2024-02-29 13:05"`** gives a file another time. Times can be set on NovaFS, in `/tmp` and on USB sticks.
+- `/dev/urandom`
+- For programs: `SYS_utime`, and `SYS_fdctl` with `FD_PATH`, `FD_UTIME`, `FD_CHMOD` and `FD_CHOWN`
+
+### Changed
+
+- A program can be started with up to 4,096 arguments and 128 KB of text.
+- The clock gives programs the time of day in nanoseconds instead of whole seconds.
+- Several threads can use the same `FILE`.
+
+### Fixed
+
+- **The shell dropped every word of a command after the 64th without a message.** `rm *` in a folder with 100 files left some of them, `cp * folder` copied only a part. This was so in all versions before.
+- Deleting files in a folder of `/tmp` while it is being listed skipped some of them, so `rm -r` could fail there.
+- The shell read a damaged program file as if it were a list of commands. Now it says that the file cannot be run.
+- `strtof` rounded twice, and `strtod` was wrong in the last place for some very long numbers. A text with spaces but no number was reported as read up to its first character.
+- `pthread_cond_signal` could wake a thread that began to wait only afterwards, instead of one that was waiting already.
+
+Programs made for older versions run unchanged.
+
 ## 0.10 (2026-12-24)
 
 What large programs from other systems expect of a kernel. This is the second of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.

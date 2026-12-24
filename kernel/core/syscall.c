@@ -83,7 +83,7 @@ static i64 sys_spawn(u64 up, u64 uargv, u64 uopts) {
     if (o.nmore && copy_from_user(more, o.more, o.nmore * sizeof *more)) return -EFAULT;
     o.more = more;
     for (u64 i = 0; i < o.nmore; i++) if (more[i].to < 3 || more[i].to >= MAX_FDS || !fget(more[i].from)) return -EBADF;
-    enum { STRINGS = 49152, MANY = 256 };
+    enum { STRINGS = 128 * 1024, MANY = 4096 };
     struct { char *argv[2 * MANY], home[sizeof current->proc->cred.home], confine[sizeof current->proc->confine], grant[PATH_MAX], text[STRINGS]; } *k = kmalloc(sizeof *k);
     if (!k) return -ENOMEM;
     int n = 0, argc = 0;
@@ -340,7 +340,7 @@ static i64 dispatch(struct regs *r) {
     case SYS_getpid: return current->proc->pid;
     case SYS_yield: yield(); return 0;
     case SYS_sleep: sleep_ns(a); return 0;
-    case SYS_clock: return a == CLOCK_REALTIME ? realtime() : (i64)now_ns();
+    case SYS_clock: return a == CLOCK_REALTIME ? realtime() : a == CLOCK_REALTIME_NS ? realtime_ns() : (i64)now_ns();
     case SYS_mmap: {
         if (!affordable(a)) return -ENOMEM;
         u64 p = vm_map_anon(current->proc->vm, 0, a, VMA_R | VMA_W);
@@ -420,6 +420,9 @@ static i64 dispatch(struct regs *r) {
         if (b == FD_FLAGS) return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK);
         if (b == FD_SETFLAGS) { f->flags = (f->flags & ~(u32)(O_APPEND | O_NONBLOCK)) | ((u32)c & (O_APPEND | O_NONBLOCK)); return 0; }
         if (b == FD_TRUNCATE) { file_get(f); e = file_truncate(f, c); file_put(f); return e; }
+        if (b == FD_PATH) { file_get(f); if (!(e = file_path(f, path)) && copy_to_user((void *)c, path, strlen(path) + 1)) e = -EFAULT; file_put(f); return e; }
+        if (b == FD_UTIME) { file_get(f); e = file_utime(f, c == UTIME_NOW_ ? realtime() : (i64)c, c == UTIME_NOW_); file_put(f); return e; }
+        if (b == FD_CHMOD || b == FD_CHOWN) { file_get(f); e = b == FD_CHMOD ? file_chown(f, ~0u, ~0u, (u32)c) : file_chown(f, (u32)(c >> 32), (u32)c, ~0u); file_put(f); return e; }
         if (b != FD_DUP) return -EINVAL;
         for (u64 i = c; i < MAX_FDS; i++) if (!current->proc->fds[i]) { current->proc->fds[i] = file_get(f); return (i64)i; }
         return -EMFILE;
@@ -514,6 +517,7 @@ static i64 dispatch(struct regs *r) {
     case SYS_cred: return copy_to_user((void *)a, &current->proc->cred, sizeof current->proc->cred);
     case SYS_chmod: return (e = upath(path, a)) ? e : vfs_chown(path, ~0u, ~0u, (u32)b);
     case SYS_chown: return (e = upath(path, a)) ? e : vfs_chown(path, (u32)b, (u32)c, ~0u);
+    case SYS_utime: return (e = upath(path, a)) ? e : vfs_utime(path, b == UTIME_NOW_ ? realtime() : (i64)b, b == UTIME_NOW_);
     case SYS_limit: return sys_limit((u32)a, b);
     case SYS_debug: return debug_call((int)a, (int)b, c, d, r->r8);
     case SYS_crashes: return crash_list(a, b, c);
