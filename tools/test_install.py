@@ -245,6 +245,19 @@ def hidden_bus(t):
         v = installed_vm(t, bus, more, cmdline=hide, limit=60); sh = v.sh; t.ok('Xevyron OS starts from there', 'root filesystem on nvme0p2' in sh('dmesg') and sh('cat /home/hello') == 'hello\n', sh('dmesg')[-900:]); t0 = time.time(); sh('yes 0123456789abcdef | head -n 2000000 > /home/big; sync', 40); t.ok('34 MB are written in %.1f s' % (time.time() - t0), sh('wc -c /home/big').split()[0] == '34000000')
         v.send('shutdown\n'); t.ok('and it ends properly', v.wait_exit(20), v.log[-300:]); t.ok('what has been written is in order', len(drive_tree(b)[2]['users/user/big']) == 34000000)
 
+@group()
+def drive_test(t):
+    """The key D: every step of the drivers for disks is announced, and nothing is written."""
+    bus = words('-device pxb-pcie,id=pxb,bus_nr=224,bus=pcie.0,addr=0x10 -device pcie-root-port,id=rp0,bus=pxb,addr=1,chassis=1 -device pcie-root-port,id=rp1,bus=pxb,addr=2,chassis=2 -device ich9-ahci,id=ah,bus=rp1')
+    with images(t, 'sata', 'nvme') as (a, b):
+        disks.windows(a, 1200 * MB); disks.sparse(b, 1200 * MB); before = digest(a), digest(b)
+        more = ['-drive', 'if=none,id=h0,format=raw,cache=unsafe,file=' + a, '-device', 'ide-hd,drive=h0,bus=ah.2,model=HIDDEN SATA', '-drive', 'if=none,id=h1,format=raw,cache=unsafe,file=' + b, '-device', 'nvme,drive=h1,serial=H1,bus=rp0']
+        v = t.vm(args=live(bus, more, words('-device usb-kbd,bus=usb.0')), cmdline='hidden=EE000000,E0,D0000000'); end = time.time() + 20
+        while b'cmdline:' not in v.log and time.time() < end: v.key('d', hold=.01); v.drain(.01)
+        v.expect('DRIVE TEST: finished', 40); log = v.log.decode(errors='replace'); t.ok('the key D', re.search(r'cmdline: .*drivetest', log), log[:900]); t.shot(v, 'drive-test')
+        steps = ['is there a device 1f', 'is switched off', 'and woken up', 'lies bus e1 now', 'length of packets', 'gets address d0', 'the bridge e0:', 'ahci: its registers', 'ahci: port 2, waiting', 'HIDDEN SATA', 'sata0: its partitions', 'nvme: it is started', 'QEMU NVMe Ctrl', 'nvme0: its partitions']
+        t.eq('every step is announced', [s for s in steps if s not in log], []); t.ok('no program was started', 'init:' not in log and 'desktop:' not in log, log[-600:]); v.close(); t.eq('nothing was written', (digest(a), digest(b)), before)
+
 @group(limit=80)
 def installer_window(t):
     """There is one installer, wherever it is opened from, and it fits on a small screen."""

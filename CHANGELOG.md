@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3 (2026-12-24)
+
+### Added
+
+- **A test of the drives:** the key `D` at the start of the live system looks for the drives of the computer and shows every step on the screen before it is taken. It writes nothing to them. If a computer freezes when "Install to Disk" opens, the last line says where.
+
 ## 0.9.2 (2026-12-24)
 
 ### Fixed

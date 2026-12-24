@@ -23,20 +23,25 @@ static bool mine(struct hidden *h, struct pci_dev *p) { return p->space >= h->cf
 
 /* Find what is on a bus. Nothing there answers in memory, or writes to it, before it has got an address. */
 static void find(struct hidden *h, u32 bus, u32 devs) {
-    for (u32 d = 0; d < devs; d++)
+    for (u32 d = 0; d < devs; d++) {
+        STEP("test: bus %02x, is there a device %02x?\n", bus, d);
         for (u32 f = 0; f < 8; f++) {
             struct pci_dev *p = pci_add(bus, d, f, h->cfg + ((u64)(bus - h->first) << 20 | d << 15 | f << 12));
             if (!p) { if (!f) break; continue; }
+            STEP("test: %02x:%02x.%x is switched off\n", bus, d, f);
             pci_write(p, 4, 0);
+            STEP("test: and woken up\n");
             pci_wake(p);
             pci_write(p, 4, 0);
             if (BRIDGE(p)) pci_write(p, 0x18, bus); /* forget the old numbers of all bridges before one gets a new one */
             if (!f && !(pci_read(p, 12) >> 16 & 0x80)) break;
         }
+    }
     for (struct pci_dev *p = pci_devs; p; p = p->next) {
         if (!mine(h, p) || p->bus != bus || !BRIDGE(p) || h->next > h->last) continue;
         u32 sec = h->next++;
         u8 cap = pci_find_cap(p, 0x10, 0);
+        STEP("test: behind %02x:%02x.%x lies bus %02x now\n", p->bus, p->dev, p->fn, sec);
         pci_write(p, 0x18, h->last << 16 | sec << 8 | bus);
         find(h, sec, cap && (pci_read(p, cap) >> 20 & 15) != 5 ? 1 : 32); /* a port has one device at its end; inside a switch there are several */
         pci_write(p, 0x18, (h->next - 1) << 16 | sec << 8 | bus);
@@ -76,12 +81,14 @@ static void place(struct hidden *h, u32 bus) {
             }
             u64 at = ALIGN_UP(h->at, MAX(size, PAGE_SIZE));
             if (size > h->end - h->at || at + size > h->end) { ok = false; at = 0; } else h->at = at + size;
+            STEP("test: %02x:%02x.%x gets address %lx, size %lx\n", p->bus, p->dev, p->fn, at, size);
             pci_write(p, o, (u32)at);
             if (wide) { pci_write(p, o + 4, (u32)(at >> 32)); i++; }
         }
         if (!ok) { klog("vmd: no room for the registers of %02x:%02x.%x\n", p->bus, p->dev, p->fn); p->driver = "none"; } /* it stays switched off */
         if (!BRIDGE(p)) { pci_write(p, 0x30, 0); if (ok) pci_write(p, 4, 2); continue; }
         u32 sec = pci_read(p, 0x18) >> 8 & 0xFF;
+        STEP("test: the bridge %02x:%02x.%x is set up\n", p->bus, p->dev, p->fn);
         u64 from = h->at = MIN(ALIGN_UP(h->at, MB), h->end);
         if (sec > bus) place(h, sec);
         u64 to = h->at = MIN(ALIGN_UP(h->at, MB), h->end);
@@ -103,6 +110,7 @@ static void explore(const char *what, u64 cfg, u32 first, u32 buses, u64 at, u64
     if (!h.cfg) return;
     klog("vmd: %s, buses %02x to %02x, memory at %lx\n", what, first, h.last, at);
     find(&h, first, 32);
+    STEP("test: the length of packets is set\n");
     agree(&h);
     place(&h, first);
 }
@@ -115,6 +123,7 @@ void vmd_init(void) {
         bool yes = false;
         for (u32 i = 0; i < ARRAY_LEN(known); i++) yes |= p->vendor == 0x8086 && p->device == known[i] && !p->space;
         if (!yes) continue;
+        STEP("test: the Intel controller %02x:%02x.%x is asked for its addresses\n", p->bus, p->dev, p->fn);
         pci_wake(p);
         u64 csize, msize, cfg = pci_bar(p, 0, &csize), mem = pci_bar(p, 2, &msize);
         u32 first = 0;

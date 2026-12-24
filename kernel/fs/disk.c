@@ -156,6 +156,7 @@ void blockdev_register(struct blockdev *d) {
     u8 *s = source.kind == 1 && source.usb == (d->bus == DISK_USB) ? kmalloc(d->block) : NULL;
     if (s && !blk_read(d, 0, d->block / 512, s) && started_from(s)) d->source = true;
     kfree(s);
+    STEP("test: %s: its partitions are read\n", d->name);
     scan(d);
     volumes_changed++;
 }

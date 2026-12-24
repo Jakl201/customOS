@@ -16,6 +16,8 @@ struct cpu_info cpu;
 u64 pmm_end(void) { return shim_end; }
 bool cmdline_get(const char *key, char *out, size_t cap) { return false; }
 u32 bsp_apic = 5;
+bool drive_test;
+void drive_step(const char *fmt, ...) {}
 
 static u32 cfg_address;
 void outl(u16 port, u32 v) {

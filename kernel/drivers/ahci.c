@@ -209,6 +209,7 @@ static void introduce(struct port *p, int i) {
     if (sig == 0xEB140101) return; /* a CD drive */
     if (sig != 0x101) { klog("ahci: port %d: not a drive (%x)\n", i, sig); return; }
     struct blockdev *b = &p->bd;
+    STEP("test: ahci: port %d is started, the drive is asked what it is\n", i);
     start(p);
     look(p);
     p->relinked = false;
@@ -231,10 +232,12 @@ static bool controller_reset(struct ctrl *c) {
 }
 static void controller(struct pci_dev *d) {
     struct ctrl *c = kzalloc(sizeof *c);
+    STEP("test: ahci: controller %02x:%02x.%x\n", d->bus, d->dev, d->fn);
     pci_wake(d);
     u64 size, bar = pci_bar(d, 5, &size);
     if (!c || !bar || !(c->r = vmm_map_mmio(bar, MIN(size, 0x1100ull), PTE_UC))) { klog("ahci: no address for the registers of %02x:%02x.%x\n", d->bus, d->dev, d->fn); return; }
     d->driver = "ahci";
+    STEP("test: ahci: its registers are read\n");
     mmio_write(c->r + GHC, mmio_read(c->r + GHC) | 1u << 31); /* AHCI: nothing else may be used before */
     if (mmio_read(c->r + CAP2) & 1) { /* the firmware may still be using it */
         mmio_write(c->r + BOHC, mmio_read(c->r + BOHC) | 2);
@@ -254,9 +257,11 @@ static void controller(struct pci_dev *d) {
         p->r = c->r + 0x100 + i * 0x80;
         snprintf(p->bd.name, sizeof p->bd.name, "port %d", i);
         c->port[i] = p;
+        STEP("test: ahci: port %d is stopped\n", i);
         ok &= stop(p);
     }
     if (!ok && !controller_reset(c)) { klog("ahci: the controller does not stop\n"); pci_write(d, 4, pci_read(d, 4) & 0xFFFB); return; }
+    STEP("test: ahci: it may use memory now\n");
     pci_enable(d); /* only now: until here it could have written to memory that was the firmware's */
     for (int i = 0; i < 32; i++) {
         struct port *p = c->port[i];
@@ -265,6 +270,7 @@ static void controller(struct pci_dev *d) {
         p->hdr = phys_to_virt(p->mem);
         p->tbl = phys_to_virt(p->mem + PAGE_SIZE);
         memset(p->hdr, 0, 2 * PAGE_SIZE);
+        STEP("test: ahci: port %d is set up\n", i);
         wr(p, CLB, (u32)p->mem); wr(p, CLBU, (u32)(p->mem >> 32));
         wr(p, FB, (u32)p->mem + 1024); wr(p, FBU, (u32)(p->mem >> 32));
         wr(p, SERR, ~0u);
@@ -290,6 +296,7 @@ static void controller(struct pci_dev *d) {
     for (int i = 0; i < 32; i++) {
         struct port *p = c->port[i];
         if (!p || !(rd(p, SSTS) & 15)) continue;
+        STEP("test: ahci: port %d, waiting for the drive\n", i);
         if (ready(p, 20000 * MS)) introduce(p, i); else klog("ahci: port %d: something is connected but does not answer (ssts %x, tfd %x)\n", i, rd(p, SSTS), rd(p, TFD));
     }
 }

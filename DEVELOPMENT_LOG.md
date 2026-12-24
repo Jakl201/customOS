@@ -183,6 +183,11 @@ State notes so work can resume at any point. Newest entry last. Dates are when t
    - *Two clicks in one place.* The cross of a notification lay inside a second surface for clicks, the whole notification. Whichever is asked last gets the press, so the cross never did anything, and a notice of the live system opened the installer instead. No test had clicked there; the tests of the installer even used this way in. Now a click only closes a notification, and a test does it at the cross and beside it.
    - *Why it mattered.* The live system leaves the drives alone until a program asks for them. The installer does that as soon as it opens.
 
+### Version 0.9.3: A test of the drives
+
+   - *A freeze that leaves nothing behind.* The freeze from 0.9.2 happened on a real computer whose drives lie behind Intel's VMD controller, which no virtual machine has. The addresses its firmware gives this controller are ones the driver accepts, and reading the driver again showed no fault. Changing it on suspicion would have been guessing next to somebody's files.
+   - *So it has to tell.* With the key `D` every step of the drivers for VMD, SATA and NVMe is on the screen before it is taken. Video memory is written through a buffer in the processor, which is emptied each time; otherwise the last line could be missing.
+
 ### Not explained yet
 
 - On one computer the whole system froze when the installer was opened by such a click. In QEMU it does not: with SATA and NVMe drives, with 4 and 12 cores, the shell never paused for more than 0.02 s. The likely place is a driver for drives on real hardware, but that is a guess until the last messages of the kernel are known.

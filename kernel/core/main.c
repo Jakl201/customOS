@@ -145,6 +145,12 @@ static void kinit(void *arg) {
         int failed = selftest_run();
         klog("selftest: %s (%d failed)\n", failed ? "FAIL" : "PASS", failed);
     }
+    if (drive_test && boot.root_phys) { /* and nothing else: the messages have to stay on the screen */
+        klog("\nDRIVE TEST: the drives of this computer are looked for. Nothing is written to them.\nIf no new lines appear for a minute, please take a photo of the screen.\n\n");
+        disk_start();
+        klog("\nDRIVE TEST: finished, the computer has not stopped. Please take a photo and hold the power button to switch it off.\n");
+        for (;;) sleep_ns(1000000000);
+    }
     fb_splash(90);
     start_init();
     watch_start();
@@ -165,7 +171,8 @@ void kmain(struct boot_info *bi) {
     klog("cmdline: %s\n", boot.cmdline);
     fb_init(&boot);
     char opt[16];
-    if (cmdline_get("verbose", opt, sizeof opt)) { klog_screen(true); fb_console_enable(true); }
+    drive_test = cmdline_get("drivetest", opt, sizeof opt);
+    if (drive_test || cmdline_get("verbose", opt, sizeof opt)) { klog_screen(true); fb_console_enable(true); }
     fb_splash(5);
     acpi_init(boot.rsdp);
     apic_init();

@@ -55,6 +55,7 @@ The live system starts from a USB stick and works with a copy of itself in memor
 If something goes wrong:
 
 - **Press `V`** several times right after choosing the stick to see the messages of the kernel. If the desktop does not appear, they are shown after 20 seconds. A photo of them is the best report.
+- **The computer freezes when "Install to Disk" opens:** choose the stick again and press `D` several times right after it. Instead of the desktop you see a test of the drives, which writes nothing to them. When no new lines appear any more, take a photo of the screen: the last line names the step at which the computer has stopped.
 - **The computer freezes at the start:** choose the stick again and press `S` several times right after it. This starts Xevyron OS on one processor core and without the drivers for network and sound.
 - **No network although the cable is plugged in:** type `ifconfig` in the Terminal. It shows the adapter and its state; `dmesg` shows the messages of the driver, which begin with `e1000e`, `eth0` or `net`.
 - **No Wi-Fi symbol in the menu bar, or no network in its list:** type `wifi`, then `dmesg`. The messages of this driver begin with `wlan0` or `wifi`.

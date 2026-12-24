@@ -39,6 +39,7 @@ Words in `boot.cfg`, separated by spaces:
 | `root=GUID` | Mount the partition with this GUID as `/`. Written by the installer. |
 | `verbose` | Show the messages of the kernel, as the key `V` does |
 | `safe` | Start on one core and without the drivers for network and sound, as the key `S` does |
+| `drivetest` | In the live system: look for the drives, show every step before it is taken, and stop, as the key `D` does. Writes nothing to them |
 | `cpus=4` | Use at most this many processor cores |
 | `swap-colours` | Red and blue the other way round, for firmware that names them wrongly |
 | `timer=hpet`, `acpi`, `pit` or `cpu` | Measure the time with this clock only |

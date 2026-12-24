@@ -47,6 +47,15 @@ void klog(const char *fmt, ...) {
     vklog(fmt, ap);
     va_end(ap);
 }
+bool drive_test;
+void drive_step(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vklog(fmt, ap);
+    va_end(ap);
+    mfence(); /* what is written to video memory may otherwise wait in the processor */
+    udelay(2000);
+}
 size_t klog_read(char *buf, size_t cap, u64 *from) { /* the end of the log, or what has been added since *from, which moves on */
     u64 f = irq_save();
     size_t n = MIN(MIN(head, sizeof ring), cap);
