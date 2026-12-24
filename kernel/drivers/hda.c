@@ -207,12 +207,13 @@ static ssize_t audio_write(struct file *f, const void *buf, size_t n) {
     return (ssize_t)(frames * 4);
 }
 static int audio_poll(struct file *f) { struct voice *v = f->priv; return !v || v->wr - v->rd < RING / 2 ? POLLOUT : 0; }
+static i64 audio_queued(struct file *f) { struct voice *v = f->priv; return v ? (i64)(v->wr - v->rd) * 4 : 0; }
 static void audio_release(struct file *f) {
     struct voice *v = f->priv;
     if (v) { u64 fl = irq_save(); v->closing = true; irq_restore(fl); }
     reap();
 }
-static const struct file_ops audio_ops = {.write = audio_write, .poll = audio_poll, .release = audio_release};
+static const struct file_ops audio_ops = {.write = audio_write, .poll = audio_poll, .queued = audio_queued, .release = audio_release};
 
 int audio_info(struct audioinfo *o) {
     *o = (struct audioinfo){.present = present, .volume = volume, .muted = muted, .playing = running};

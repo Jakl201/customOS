@@ -45,7 +45,7 @@ enum syscall_nr {
 #define O_DIRECTORY 0x10000
 
 /* SYS_fdctl: descriptor, what, value */
-enum { FD_FLAGS, FD_SETFLAGS, FD_DUP, FD_TRUNCATE, FD_PATH, FD_UTIME, FD_CHMOD, FD_CHOWN }; /* -> the O_* it has; O_NONBLOCK and O_APPEND can be changed; the lowest free descriptor from value on; the new size of the file; of an open folder: char[PATH_MAX], where it is; the time as for SYS_utime; the mode; uid << 32 | gid, each may be ~0u */
+enum { FD_FLAGS, FD_SETFLAGS, FD_DUP, FD_TRUNCATE, FD_PATH, FD_UTIME, FD_CHMOD, FD_CHOWN, FD_QUEUED }; /* -> the O_* it has; O_NONBLOCK and O_APPEND can be changed; the lowest free descriptor from value on; the new size of the file; of an open folder: char[PATH_MAX], where it is; the time as for SYS_utime; the mode; uid << 32 | gid, each may be ~0u; of /dev/audio: how many bytes were written and not played yet */
 #define UTIME_NOW_ (~0ull >> 1)
 
 #define SEEK_SET 0

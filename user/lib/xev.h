@@ -6,7 +6,7 @@
 #define XEV_H
 #include <xevyron/abi.h>
 #include <xevyron/string.h>
-#define XEV_VERSION_NUMBER 11                               /* 0.11: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
+#define XEV_VERSION_NUMBER 12                               /* 0.12: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
 
 /* ---- raw system calls ---- */
 #ifdef XEV_MODEL /* the program runs on the computer it was compiled on, and the tests play the kernel: tools/hwmodel/program.c */
@@ -171,7 +171,8 @@ void sort(void *base, size_t n, size_t sz, int (*cmp)(const void *, const void *
 struct date { int year, mon, day, hour, min, sec, wday; };
 void time_split(i64 t, struct date *out);
 int  timezone_offset_at(i64 t, bool *summer);
-int  timezone_offset(void);                                  /* seconds, from /etc/xevyron.conf */
+int  timezone_offset(void);                                  /* seconds, from /etc/xevyron.conf or from TZ */
+bool tz_offset(const char *tz, i64 t, int *off, bool *summer, char name[16]); /* a zone as POSIX writes it, like CET-1CEST,M3.5.0,M10.5.0/3; false: it is none */
 void clock_apply(void);                                      /* after a change of "timezone" or "clock" (utc or local) */
 
 /* ---- configuration (key=value) ----

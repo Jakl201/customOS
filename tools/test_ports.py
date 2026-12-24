@@ -87,3 +87,66 @@ def ports_sound(t):
     late = rms[-45:]; t.ok('with the music off the shots can be heard and end', (late > .01).sum() >= 3 and (late < .002).sum() >= 5, late.round(3))
     for what, extra, more in (('without a sound card', None, 'true'), ('without the permission', vm.sound('none'), 'mkdir /home/.config; echo org.xevyron.freedoom=sound >> /home/.config/permissions.conf')):
         v = t.desktop(extra=extra) if extra else t.desktop(); v.sh(more + '; xpkg install /sys/packages/Freedoom.xvapp; open org.xevyron.freedoom > /dev/null', 30); v.window(GAME); time.sleep(1.2); begin(v); a = view(t, v, 'ports-silent'); v.hold('up'); time.sleep(.7); v.hold('up', False); time.sleep(.2); t.ok(what + ' the game runs', unlike(a, view(t, v, 'ports-silent')) > 10); v.key('alt-f4'); t.ok(what + ' it ends', v.gone(GAME)); v.close()
+
+# ---- Cinema ----
+def cinema(t, name, files, **kw):
+    """A desktop with Cinema installed and these films of tools/media in the folder of the user."""
+    v = t.desktop(image=put(name, {f: open(os.path.join(ROOT, 'tools/media', f), 'rb').read() if isinstance(f, str) and b is None else b for f, b in files.items()}), snapshot=False, **kw); v.sh('xpkg install /sys/packages/Cinema.xvapp', 30); return v
+def says(v):
+    """What the film says about itself for the tests: pictures shown, pictures there were, distance to the sound in ms, plays / stands / ended."""
+    m = next((m for x in v.texts() if (m := re.match(r':film (\d+) of (\d+), (-?\d+) ms apart, \d+ ms to draw, (\w+)', x))), None); return (int(m[1]), int(m[2]), int(m[3]), m[4]) if m else (0, 0, 0, next((x for x in v.texts() if x.startswith(':music')), 'nothing'))
+def points(t, v, title, name, at):
+    """Colours at places of the window, given in parts of its size."""
+    w = v.window(title); p = picture(t.shot(v, name)); return [p.getpixel((int(w['x'] + w['w'] * x), int(w['y'] + w['h'] * y))) for x, y in at]
+near = lambda a, b: all(abs(x - y) < 40 for x, y in zip(a, b))
+
+@group(100)
+def cinema_plays(t):
+    """Films in the formats people have: H.264 and AAC, VP9 and Opus, MPEG-4; controls, full screen, two languages, subtitles, a film that lies on its side, music with a cover."""
+    v = cinema(t, 'cinema', dict.fromkeys(['film.mp4', 'two.mkv', 'cover.flac', 'flash.mp4', 'turned.mp4', 'vp9.webm', 'beeps.mp3', 'old.wmv']), extra=vm.sound('none'), smp=4); sh = v.sh
+    sh('open /home/film.mp4'); w = v.window('film.mp4'); t.ok('H.264 is played', wait(lambda: says(v)[0] > 20), says(v)); t.shot(v, 'cinema'); t.ok('to its end', wait(lambda: says(v)[3] == 'ended', 6), says(v)); n = says(v); t.ok('with all its pictures', n[0] == n[1] == 50, n); v.key('alt-f4'); v.gone('film.mp4')
+    sh('open /home/vp9.webm'); t.ok('VP9 and Opus', wait(lambda: says(v)[0] > 30 and abs(says(v)[2]) < 60), says(v)); v.key('alt-f4'); v.gone('vp9.webm')
+    sh('open /home/flash.mp4'); v.window('flash.mp4'); wait(lambda: says(v)[0] > 10); v.key('spc'); time.sleep(.2); a = says(v); time.sleep(.5); t.ok('Space stops it', a[3] == 'stands' and says(v) == a, (a, says(v))); v.key('spc'); t.ok('and goes on', wait(lambda: says(v)[0] > a[0] and says(v)[3] == 'plays'))
+    v.key('f'); t.ok('F fills the screen', wait(lambda: ' full ' in sh('windows'), 2), sh('windows')); wait(lambda: ':pause' not in v.texts(), 5); s = picture(t.shot(v, 'cinema-full')); W, H = v.size; t.ok('the picture reaches the edges, without bar, dock or pointer', all(near(s.getpixel(p), (0x20, 0x30, 0x40)) or near(s.getpixel(p), (255, 255, 255)) for p in ((3, H // 2), (W - 4, H // 2), (W // 2, H // 2), (W // 2, H - H // 9))) and ':pause' not in v.texts(), v.texts())
+    v.move(W // 2 + 40, H // 2); t.ok('the controls come back with the pointer', wait(lambda: ':pause' in v.texts(), 2)); v.key('esc'); t.ok('Escape leaves the full screen', wait(lambda: ' full ' not in sh('windows'), 2)); v.key('left'); t.ok('back to the beginning', wait(lambda: '0:00' in v.texts() or '0:01' in v.texts(), 2), v.texts()); v.key('right'); t.ok('a jump behind the end ends it', wait(lambda: says(v)[3] == 'ended', 3), says(v))
+    v.key('ctrl-r'); v.key('spc'); t.ok('Repeat', wait(lambda: says(v)[3] == 'plays' and '0:01' in v.texts(), 4), says(v)); v.key('right'); time.sleep(.4); t.ok('begins again', wait(lambda: says(v)[3] == 'plays' and '0:01' in v.texts(), 4), says(v)); v.key('ctrl-right'); t.ok('the next film of the folder', v.window('old.wmv') and wait(lambda: says(v)[0] > 3)); v.key('ctrl-right'); t.ok('and the one after it', v.window('turned.mp4')); time.sleep(.6)
+    t.ok('a film that lies on its side is put upright', [near(c, d) for c, d in zip(points(t, v, 'turned.mp4', 'cinema-turned', ((.5, .3), (.5, .7))), ((255, 0, 0), (0, 0, 255)))] == [True, True]); w = v.window('turned.mp4'); t.ok('higher than wide', w['h'] > w['w'], w); v.key('alt-f4'); v.gone('turned.mp4')
+    sh('open /home/two.mkv'); v.window('two.mkv'); v.menu('Playback', 'Subtitles', 'Deutsch'); t.ok('subtitles', wait(lambda: 'Zwei Zeilen: äöü' in v.texts(), 4), v.texts()); v.menu('Playback', 'Sound', '2: deu'); n = says(v); t.ok('the second sound', wait(lambda: says(v)[0] > n[0] or says(v)[3] == 'ended', 3), says(v)); v.key('alt-f4'); v.gone('two.mkv')
+    sh('open /home/cover.flac'); t.ok('music shows its name, who plays and its cover', v.sees('A.Quiet.Tone') and 'Nobody' in v.texts() and ':cover' in v.texts(), v.texts()); t.shot(v, 'cinema-music'); t.ok('and ends', wait(lambda: says(v)[3] == ':music ended', 6), v.texts()); v.key('alt-f4'); v.gone('cover.flac')
+    sh('open /home/beeps.mp3'); t.ok('MP3', v.sees('Beeps') and wait(lambda: says(v)[3] == ':music ended', 5), v.texts()); v.key('alt-f4'); v.gone('beeps.mp3')
+    sh('open /home'); v.window('Home'); v.press('film.mp4', n=2); t.ok('a double click in Files', v.window('film.mp4')); v.key('alt-f4'); v.gone('film.mp4')
+
+@group(60)
+def cinema_sound(t):
+    """The film flashes and beeps at every full second: the recording of the sound card has the beeps in their places, also after a pause and a jump."""
+    import numpy as np
+    rec = os.path.join(TMP, 'cinema-%d.wav' % os.getpid()); v = cinema(t, 'cinemasound', {'flash.mp4': None}, extra=vm.sound('wav,path=%s,out.frequency=48000,out.channels=2' % rec.replace('\\', '/')), smp=4); v.sh('volume 100; open /home/flash.mp4'); v.window('flash.mp4'); far = []
+    for _ in range(12): time.sleep(.25); far.append(says(v))
+    t.ok('picture and sound are together within one picture', all(abs(x[2]) <= 45 for x in far[2:]), far); t.ok('no picture is left out', far[-1][0] >= far[-1][1] - 1, far[-1]); v.key('spc'); time.sleep(.7); v.key('spc'); time.sleep(1.2); v.key('left'); t.ok('it plays to the end', wait(lambda: says(v)[3] == 'ended', 12), says(v)); time.sleep(.3); v.close()
+    d = np.abs(np.frombuffer(open(rec, 'rb').read()[44:], '<i2').reshape(-1, 2)[:, 0].astype(float)); discard(rec); k = np.flatnonzero(d > 1500); at = [k[0]] + [b for a, b in zip(k, k[1:]) if b - a > 4800]; at = [x / 48000 for x in at]; gaps = [round(b - a, 3) for a, b in zip(at, at[1:])]
+    t.ok('the beeps come every second', len(at) >= 10 and all(abs(g - 1) < .02 for g in gaps[:1] + gaps[-6:]), gaps); t.ok('the first one is whole: nothing breaks off at the beginning', all((d[int(at[0] * 48000) + i:int(at[0] * 48000) + i + 480] > 1500).any() for i in range(0, 4800, 480)), at[0])
+
+@group(70)
+def cinema_trouble(t):
+    """What can go wrong: Cinema is not installed, damaged files, no sound card, permissions taken away."""
+    import random
+    r = random.Random(7); film, two = (open(os.path.join(ROOT, 'tools/media', f), 'rb').read() for f in ('film.mp4', 'two.mkv')); b = bytearray(film)
+    for _ in range(300): b[r.randrange(20000, len(b) - 12000)] = r.randrange(256)
+    files = {'film.mp4': film, 'broken.mp4': bytes(b), 'cut.mkv': two[:50000], 'noise.mp4': r.randbytes(40000), 'empty.mp3': b'', 'text.avi': b'hello\n' * 60}; v = t.desktop(image=put('cinematrouble', files), snapshot=False, smp=2); sh = v.sh; ask = 'Install an Application'
+    sh('open /home/film.mp4'); v.window(ask); t.ok('without Cinema the package is offered', v.sees('Cinema') and v.sees('Play sounds'), v.texts()); v.press('Install'); t.ok('it can be installed there', v.sees('It is installed for you*', timeout=25)); v.key('alt-f4'); v.gone(ask)
+    sh('open /home/film.mp4'); v.window('film.mp4'); t.ok('no sound card: it says so and plays at the right speed', v.sees('There is no sound device in this computer.') and wait(lambda: says(v)[3] == 'ended', 5), v.texts()); v.key('alt-f4'); v.gone('film.mp4')
+    for f in 'broken.mp4', 'cut.mkv': sh('open /home/' + f); v.window(f); t.ok(f + ' is played as far as possible', wait(lambda: says(v)[3] == 'ended', 9) and says(v)[0] > 20, says(v)); v.key('alt-f4'); v.gone(f)
+    for f in 'noise.mp4', 'empty.mp3', 'text.avi': sh('open /home/' + f); t.ok(f + ' is refused with a reason', v.sees('This is not a film or a piece of music this program can play.'), v.texts()); v.key('alt-f4'); v.gone(f)
+    sh('mkdir /home/.config; echo org.xevyron.cinema=files,sound > /home/.config/permissions.conf; open /home/film.mp4'); v.window('film.mp4'); t.ok('without any permission it plays the file it was given, in silence', wait(lambda: says(v)[0] > 20) and wait(lambda: says(v)[3] == 'ended', 5), v.texts()); v.key('alt-f4'); v.gone('film.mp4'); t.ok('nothing has crashed', 'cinema' not in sh('ps') and 'crash' not in sh('dmesg').lower())
+
+@group(60)
+def cinema_screen(t):
+    """A window that has the whole screen, beside others: changing windows, showing the desktop, locking, minimising, closing."""
+    v = cinema(t, 'cinemascreen', {'flash.mp4': None, 'two.mkv': None}, extra=vm.sound('none')); sh = v.sh; full = '0,0 %dx%d' % v.size
+    state = lambda name: next((l.split(' ', 2)[2] for l in sh('windows').split('\n') if name in l), 'gone'); bar = lambda: any(x in v.texts(part='bar') for x in ('Playback', 'File'))
+    sh('/apps/calculator &'); v.window('Calculator'); sh('open /home/flash.mp4'); v.window('flash.mp4'); v.key('ctrl-r'); was = state('flash'); v.key('f'); t.becomes('F gives it the whole screen', lambda: state('flash'), full + ' focused full "flash.mp4"')
+    v.key('alt-tab'); t.becomes('Alt+Tab goes to another window', lambda: state('Calc').split()[2], 'focused'); t.becomes('the menu bar is there again', bar, True); v.key('alt-tab'); t.becomes('and back', lambda: state('flash'), full + ' focused full "flash.mp4"')
+    v.key('meta_l-d'); t.becomes('the desktop can be shown', lambda: 'minimized' in state('flash'), True); v.key('meta_l-d'); t.becomes('and the film returns', lambda: state('flash'), full + ' focused full "flash.mp4"')
+    v.key('meta_l-l'); time.sleep(1); v.type('secret\n'); time.sleep(1); t.becomes('it is still there after the screen was locked', lambda: state('flash'), full + ' focused full "flash.mp4"')
+    v.key('meta_l-down'); t.becomes('Super and Down make it a window again, at its old place', lambda: state('flash'), was); v.key('f'); time.sleep(.4); v.key('meta_l-m'); t.becomes('it can be minimised', lambda: 'minimized' in state('flash'), True)
+    sh('open /home/two.mkv'); v.window('two.mkv'); v.key('f'); t.becomes('a second one', lambda: state('two'), full + ' focused full "two.mkv"'); v.key('alt-f4'); t.becomes('closing it gives the screen back', lambda: (state('two'), bar()), ('gone', True)); t.ok('the desktop is alive', 'alive' in sh('echo alive'))

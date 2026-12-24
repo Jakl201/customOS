@@ -232,6 +232,80 @@ struct tm *gmtime_r(const time_t *t, struct tm *o) {
     return o;
 }
 struct tm *localtime_r(const time_t *t, struct tm *o) { bool summer; int off = timezone_offset_at(*t, &summer); time_t l = *t + off; gmtime_r(&l, o); o->tm_isdst = summer; o->tm_gmtoff = off; return o; }
+/* ---- the variable TZ: std offset [dst [offset] [,start[/time],end[/time]]] ---- */
+struct tz_day { char kind; int m, w, d, time; };
+static const char *tz_word(const char *p, char *o) {
+    int n = 0;
+    bool quoted = *p == '<';
+    if (quoted) p++;
+    while (quoted ? *p && *p != '>' : isalpha(*p)) { if (n < 15) o[n++] = *p; p++; }
+    o[n] = 0;
+    if (n < 3 || (quoted && *p++ != '>')) return NULL;
+    return p;
+}
+static const char *tz_time(const char *p, int *s) {
+    int sign = *p == '-' ? -1 : 1, unit = 3600;
+    if (*p == '-' || *p == '+') p++;
+    if (!isdigit(*p)) return NULL;
+    for (*s = 0;; unit /= 60) {
+        int v = 0;
+        for (int i = 0; isdigit(*p) && i < 3; i++) v = v * 10 + *p++ - '0';
+        *s += v * unit;
+        if (*p != ':' || unit == 1 || !isdigit(p[1])) break;
+        p++;
+    }
+    if (*s > 167 * 3600 + 3599) return NULL;
+    *s *= sign;
+    return p;
+}
+static const char *tz_rule(const char *p, struct tz_day *r) {
+    char *e;
+    *r = (struct tz_day){.kind = 'n', .time = 7200};
+    if (*p == 'M' || *p == 'J') r->kind = *p++;
+    if (!isdigit(*p)) return NULL;
+    r->d = (int)strtol(p, &e, 10);
+    if (r->kind == 'M') {
+        r->m = r->d;
+        if (*e != '.' || !isdigit(e[1])) return NULL;
+        r->w = (int)strtol(e + 1, &e, 10);
+        if (*e != '.' || !isdigit(e[1])) return NULL;
+        r->d = (int)strtol(e + 1, &e, 10);
+        if (r->m < 1 || r->m > 12 || r->w < 1 || r->w > 5 || r->d < 0 || r->d > 6) return NULL;
+    } else if (r->d > 365 || (r->kind == 'J' && !r->d)) return NULL;
+    return *e == '/' ? tz_time(e + 1, &r->time) : e;
+}
+static i64 tz_when(const struct tz_day *r, int year) { /* local time, as seconds since 1970 */
+    long d;
+    if (r->kind == 'M') {
+        long first = days(year, r->m - 1), after = days(year, r->m);
+        d = first + ((r->d - (first + 4) % 7) % 7 + 7) % 7 + (r->w - 1) * 7;
+        while (d >= after) d -= 7;
+    } else d = days(year, 0) + (r->kind == 'J' ? r->d - 1 + (r->d > 59 && days(year, 2) - days(year, 0) == 60) : r->d);
+    return d * 86400 + r->time;
+}
+bool tz_offset(const char *p, i64 t, int *off, bool *summer, char name[16]) {
+    char a[16], b[16];
+    int std, dst;
+    struct tz_day from, to;
+    *off = 0; *summer = false;
+    if (name) strcpy(name, "UTC");
+    if (!(p = tz_word(p, a)) || !(p = tz_time(p, &std))) return false;
+    std = -std;                                     /* POSIX counts to the west */
+    if (*p) {
+        if (!(p = tz_word(p, b))) return false;
+        dst = std + 3600;
+        if (*p && *p != ',') { if (!(p = tz_time(p, &dst))) return false; dst = -dst; }
+        if (!*p) p = ",M3.2.0,M11.1.0";
+        if (!(p = tz_rule(p + 1, &from)) || *p != ',' || !(p = tz_rule(p + 1, &to)) || *p) return false;
+        struct date now;
+        time_split(t + std, &now);
+        i64 s = tz_when(&from, now.year) - std, e = tz_when(&to, now.year) - dst;
+        *summer = s < e ? t >= s && t < e : t >= s || t < e;
+    }
+    *off = *summer ? dst : std;
+    if (name) strcpy(name, *summer ? b : a);
+    return true;
+}
 struct tm *gmtime(const time_t *t) { static struct tm o; return gmtime_r(t, &o); }
 void tzset(void) {}
 struct tm *localtime(const time_t *t) { static struct tm o; return localtime_r(t, &o); }
@@ -243,7 +317,11 @@ time_t mktime(struct tm *t) {
     time_t r = v - timezone_offset_at(v, &summer);
     int off = timezone_offset_at(r, &summer);
     if (v - off != r && timezone_offset_at(v - off, &summer) == off) r = v - off;
-    if (want == 0 && summer && timezone_offset_at(r + 3600, &summer) != off) r += 3600; /* the second of the two equal hours in autumn */
+    timezone_offset_at(r, &summer);
+    if (want >= 0 && summer != (want > 0)) for (int d = -7200; d <= 7200; d += 1800) { /* an hour that comes twice in autumn: the one that is meant */
+        bool s;
+        if (timezone_offset_at(r + d, &s) == v - r - d && s == (want > 0)) { r += d; break; }
+    }
     localtime_r(&r, t);
     return r;
 }
@@ -300,7 +378,17 @@ size_t strftime(char *s, size_t cap, const char *fmt, const struct tm *t) {
         case 'y': snprintf(b, sizeof b, "%02d", y % 100); break;
         case 'Y': snprintf(b, sizeof b, "%d", y); break;
         case 'z': { long o = labs(t->tm_gmtoff) / 60; snprintf(b, sizeof b, "%c%02ld%02ld", t->tm_gmtoff < 0 ? '-' : '+', o / 60, o % 60); break; }
-        case 'Z': if (!t->tm_gmtoff) strlcpy(b, "UTC", sizeof b); else { char z[16]; strlcpy(b, config_get("timezone", z, sizeof z) && isalpha(*z) ? z : "", sizeof b); } break;
+        case 'Z': {
+            char z[16];
+            const char *e = getenv("TZ");
+            int off;
+            bool summer;
+            struct tm c = *t;
+            if (e && tz_offset(e + (*e == ':'), timegm(&c) - t->tm_gmtoff, &off, &summer, z)) strlcpy(b, z, sizeof b);
+            else if (!t->tm_gmtoff) strlcpy(b, "UTC", sizeof b);
+            else if (e) strlcpy(b, e + (*e == ':'), sizeof b);
+            else strlcpy(b, config_get("timezone", z, sizeof z) && isalpha(*z) ? z : "", sizeof b);
+        } break;
         case '%': b[0] = '%'; break;
         default: if (!*fmt) fmt--; break;
         }

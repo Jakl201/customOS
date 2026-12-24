@@ -423,6 +423,7 @@ static i64 dispatch(struct regs *r) {
         if (b == FD_PATH) { file_get(f); if (!(e = file_path(f, path)) && copy_to_user((void *)c, path, strlen(path) + 1)) e = -EFAULT; file_put(f); return e; }
         if (b == FD_UTIME) { file_get(f); e = file_utime(f, c == UTIME_NOW_ ? realtime() : (i64)c, c == UTIME_NOW_); file_put(f); return e; }
         if (b == FD_CHMOD || b == FD_CHOWN) { file_get(f); e = b == FD_CHMOD ? file_chown(f, ~0u, ~0u, (u32)c) : file_chown(f, (u32)(c >> 32), (u32)c, ~0u); file_put(f); return e; }
+        if (b == FD_QUEUED) return f->ops && f->ops->queued ? f->ops->queued(f) : -EINVAL;
         if (b != FD_DUP) return -EINVAL;
         for (u64 i = c; i < MAX_FDS; i++) if (!current->proc->fds[i]) { current->proc->fds[i] = file_get(f); return (i64)i; }
         return -EMFILE;

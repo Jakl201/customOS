@@ -12,11 +12,11 @@ The library follows standard C and a part of POSIX. The headers are in `/sys/sdk
 | Files | `dirent fcntl libgen poll unistd sys/ioctl sys/select sys/stat sys/statvfs sys/types sys/time` |
 | Processes and threads | `pthread sched spawn sys/wait` |
 | Memory | `sys/mman` |
-| Terminal, language | `termios langinfo` |
+| Terminal, language, sound | `termios langinfo sys/soundcard` |
 | C++, with `tools/xevcc.py` only | all of standard C++23 that libc++ 23 has, see [C++](#c) |
 | Network and local sockets | `sys/socket sys/un sys/uio netinet/in netinet/tcp arpa/inet netdb` |
 
-`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`, memory and local sockets by `tools/xcc/mapping.c`, wide characters and what else came with version 0.11 by `tools/xcc/wide.c`.
+`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`, memory and local sockets by `tools/xcc/mapping.c`, wide characters and what else came with version 0.11 by `tools/xcc/wide.c`, time zones and Bessel functions by `tools/xcc/zones.c`.
 
 These things are different:
 
@@ -30,6 +30,9 @@ These things are different:
 | Characters | Text is UTF-8 everywhere, also in the locale "C", the only one `setlocale` knows. `wchar_t` has 32 bits. `iconv` is missing. |
 | `long double` | is the same as `double`, 64 bits. This is allowed, but other systems on these processors have 80. |
 | Special files | no `mkfifo`; `pipe` works |
+| Time zones | `TZ` takes the notation of POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`). There is no database of places, so `Europe/Berlin` counts as UTC. Without `TZ` the zone is the one of the settings. |
+| Sound | `/dev/audio` takes 48,000 frames per second, 16 bit, two channels. `ioctl(fd, SNDCTL_DSP_GETODELAY, &bytes)` tells what has not been played yet. |
+| AVX | The kernel keeps the registers of SSE only, so programs find no AVX. |
 | Thread-local variables | with `tools/xevcc.py` only; `xcc` does not know them. `pthread_getspecific` works with both. |
 | Local sockets | `SOCK_STREAM`, `SOCK_SEQPACKET`, and `SOCK_DGRAM` for `socketpair` only. A name is no file: it appears in no folder and is free again when its socket is closed. Only programs of the same user find it. One message holds at most 64 KB and 64 descriptors. |
 | IPv6 | missing |
@@ -91,9 +94,9 @@ The library is libc++ of LLVM 23 with libc++abi and libunwind, unchanged. Withou
 
 Names and logos of other projects belong to them. Mozilla, for example, does not allow a changed Firefox to be called Firefox without permission. A port that is not official needs a name of its own.
 
-## Two examples
+## Three examples
 
-The folder `ports` has two complete ports. The sources of the projects are unchanged in `third_party`; `tools/packages.py` says how they are compiled and packed.
+The folder `ports` has three complete ports. The sources of the projects are unchanged in `third_party`; `tools/packages.py` says how they are compiled and packed.
 
 **Lua** needs nothing but standard C. The port is one `app.conf` with `command=lua` and the icon. Three functions were missing in the C library (`flockfile`, `funlockfile`, `getc_unlocked`); they are there now for everybody. `^C` ends Lua instead of interrupting the script, because there are no signals.
 
@@ -107,6 +110,15 @@ The folder `ports` has two complete ports. The sources of the projects are uncha
 | `music.c` | Reads MIDI and MUS and plays them with FM synthesis, with the instruments in the game's own file |
 
 It shows how to keep the two families of headers apart, how a game gets every key (`WIN_KEYS` and `on_key`), and how an application works with only one permission.
+
+**Cinema** is a window around the libraries of FFmpeg:
+
+| File | |
+|---|---|
+| `window.c` | `gui.h`: picture, controls, menus, full screen |
+| `media.c` | POSIX and FFmpeg: one thread reads the file, one makes pictures, one makes sound. How much has been heard sets the pace for the pictures. |
+
+FFmpeg has a large `configure` for Unix. It was run once on another computer; its result is in `third_party/config/ffmpeg`, so building needs neither it nor `make`. The parts in assembly are used up to SSE 4.2. FFmpeg's own test suite FATE has 2,895 tests that need no additional files. 2,885 were run on Xevyron OS and all of them pass, checked against the reference files of FFmpeg. The other ten were left out: nine compare text files with `sed`, one checks FFmpeg's source. The tests that need the collection of sample files (about 1 GB) were not run.
 
 ## VLC, GIMP and Firefox
 
@@ -125,7 +137,7 @@ What they need, and whether it is there:
 | Shared libraries or everything linked in | plugins | plug-ins are programs | large parts | only linked in |
 | Local sockets that pass descriptors | no | no | between its processes | present |
 | Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
-| Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | PNG, JPEG, BMP and WAV |
+| Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | FFmpeg for films and music, PNG, JPEG, BMP |
 | Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
 | Several processor cores | useful | useful | nearly necessary | programs and threads use all of them |
 | Size of the volume and number of files | some 100 MB | some 100 MB | some 100 MB | 256 MB in the image for QEMU, 32,768 files |
@@ -139,7 +151,7 @@ Each step is useful by itself, and each can be tested.
 1. **Small libraries in C** – done in version 0.7: zlib, libpng, libjpeg-turbo without assembly, FreeType. Not one line of their sources had to be changed, and their own tests pass.
 2. **Kernel** – done in version 0.10: files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables, local sockets that pass descriptors. Larger volumes are still to come; they are needed when the first of the large programs is there.
 3. **C++** – done in version 0.11: `libunwind`, `libc++abi` and `libc++` from LLVM, without a change in their sources, and what they needed in the C library: wide characters, exact condition variables, files in memory, times of files.
-4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
+4. **FFmpeg** – done in version 0.12, without a change in its sources, and with it the player Cinema. After it **VLC** without Qt is possible: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
 5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
 6. **TLS, Rust with a target for Xevyron OS:** the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
 

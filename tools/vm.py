@@ -114,16 +114,19 @@ class VM:
             try: code = self.p.wait(3); why = self.p.stdout.read().decode(errors='replace')[-900:]
             except subprocess.TimeoutExpired: code, why = 'still running', ''
             raise RuntimeError('qemu closed the control connection during %r, exit code %s: %s' % (cmd, code, why.strip() or 'no message')) from None
-    NOTE = re.compile(rb'(\[ *\d+\.\d{6}\]) [^\n]*\n')
+    NOTE = re.compile(rb'(\[ *\d+\.\d{6}\]) [^\n]*\n'); BOOT = re.compile(rb'BdsDxe: starting [^\n]*\n')
     def tidy(self):
         """The kernel uses the same serial line as the shell and says something at any moment. A message in the middle of a line that a program
         is writing is moved in front of that line. It is the kernel's when its time appears for the first time; later it comes from a program such as dmesg."""
         while m := self.NOTE.search(self.log, self.told):
+            if self.BOOT.search(self.log, self.told, m.start()): self.said.clear() # the firmware starts it anew, and so do its times
             self.told = m.end()
             if m[1] in self.said: continue
             self.said.add(m[1]); self.news.append(m[0]); a = max(self.log.rfind(b'\n', 0, m.start()) + 1, self.pos)
             if a < m.start(): self.log = self.log[:a] + m[0] + self.log[a:m.start()] + self.log[m.end():]
-        self.told = max(self.told, self.log.rfind(b'\n') + 1)
+        told = max(self.told, self.log.rfind(b'\n') + 1)
+        if self.BOOT.search(self.log, self.told, told): self.said.clear()
+        self.told = told
     def pump(self, t=.05):
         self.ser.settimeout(t)
         try:
@@ -161,7 +164,8 @@ class VM:
         if not self.ready: self.pos = 0; self.shell_ready()
         self.n = getattr(self, 'n', 0) + 1; self.pos = len(self.log); self.news = []; tag = 'done%d' % self.n
         self.send(cmd + '; echo do""ne%d\n' % self.n)
-        start = self.expect(r'echo do""ne%d\r\n' % self.n, timeout).end(); m = self.expect(tag + r'\r\n', timeout)
+        begin = self.pos; m = self.expect(tag + r'\r\n', 2 * timeout)
+        e = re.search(rb'echo do""ne%d\r\n' % self.n, self.log[begin:m.start()]); start = begin + e.end() if e else begin # a program in the background may write into the echo of the command: then all of it counts as output
         out = self.log[start:m.start()] # a command sent before the prompt is echoed twice: by the terminal, then by the shell
         for s in self.news: out = out.replace(s, b'', 1) # what the kernel said meanwhile is no output of the command
         return out.split(b'echo do""ne%d\r\n' % self.n)[-1].decode(errors='replace').replace('\r\n', '\n')

@@ -44,7 +44,7 @@
 
 **Desktop**
 - The typefaces contain Latin letters, common symbols and box drawing. Other writing systems show as boxes.
-- Pictures: PNG, JPEG and BMP, at most 64 million pixels. No GIF, WebP, TIFF or SVG. Colour profiles are ignored, and Exif data other than the direction is not kept when Paint saves. Sounds: WAV (PCM with 8, 16 or 24 bit).
+- Pictures: PNG, JPEG and BMP, at most 64 million pixels. No GIF, WebP, TIFF or SVG. Colour profiles are ignored, and Exif data other than the direction is not kept when Paint saves. Sounds without Cinema: WAV (PCM with 8, 16 or 24 bit).
 - The text of the system does not use FreeType yet; typefaces have to be in its own format.
 - Web Viewer: no scripts, no style sheets, no `https`, only forms that use GET.
 - One workspace. The language of the interface is English.
@@ -58,6 +58,9 @@
 - Local sockets: `SOCK_DGRAM` only in pairs. All together can hold an eighth of the memory and 8,192 descriptors that nobody has received yet; one program can use that up for the others until it ends.
 - Files in memory: a change made through `mmap` reaches the drive after a few seconds, with `msync` or when the last mapping ends. If the drive is full or gone at that moment, only `msync` tells.
 - Lua: `^C` ends it, because programs cannot catch it. Modules in C cannot be loaded; there are no shared libraries. The official test suite of Lua has not been run.
+- Cinema: no HEVC, no AV1, no copy-protected files. The processor does all the work; no help from the graphics card. Subtitles only as text and only inside the file, without the styles of ASS; no pictures of DVD or Blu-ray, no separate `.srt` files. Sound is always mixed to two channels. HDR films are shown without a conversion of their colours. The order of the pictures is checked by the test, their beauty was judged by eye.
+- FFmpeg: the tests that need its sample files (about 1 GB) have not been run.
+- Time zones: no database of places; `TZ=Europe/Berlin` counts as UTC.
 - Freedoom: keyboard only, no mouse. Phase 1 is included; other WAD files can be opened, but only a map of its own was tested. No game over the network.
 - Packages are not compressed and not signed.
 - VLC, GIMP and Firefox do not run, see [docs/PORTING.md](docs/PORTING.md).

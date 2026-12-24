@@ -296,7 +296,9 @@ Applications use an immediate-mode toolkit (`user/lib/gui.h`): each frame, the p
 
 ## Sound
 
-The driver for Intel HD Audio looks for the outputs of the codec and plays one stream with 48 kHz. Each program that opens `/dev/audio` gets its own ring buffer; the driver mixes them in the interrupt handler. The stream stops when nobody plays anything. The volume is a system setting that the driver applies, so it works for every program.
+The driver for Intel HD Audio looks for the outputs of the codec and plays one stream with 48 kHz. Each program that opens `/dev/audio` gets its own ring buffer; the driver mixes them in the interrupt handler. The stream stops when nobody plays anything. The volume is a system setting that the driver applies, so it works for every program. `FD_QUEUED` tells a program how much of its sound has not been played yet.
+
+The player Cinema uses this as its clock. One thread reads the file into two queues, one unpacks pictures (with threads of its own inside FFmpeg), one unpacks sound and hands it over a sixth of a second in advance. The window asks every few milliseconds how much has been heard, and shows the picture that belongs to this moment. If there is no sound, the clock of the system takes its place.
 
 ## Tests
 

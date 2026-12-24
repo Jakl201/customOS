@@ -35,6 +35,7 @@ void *realloc(void *p, size_t n) {
     return q;
 }
 int main(int argc, char **argv) { return 0; }
+bool tz_offset(const char *tz, i64 t, int *off, bool *summer, char name[16]) { return false; } /* the variable TZ is not used here */
 
 /* Which ways through the program have been taken: the next step is told from the last two places. */
 API u8 shim_ways[65536];

@@ -41,6 +41,7 @@ static void glyph(struct canvas *c, int i, float x, float y, bool full) {
 static void win_over(struct layer *l, struct canvas *c) {
     static const u32 col[] = {0xFFFF5F57, 0xFFFEBC2E, 0xFF28C840};
     struct win *w = (struct win *)l;
+    if (w->full) return;
     if (T.dark) g_round_border(c, l->r, l->radius, 0x24FFFFFF);
     if (r_empty(r_and(c->clip, R(l->r.x + w->lx - 9, l->r.y + w->ly - 9, 62, 18)))) return;
     for (int i = 0; i < 3; i++) {
@@ -58,11 +59,11 @@ static void win_under(struct layer *l, struct canvas *c) { /* only visible while
 }
 static int light_at(const struct win *w, int x, int y) {
     x -= w->lx - 10; y -= w->ly - 9;
-    return x >= 0 && x < 63 && y >= 0 && y < 18 ? x / 21 : -1;
+    return !w->full && x >= 0 && x < 63 && y >= 0 && y < 18 ? x / 21 : -1;
 }
 static int edge_at(const struct win *w, int x, int y) {
     int W = w->l.r.w, H = w->l.r.h, r = w->l.radius, c = 20, e = 0;
-    if (w->flags & WIN_FIXED || w->maximized || x < -6 || y < -6 || x >= W + 6 || y >= H + 6) return 0;
+    if (w->flags & WIN_FIXED || w->maximized || w->full || x < -6 || y < -6 || x >= W + 6 || y >= H + 6) return 0;
     bool near = x < 3 || y < 2 || x >= W - 3 || y >= H - 3;
     int dx = x < r ? r - x : x >= W - r ? x - W + r + 1 : 0, dy = y < r ? r - y : y >= H - r ? y - H + r + 1 : 0;
     if (dx && dy && dx * dx + dy * dy > (r - 3) * (r - 3)) near = true; /* along the rounding */
@@ -88,7 +89,7 @@ static void lights_set(struct win *w, int i) {
 
 /* ---- stacking and focus ---- */
 static void restack(void) {
-    for (int i = 0; i < nz; i++) z[i]->l.z = Z_WIN + i * 2;
+    for (int i = 0; i < nz; i++) z[i]->l.z = z[i]->full && z[i] == focus ? Z_BAR + 1 : Z_WIN + i * 2; /* above the menu bar and the Dock, below panels and messages */
     layer_sort();
 }
 static void raise(struct win *w) {
@@ -120,6 +121,7 @@ void win_focus(struct win *w) {
     focus = w;
     if (old) { to_client(old, GUI_FOCUS, 0, 0, 0, 0, 0, 0); layer_damage(&old->l); old->l.shadow = SH_IDLE; }
     if (w) { to_client(w, GUI_FOCUS, 1, 0, 0, 0, 0, 0); w->l.shadow = SH_WINDOW; layer_damage(&w->l); }
+    if ((old && old->full) || (w && w->full)) { restack(); damage_all(); }
     bar_changed();
     dock_layout();
 }
@@ -137,7 +139,7 @@ static void ask_size(struct win *w) {
     w->waiting = true;
     w->asked = w->want;
     w->asked_at = clock_ms();
-    to_client(w, GUI_RESIZE, w->want.w, w->want.h, 0, 0, 0, 0);
+    to_client(w, GUI_RESIZE, w->want.w, w->want.h, w->full, 0, 0, 0);
 }
 static void place(struct win *w, struct rect r) {
     w->want = r;
@@ -148,7 +150,23 @@ static void glide(struct win *w, struct rect to) { /* zooming and tiling: the cl
     w->anim.from = w->want; w->anim.to = to; w->anim.t0 = clock_ms(); w->anim.ms = 210;
 }
 static struct rect target(const struct win *w) { return w->anim.ms ? w->anim.to : w->want; }
+void win_full(struct win *w, bool on) {
+    if (w->full == on || w->tile) return;
+    if (on && !w->maximized && !w->snapped) w->restore = target(w);
+    if (on) w->maximized = w->snapped = false;
+    w->full = on;
+    w->l.radius = on ? 0 : WIN_RADIUS;
+    restack();
+    damage_all();
+    struct rect a = work_area(), r = on ? R(0, 0, scr.w, scr.h) : w->restore;
+    if (!on) { r.w = MIN(r.w, a.w); r.h = MIN(r.h, a.h); r.x = CLAMP(r.x, a.x, a.x + a.w - r.w); r.y = CLAMP(r.y, a.y, a.y + a.h - r.h); } /* the resolution may be another one by now */
+    w->anim.ms = 0;
+    w->waiting = false;
+    if (w->buf.w == r.w && w->buf.h == r.h) to_client(w, GUI_RESIZE, r.w, r.h, on, 0, 0, 0); /* it has to know, though its size stays */
+    place(w, r);
+}
 void win_maximize(struct win *w, bool on) {
+    if (w->full) win_full(w, false);
     if (w->flags & WIN_FIXED || w->maximized == on) return;
     if (on && !w->snapped) w->restore = target(w);
     w->maximized = on;
@@ -159,12 +177,14 @@ void win_snap(struct win *w, int side) {
     struct rect a = work_area();
     int half = (a.w - GAP) / 2;
     if (w->flags & WIN_FIXED || w->min_w > half) return;
+    if (w->full) win_full(w, false);
     if (!w->maximized && !w->snapped) w->restore = target(w);
     w->maximized = false;
     w->snapped = true;
     glide(w, R(side < 0 ? a.x : a.x + a.w - half, a.y, half, a.h));
 }
 void win_center(struct win *w) {
+    if (w->full) win_full(w, false);
     struct rect a = work_area(), r = target(w);
     if (w->maximized || w->snapped) r = w->restore;
     w->maximized = w->snapped = false;
@@ -176,7 +196,8 @@ void windows_refit(void) { /* after a change of the resolution */
         struct rect r = target(z[i]);
         z[i]->anim.ms = 0;
         z[i]->snapped = false;
-        if (z[i]->maximized) r = a;
+        if (z[i]->full) r = R(0, 0, scr.w, scr.h);
+        else if (z[i]->maximized) r = a;
         else { r.w = MIN(r.w, a.w); r.h = MIN(r.h, a.h); r.x = CLAMP(r.x, a.x, a.x + a.w - r.w); r.y = CLAMP(r.y, a.y, a.y + a.h - r.h); }
         place(z[i], r);
     }
@@ -370,7 +391,7 @@ static void list(int port) { /* top to bottom, then the terminator */
         if (v && !v->shown) continue;
         if (v) {
             struct rect r = target(v);
-            int d[7] = {v->id, v->pid, r.x, r.y, r.w, r.h, (v == focus ? WS_FOCUS : 0) | (v->minimized || v->hidden ? WS_MIN : 0) | (v->maximized ? WS_MAX : 0) | (v->snapped ? WS_SNAP : 0) | (v->anim.ms || !r_eq(v->l.r, v->want) ? WS_MOVES : 0)};
+            int d[7] = {v->id, v->pid, r.x, r.y, r.w, r.h, (v == focus ? WS_FOCUS : 0) | (v->minimized || v->hidden ? WS_MIN : 0) | (v->maximized ? WS_MAX : 0) | (v->snapped ? WS_SNAP : 0) | (v->full ? WS_FULL : 0) | (v->anim.ms || !r_eq(v->l.r, v->want) ? WS_MOVES : 0)};
             memcpy(o.d, d, sizeof d);
             strlcpy(o.s + 28, v->title, 28);
         }
@@ -471,11 +492,16 @@ void client(struct msg *m) {
     case GUI_CURSOR: w->cursor = CLAMP(m->d[1], 0, CUR_NONE); if (hot == &w->l && !drag.w) cursor_set(w->cursor); break;
     case GUI_LIGHTS: w->lx = CLAMP(m->d[1], 10, 200); w->ly = CLAMP(m->d[2], 10, 100); damage(w->l.r, w->l.z); break;
     case GUI_DRAG: drag_window(w); break;
-    case GUI_ZOOM: win_maximize(w, !w->maximized); break;
+    case GUI_ZOOM:
+        if (m->d[1] == ZOOM_TOGGLE) win_maximize(w, !w->maximized);
+        else if (m->d[1] == ZOOM_FULL) { if (w == focus && win_visible(w)) win_full(w, true); } /* nobody takes the screen from another one */
+        else if (m->d[1] == ZOOM_BACK) win_full(w, false);
+        else if (m->d[1] == ZOOM_WATCHED && w == focus && win_visible(w)) last_input = clock_ms();
+        break;
     case GUI_SIZE: {
         struct rect a = work_area(), r = target(w);
         int W = CLAMP(m->d[1], MIN(w->min_w, m->d[1]), a.w), H = CLAMP(m->d[2], 80, a.h);
-        if (w->maximized || w->snapped) break;
+        if (w->maximized || w->snapped || w->full) break;
         glide(w, R(CLAMP(r.x + (r.w - W) / 2, a.x, a.x + a.w - W), CLAMP(r.y, a.y, a.y + a.h - H), W, H));
         break;
     }
@@ -514,7 +540,7 @@ static void win_mouse(struct layer *l, int kind, int x, int y, int btn, int whee
         bool active = w == focus;
         win_focus(w);
         e = edge_at(w, x, y);
-        if (btn & 1 && (e || mods & MOD_ALT)) { drag.w = w; drag.edge = e; drag.ox = mx; drag.oy = my; drag.start = target(w); drag.moved = e; return; }
+        if (btn & 1 && !w->full && (e || mods & MOD_ALT)) { drag.w = w; drag.edge = e; drag.ox = mx; drag.oy = my; drag.start = target(w); drag.moved = e; return; }
         if (btn & 1 && b >= 0) { lights.down = b; lights_set(w, b); damage(w->l.r, w->l.z); return; }
         content = true;
         inside = w;
@@ -597,7 +623,7 @@ static void drag_end(void) {
 /* A program found nothing under the press that wants it, so its window moves. Its answer takes a moment: the pointer may be somewhere else by now, or the button released. */
 static void drag_window(struct win *w) {
     bool holding = grab == &w->l && buttons & 1;
-    if (drag.w || click.l != &w->l || (!holding && !click.up)) return;
+    if (w->full || drag.w || click.l != &w->l || (!holding && !click.up)) return;
     drag.w = w; drag.edge = 0; drag.ox = click.x; drag.oy = click.y; drag.start = target(w); drag.moved = false;
     if (holding) { drag_to(); return; }
     int x = mx, y = my;
@@ -754,7 +780,7 @@ static bool shortcut(const struct key_event *k) {
     case KEY_LEFT: if (focus) win_snap(focus, -1); return true;
     case KEY_RIGHT: if (focus) win_snap(focus, 1); return true;
     case KEY_UP: if (focus) win_maximize(focus, true); return true;
-    case KEY_DOWN: if (focus) { if (focus->maximized) win_maximize(focus, false); else win_minimize(focus); } return true;
+    case KEY_DOWN: if (focus) { if (focus->full) win_full(focus, false); else if (focus->maximized) win_maximize(focus, false); else win_minimize(focus); } return true;
     }
     switch (k->ch) {
     case 'd': show_desktop(); return true;

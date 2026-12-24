@@ -34,6 +34,7 @@
 | Applications | `finder_*`, `terminal`, `editor`, `settings`, `monitor`, `web_viewer`, `paint`, `paint_shapes`, `calculator`, `snake`, `sound` |
 | Behaviour under wild input and after crashes | `monkey_*`, `robustness` |
 | The packages Freedoom and Lua | `ports_*` |
+| FFmpeg and the player Cinema | `cinema_*` |
 | Faults that were fixed stay fixed | `old_faults` |
 
 ## Next
@@ -41,7 +42,7 @@
 In this order, because each step makes the later ones safer or possible:
 
 1. **Real hardware:** reports from physical computers come first. Then more network adapters (Intel I225, Realtek), and an installation that leaves other systems on the drive alone.
-2. **For large ports:** FFmpeg. The small libraries in C, what the kernel lacked, and C++ with its library are done. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
+2. **For large ports:** VLC without Qt, or the libraries below GTK. The small libraries in C, what the kernel lacked, C++ with its library and FFmpeg are done. The way from there to VLC, GIMP and Firefox is in [docs/PORTING.md](docs/PORTING.md).
 3. **TLS:** opens most of the web to `wget` and the Web Viewer, and allows signed packages.
 4. **Several cores inside the kernel:** programs run on all cores, but the kernel on one at a time. Locks of its own for memory, files and the network would let programs that call the kernel often run faster.
 5. **Notebooks:** an interpreter for ACPI's byte code to read the battery.

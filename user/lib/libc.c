@@ -367,13 +367,26 @@ static bool us_dst(i64 local) {
     return t.mon > 3 && t.mon < 11;
 }
 int timezone_offset(void) { bool summer; return timezone_offset_at(time_now(), &summer); }
-int timezone_offset_at(i64 t, bool *summer) { /* a number of minutes, or the name of a zone with summer time */
+static bool zone_named(const char *v, i64 t, bool *summer, int *off) {
     static const struct { const char *name; int min; bool us; } z[] = {{"GMT", 0, false}, {"CET", 60, false}, {"EET", 120, false}, {"EST", -300, true}, {"CST", -360, true}, {"MST", -420, true}, {"PST", -480, true}};
+    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (!strcmp(v, z[i].name)) { *summer = z[i].us ? us_dst(t + z[i].min * 60) : eu_dst(t); *off = (z[i].min + (*summer ? 60 : 0)) * 60; return true; }
+    return false;
+}
+static int zone_of_settings(i64 t, bool *summer) { /* a number of minutes, or the name of a zone with summer time */
     char v[16];
+    int off;
     *summer = false;
     if (!config_get("timezone", v, sizeof v)) return 0;
-    for (int i = 0; i < (int)ARRAY_LEN(z); i++) if (!strcmp(v, z[i].name)) { *summer = z[i].us ? us_dst(t + z[i].min * 60) : eu_dst(t); return (z[i].min + (*summer ? 60 : 0)) * 60; }
-    return atoi(v) * 60;
+    return zone_named(v, t, summer, &off) ? off : atoi(v) * 60;
+}
+int timezone_offset_at(i64 t, bool *summer) { /* TZ goes before the settings: one of the names above, or what POSIX describes */
+    const char *e = getenv("TZ");
+    int off = 0;
+    if (!e) return zone_of_settings(t, summer);
+    *summer = false;
+    if (*e == ':') e++;
+    if (!zone_named(e, t, summer, &off)) tz_offset(e, t, &off, summer, NULL);
+    return off;
 }
 
 void clock_apply(void) { /* the clock of the computer counts in UTC, or in local time when it is shared with Windows */
@@ -381,7 +394,8 @@ void clock_apply(void) { /* the clock of the computer counts in UTC, or in local
     SC(settime, 0);
     if (!config_get("clock", v, sizeof v) || strcmp(v, "local")) return;
     i64 t = time_now();
-    for (int i = 0; i < 2; i++) SC(settime, t - timezone_offset()); /* again: summer time depends on the time */
+    bool summer;
+    for (int i = 0; i < 2; i++) SC(settime, t - zone_of_settings(time_now(), &summer)); /* again: summer time depends on the time */
 }
 
 /* ---- configuration ---- */

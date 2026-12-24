@@ -14,7 +14,7 @@ enum gui_msg {
     GUI_CURSOR,             /* d: win, shape */
     GUI_LIGHTS,             /* d: win, x, y: centre of the close button */
     GUI_DRAG,               /* the press that was just delivered moves the window */
-    GUI_ZOOM,               /* toggle between the user's size and the full work area */
+    GUI_ZOOM,               /* d: win, ZOOM_* */
     GUI_SIZE,               /* d: win, w, h: the application wants another size */
     GUI_MENU,               /* d: win, kind | last << 8; s + 8: next 48 bytes of the menu text, see gui.c */
     GUI_POPUP,              /* d: win, x, y: show the menu of kind 1 there */
@@ -32,7 +32,7 @@ enum gui_msg {
     GUI_CREATED,            /* d: win, w, h */
     GUI_KEY,                /* d: win, code, down, mods, ch */
     GUI_MOUSE,              /* d: win, kind, x, y, buttons | 64 while a file is dragged | mods << 8, wheel, clicks */
-    GUI_RESIZE,             /* d: win, w, h */
+    GUI_RESIZE,             /* d: win, w, h, it has the whole screen */
     GUI_CLOSE,              /* the user asked to close; echoed back as a sign of life */
     GUI_FOCUS,              /* d: win, focused */
     GUI_THEME,
@@ -42,7 +42,8 @@ enum gui_msg {
 };
 enum { MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP, MOUSE_WHEEL, MOUSE_LEAVE };
 enum { CUR_ARROW, CUR_TEXT, CUR_HAND, CUR_H, CUR_V, CUR_NWSE, CUR_NESW, CUR_MOVE, CUR_CROSS, CUR_NONE }; /* CUR_NONE: for games, as long as the pointer is over their picture */
-enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8, WS_MOVES = 16 }; /* WS_MOVES: on its way to the place and size that are listed */
+enum { WS_FOCUS = 1, WS_MIN = 2, WS_MAX = 4, WS_SNAP = 8, WS_MOVES = 16, WS_FULL = 32 }; /* WS_MOVES: on its way to the place and size that are listed */
+enum { ZOOM_TOGGLE, ZOOM_FULL, ZOOM_BACK, ZOOM_WATCHED }; /* between the size of the user and the work area; the whole screen, and back; nobody touches anything because somebody watches */
 #define WIN_FIXED 1         /* not resizable */
 #define WIN_KEYS 4          /* a game: Ctrl+Space, F10 and Ctrl+Alt+... go to the window and not to the desktop */
 #define WIN_WIDGET 2        /* a widget: lies on the desktop. Only for programs that the desktop has started as one, see widget_run() */
@@ -68,6 +69,7 @@ struct ui {
     int mx, my;             /* pointer, -1 when outside */
     bool down, pressed, released, right, dbl, focused;
     bool carry;             /* a file is being dragged over the window */
+    bool full;              /* the window has the whole screen, see app_fullscreen() */
     int wheel;
     int key, ch, mods;      /* key press being delivered in this frame, 0 = none */
     int cursor;
@@ -162,6 +164,8 @@ void app_redraw(void);
 void app_quit(void);
 void app_title(const char *t);
 void app_resize(int w, int h);
+void app_fullscreen(bool on);                   /* the whole screen without a menu bar, Dock and window buttons, as long as the window is active; ui.full tells. The application gives a way back: Escape */
+void app_watched(void);                         /* for films, once a minute: the screen is not locked while this window is active */
 void app_drag_file(const char *paths);          /* turns the current press into a file drag; one path per line */
 #define DRAG_MAX 4096
 int  desktop_port(void);
@@ -173,7 +177,7 @@ int  admin_start(const char *reason, char *const argv[], const char *input); /* 
 #define MAX_APPS 96
 #define USER_APPS "/home/Applications"
 #define APP_DATA "/home/.apps"                  /* each application has a folder of its own in there; getenv("APP_DATA") names it */
-struct appinfo { char exec[128], name[32], icon[48], group[24], desc[96], id[40], dir[112], version[16], author[48], types[64], look[48], command[24]; u32 deny; }; /* from id on only for installed ones; look: their "icon="; command: it runs in the Terminal under this name */
+struct appinfo { char exec[128], name[32], icon[48], group[24], desc[96], id[40], dir[112], version[16], author[48], types[384], look[48], command[24]; u32 deny; }; /* from id on only for installed ones; look: their "icon="; command: it runs in the Terminal under this name */
 int  apps_load(struct appinfo *out, int max);
 void apps_forget(void);                                   /* look again at the next question */
 u32  apps_generation(void);                               /* another number after something was installed or removed */

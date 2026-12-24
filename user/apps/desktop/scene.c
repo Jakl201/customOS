@@ -92,7 +92,7 @@ void layer_show(struct layer *l, bool on) {
 /* The part of the body that hides everything below it. */
 static bool covers(const struct layer *l, struct rect d) {
     if (!l->on || l->fx.kind || !l->solid || !l->px->px || !r_within(d, r_and(l->r, R(l->r.x, l->r.y, l->px->w, l->px->h)))) return false;
-    int k = l->radius * 3 / 2 + 1, x1 = l->r.x + l->r.w - k, y1 = l->r.y + l->r.h - k;
+    int k = l->radius ? l->radius * 3 / 2 + 1 : 0, x1 = l->r.x + l->r.w - k, y1 = l->r.y + l->r.h - k;
     if ((d.x < l->r.x + k || d.x + d.w > x1) && (d.y < l->r.y + k || d.y + d.h > y1)) return false;
     for (int i = 0; i < l->ng; i++) if (!r_empty(r_and(d, r_move(l->g[i].r, l->r.x, l->r.y)))) return false;
     return true;

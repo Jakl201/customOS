@@ -23,12 +23,15 @@ int dir_list(const char *path, struct dirent **out, bool hidden) {
 }
 
 /* ---- kinds ---- */
-static const struct { const char *ext, *icon, *kind; } kinds[] = {
+static const struct { const char *ext, *icon, *kind; bool cinema; } kinds[] = {
     {"txt", "text", "Plain Text"}, {"md", "text", "Markdown Document"}, {"log", "text", "Log File"}, {"csv", "text", "Table"},
     {"c", "code", "C Source"}, {"h", "code", "C Header"}, {"asm", "code", "Assembly Source"}, {"py", "code", "Python Script"}, {"lua", "code", "Lua Script"}, {"sh", "code", "Shell Script"}, {"json", "code", "JSON Data"},
     {"html", "web", "Web Page"}, {"htm", "web", "Web Page"}, {"bmp", "picture", "Bitmap Image"}, {"png", "picture", "PNG Image"}, {"jpg", "picture", "JPEG Image"}, {"jpeg", "picture", "JPEG Image"}, {"wav", "tile:music:F2437F", "Sound"},
     {"xvapp", "tile:package:B07B45", "Application Package"}, {"xapp", "tile:package:B07B45", "Application Package"}, {"conf", "config", "Settings"}, {"cfg", "config", "Settings"}, {"list", "config", "Settings"}, {"nvf", "file", "Font"},
+    {"mp4", "tile:play:E0457B", "MP4 Film", true}, {"m4v", "tile:play:E0457B", "MP4 Film", true}, {"mov", "tile:play:E0457B", "QuickTime Film", true}, {"mkv", "tile:play:E0457B", "Matroska Film", true}, {"webm", "tile:play:E0457B", "WebM Film", true}, {"avi", "tile:play:E0457B", "AVI Film", true}, {"mpg", "tile:play:E0457B", "MPEG Film", true}, {"mpeg", "tile:play:E0457B", "MPEG Film", true}, {"vob", "tile:play:E0457B", "DVD Film", true}, {"m2ts", "tile:play:E0457B", "Blu-ray Film", true}, {"mts", "tile:play:E0457B", "AVCHD Film", true}, {"flv", "tile:play:E0457B", "Flash Film", true}, {"wmv", "tile:play:E0457B", "Windows Media Film", true}, {"ogv", "tile:play:E0457B", "Ogg Film", true}, {"3gp", "tile:play:E0457B", "3GP Film", true},
+    {"mp3", "tile:music:F2437F", "MP3 Music", true}, {"m4a", "tile:music:F2437F", "MP4 Music", true}, {"m4b", "tile:music:F2437F", "Audiobook", true}, {"mka", "tile:music:F2437F", "Matroska Music", true}, {"aac", "tile:music:F2437F", "AAC Music", true}, {"ogg", "tile:music:F2437F", "Ogg Music", true}, {"oga", "tile:music:F2437F", "Ogg Music", true}, {"opus", "tile:music:F2437F", "Opus Music", true}, {"flac", "tile:music:F2437F", "FLAC Music", true}, {"wma", "tile:music:F2437F", "Windows Media Music", true}, {"aiff", "tile:music:F2437F", "AIFF Sound", true}, {"aif", "tile:music:F2437F", "AIFF Sound", true}, {"ape", "tile:music:F2437F", "APE Music", true}, {"wv", "tile:music:F2437F", "WavPack Music", true}, {"ac3", "tile:music:F2437F", "Dolby Digital Sound", true}, {"dts", "tile:music:F2437F", "DTS Sound", true},
 };
+#define CINEMA "/sys/packages/Cinema.xvapp"
 static int kind_of(const char *path) {
     const char *e = strrchr(path_base(path), '.');
     for (int i = 0; e && i < (int)ARRAY_LEN(kinds); i++) if (!strcasecmp(e + 1, kinds[i].ext)) return i;
@@ -71,7 +74,8 @@ void open_path(const char *p) {
     else if (!strncmp(p, "/apps/", 6) && !strchr(p + 6, '/')) app_open(p, NULL);
     else if (!strncmp(p, "/bin/", 5)) app_open("/apps/terminal", p);
     else if (xapp_file(p)) app_open("/apps/package", p);
-    else if (kind_of(p) < 0 && (a = app_for(p, 0))) app_open(a->exec, p);
+    else if ((kind_of(p) < 0 || kinds[kind_of(p)].cinema) && (a = app_for(p, 0))) app_open(a->exec, p);
+    else if (kind_of(p) >= 0 && kinds[kind_of(p)].cinema && !stat(CINEMA, &st)) app_open("/apps/package", CINEMA); /* what plays it is there and only has to be installed */
     else app_open(!strcmp(icon, "picture") ? "/apps/paint" : !strcmp(icon, "web") ? "/apps/browser" : strstr(icon, "music") ? "/apps/player" : "/apps/editor", p);
 }
 

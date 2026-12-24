@@ -105,6 +105,10 @@ static struct app a = {.title = "Game", .w = 640, .h = 480, .flags = WIN_KEYS, .
 - `u->cursor = CUR_NONE` hides the pointer over the window.
 - A game with a main loop of its own runs in a second thread and hands over finished pictures; `ports/freedoom/window.c` is an example.
 
+## The whole screen
+
+`app_fullscreen(true)` gives the window the whole screen, without menu bar, Dock and window buttons; `u->full` says whether it has it. Only the active window gets it, and while another one is active, menu bar and Dock are there again. Always offer a way out: `Escape`, and a button or menu item. `app_watched()`, called once a minute, keeps the screen from being locked while a film is running.
+
 ## Work in the background
 
 ```c
@@ -165,7 +169,7 @@ A program runs as the user who started it. `cred_get` says who that is. Somethin
 
 ## Sound and network
 
-`wav_open`, `wav_read` and `/dev/audio` play sound: 48,000 frames per second, 16 bit, two channels. `sound_wav` plays a file.
+`wav_open`, `wav_read` and `/dev/audio` play sound: 48,000 frames per second, 16 bit, two channels. `sound_wav` plays a file. What was written is heard later; `SC(fdctl, fd, FD_QUEUED, 0)` says how many bytes are still waiting. Whoever shows pictures to a sound subtracts them from what was written and knows what is heard now. `ports/cinema/media.c` does it this way.
 
 `http_get` loads an address. `tcp_connect` returns a descriptor for `read` and `write`. Servers use `<sys/socket.h>`.
 

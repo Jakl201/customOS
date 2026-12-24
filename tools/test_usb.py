@@ -55,7 +55,7 @@ def usb_mapping(t):
     import xevcc; from test_developer import with_files; from test_users import login
     elf = TMP + '/mapping-usb'; xevcc.compile_link(['-w', '-o', elf, 'tools/xcc/mapping.c']); want = bytes((i * 7 + i // 4096 * 13 + 1) & 255 for i in range(3 * 4096))
     def one(k):
-        s = Stick('m' + k, Volume(k, SIZE[k], {}, 'STICK')); v = machine(t, s, image=with_files('map-' + k, {'mapping': elf})); sh = v.sh; login(v, 'user', 'secret'); s.plug(v); there(v, 'STICK'); sh('cp /home/src/mapping /tmp/m; chmod 755 /tmp/m; mount STICK')
+        s = Stick('map' + k, Volume(k, SIZE[k], {}, 'STICK')); v = machine(t, s, image=with_files('map-' + k, {'mapping': elf})); sh = v.sh; login(v, 'user', 'secret'); s.plug(v); there(v, 'STICK'); sh('cp /home/src/mapping /tmp/m; chmod 755 /tmp/m; mount STICK')
         out = sh('/tmp/m /volumes/STICK file', 30); t.ok(k + ': all as on the own disk', re.search(r'checks, 0 failed', out), out); out = sh('/tmp/m leave /volumes/STICK/left'); out = sh('eject STICK'); t.ok(k + ': ejected', 'can be pulled out now' in out, out); s.pull(v); time.sleep(.3)
         f = s.look(); intact(t, k, f); t.ok(k + ': what a program changed in memory is on the stick', f.files == {'left': want}, {n: len(d or b'') for n, d in f.files.items()})
         s.plug(v); there(v, 'STICK'); sh('mount STICK; /tmp/m leave /volumes/STICK/kept wait &'); time.sleep(4); out = sh('eject STICK'); t.ok(k + ': not ejected while a program has a file of it in memory', 'can be pulled out now' not in out, out)

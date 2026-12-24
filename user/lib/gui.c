@@ -59,6 +59,8 @@ static void post_long(int type, int info, const char *s, size_t n) { /* 48 bytes
 }
 void app_title(const char *t) { A->title = t; if (win) post_text(GUI_TITLE, t); }
 void app_redraw(void) { redraw = true; }
+void app_fullscreen(bool on) { post_ints(GUI_ZOOM, on ? ZOOM_FULL : ZOOM_BACK, 0, 0, 0); }
+void app_watched(void) { post_ints(GUI_ZOOM, ZOOM_WATCHED, 0, 0, 0); }
 void app_resize(int w, int h) { post_ints(GUI_SIZE, w, h, 0, 0); }
 void app_quit(void) { quitting = true; }
 void app_drag_file(const char *path) { post_long(GUI_DRAG_FILE, 0, path, strlen(path)); U.down = false; U.active = 0; }
@@ -208,7 +210,7 @@ static void frame(void) {
     bool modal = sheet_open(&U), poll_popup = M.open && !M.fresh;
     A->frame(&U);
     sheet_frame_end(&U);
-    if (press && !modal && !U.active && U.press_y < U.grip) { post_ints(dbl ? GUI_ZOOM : GUI_DRAG, 0, 0, 0, 0); U.down = false; } /* nothing else wanted this press */
+    if (press && !modal && !U.full && !U.active && U.press_y < U.grip) { post_ints(dbl ? GUI_ZOOM : GUI_DRAG, 0, 0, 0, 0); U.down = false; } /* nothing else wanted this press */
     if (poll_popup && picked[1]) { picked[1] = 0; M.open = false; }
     picked[0] = 0;
     if (U.released) U.active = 0;
@@ -274,7 +276,7 @@ static bool handle(struct msg *m, int *rw, int *rh) {
         }
         redraw = true;
         return false; /* plain motion: merged, drawn once the queue is empty */
-    case GUI_RESIZE: *rw = m->d[1]; *rh = m->d[2]; return false;
+    case GUI_RESIZE: *rw = m->d[1]; *rh = m->d[2]; if (U.full != (m->d[3] != 0)) { U.full = m->d[3]; redraw = true; } return false;
     case GUI_FOCUS: U.focused = m->d[1]; redraw = true; return false;
     case GUI_THEME: theme_load(); redraw = true; return false;
     case GUI_COMMAND:

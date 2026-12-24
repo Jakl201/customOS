@@ -117,6 +117,15 @@ def wide(t):
     out = sh('chmod 755 ../broken; ../broken; echo =$?'); t.ok('a damaged program is not read as commands', '=127' in out and 'not found' not in out and out.count('\n') <= 2, out)
     out = sh('touch -d "2024-02-29 13:05:08" t; stat t; touch t; stat t; touch -d nonsense t; touch -d @999999999999999 t'); t.ok('touch sets a time', 'modified 2024-02-29 13:05:08' in out and out.count('2024-02-29') >= 1 and "'nonsense' is not a time" in out and 'invalid argument' in out, out)
 
+@group(40)
+def zones(t):
+    """Time zones out of TZ, Bessel functions, and how much sound is waiting: from both compilers, with and without a sound card."""
+    import xevcc; elf = TMP + '/zones'; t.eq('tools/xevcc.py makes the program', xevcc.compile_link(['-Wall', '-Werror', '-o', elf, 'tools/xcc/zones.c', '-lm']), 0); good = lambda out, s: re.search(r'(^|\n)%s\r?\nzones: (\d{3}) checks, 0 failed' % s, out)
+    v = t.vm(image=with_files('zones', {'clang': elf, 'zones.c': 'tools/xcc/zones.c'}), cmdline='nogui', snapshot=False, extra=vm.sound('none')); login(v, 'user', 'secret'); sh = lambda c, s=30: v.sh(c, s)
+    out = sh('cd /home/src; chmod 755 clang; ./clang'); t.ok('compiled by clang', good(out, 'sound'), out); out = sh('xcc -o own zones.c && ./own'); t.ok('compiled by xcc', good(out, 'sound') and 'warning' not in out, out)
+    out = sh('export TZ=UTC; date; export TZ=XYZ-14; date; unset TZ; date'); h = [int(x) for x in re.findall(r'(\d\d):\d\d:\d\d', out)]; t.ok('date follows TZ', len(h) == 3 and (h[1] - h[0]) % 24 == 14, out); v.close()
+    v = t.vm(image=with_files('zones2', {'clang': elf}), cmdline='nogui', snapshot=False); login(v, 'user', 'secret'); out = v.sh('cd /home/src; chmod 755 clang; ./clang'); t.ok('without a sound card', good(out, 'no sound'), out)
+
 @group(90)
 def cplus(t):
     """C++ with its library: tools/xevcc.py compiles, a system runs it."""

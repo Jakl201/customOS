@@ -12,6 +12,7 @@ struct file_ops {
     int     (*poll)(struct file *f);
     void    (*release)(struct file *f);
     u64     (*size)(struct file *f);                   /* only what has one can be positioned */
+    i64     (*queued)(struct file *f);                 /* bytes that were written and wait in the device */
 };
 
 struct file {

@@ -166,7 +166,7 @@ def main():
         if x not in GROUPS: sys.exit('unknown group %s, available: %s' % (x, ' '.join(GROUPS)))
     os.makedirs(TMP, exist_ok=True)
     old = [p for k in ('*.png', '*.log') for p in glob.glob(os.path.join(TMP, k)) if len(names) == len(GROUPS) and time.time() - os.path.getmtime(p) > 600] # a complete run starts with an empty folder
-    for p in old + [p for k in ('base-*.img', 'live-*.iso', 'disk-*.img') for p in glob.glob(os.path.join(TMP, k))]: # images are left behind by a run that was stopped; one that is in use stays
+    for p in old + [p for k in ('base-*.img', 'live-*.iso', 'disk-*.img') for p in glob.glob(os.path.join(TMP, k)) if time.time() - os.path.getmtime(p) > 1800]: # images are left behind by a run that was stopped; a younger one may belong to a run beside this one
         try: os.remove(p)
         except OSError: pass
     [shutil.rmtree(p, ignore_errors=True) for p in glob.glob(os.path.join(TMP, 'root-*')) if time.time() - os.path.getmtime(p) > 600]

@@ -116,7 +116,8 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 | **System Monitor** | Live graphs, processes, devices |
 | **Web Viewer** | Pages over plain HTTP, forms, bookmarks, history |
 | **Paint, Player, Calculator, Snake** | Pictures (PNG, JPEG, BMP), music (WAV), sums with functions, a game |
-| **Freedoom, Lua** | The shooter of 1993 with free levels, and a programming language. They come with the system as packages and are installed when you want them. |
+| **Cinema** | Films and music in nearly all usual formats, such as MP4, MKV, WebM, MP3 and FLAC, with subtitles and full screen |
+| **Freedoom, Lua** | The shooter of 1993 with free levels, and a programming language. Like Cinema they come with the system as packages and are installed when you want them. |
 | **Install to Disk** | Puts Xevyron OS on a drive; only in the live system |
 
 ### Users and rights
@@ -189,7 +190,7 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 - Files on the drive are not encrypted, and packages are not signed.
 - `xcc` compiles C only and optimises little.
 - No encryption. The Web Viewer opens `http` pages only, without scripts or style sheets. Most of today's web needs `https`; for those pages it offers a simplified version through [FrogFind](http://frogfind.com), a service that reads them and passes them on without encryption.
-- Pictures: PNG, JPEG and BMP; no GIF, WebP or SVG. Sounds are WAV only.
+- Pictures: PNG, JPEG and BMP; no GIF, WebP or SVG. Films and music other than WAV need the package Cinema, which has no HEVC and no AV1. All films are unpacked by the processor.
 
 The full list is in [TODO.md](TODO.md).
 
@@ -216,8 +217,9 @@ Four libraries of other projects are part of the system, unchanged. Their source
 - **libjpeg-turbo** 3.2.2. This software is based in part on the work of the Independent JPEG Group.
 - **FreeType** 2.15.0. Portions of this software are copyright © 1996-2026 The FreeType Project (www.freetype.org). All rights reserved.
 
-Two packages in `/sys/packages` can be installed, and are not needed for anything:
+Three packages in `/sys/packages` can be installed, and are not needed for anything else:
 
+- **Cinema** uses libraries of the [FFmpeg](https://ffmpeg.org) project 9.1 under the [LGPL 2.1 or later](third_party/ffmpeg/COPYING.LGPLv2.1), see [third_party](third_party/README.md#the-package-cinemaxvapp).
 - **Freedoom** 0.13, levels, pictures and music by the Freedoom project, with the engine doomgeneric after the source of Doom by id Software. The program is under the GNU General Public License 2, see [third_party](third_party/README.md#the-package-freedoomxvapp).
 - **Lua** 5.5.1 by Lua.org, PUC-Rio
 

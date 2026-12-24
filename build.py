@@ -8,7 +8,7 @@
 Needs only Python 3, clang/lld and nasm. Output goes to %LOCALAPPDATA%/XevyronOS (outside synced folders);
 override with XEV_BUILD.
 """
-import concurrent.futures, glob, os, re, shutil, subprocess, sys, time
+import concurrent.futures, glob, os, re, shutil, subprocess, sys, time, threading
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
@@ -36,6 +36,9 @@ class Build:
         self.jobs = []; self.rebuilt = 0; self.cc = tool('clang'); self.nasm = tool('nasm'); self.lld = tool('ld.lld'); self.link = tool('lld-link')
 
     def run(self, cmd):
+        if sum(len(str(c)) + 3 for c in cmd) > 30000:                # Windows takes no longer ones; the names go into a file
+            with open('%s/obj/names-%d.txt' % (OUT, threading.get_ident()), 'w', encoding='utf-8') as f: f.write('\n'.join('"%s"' % str(c).replace('\\', '/') for c in cmd[1:]))
+            cmd = [cmd[0], '@' + f.name]
         r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode: raise RuntimeError(' '.join(map(str, cmd[:1] + cmd[-3:])) + '\n' + r.stdout + r.stderr)
         if r.stderr.strip(): print(r.stderr.strip())
@@ -58,7 +61,7 @@ class Build:
             deps += [d for d in re.sub(r'\\\r?\n', ' ', open(dep).read()).split(': ', 1)[-1].replace('\\ ', '\0').split() if d]
         if not self.stale(out, deps) and os.path.exists(dep): return False
         if src.endswith('.asm'):
-            self.run([self.nasm, '-f', 'elf64', '-g', '-F', 'dwarf', '-MD', dep, '-o', out, src])
+            self.run([self.nasm, '-f', 'elf64'] + (flags if src.startswith('third_party/') else ['-g', '-F', 'dwarf']) + ['-MD', dep, '-o', out, src])
         else:
             self.run([self.cc] + flags + ['-MD', '-MF', dep, '-c', src, '-o', out])
         return True
@@ -141,7 +144,7 @@ def main():
     third = {n: [b.obj(s, 'third', libraries.FLAGS + fl) for s in src] for n, (_, _, src, fl) in libraries.LIBRARIES.items()} # of other projects; each becomes an archive, so programs take only what they call
     third['c++'] = [b.obj(s, 'third', f) for s, f in libraries.cxx_sources()]
     import packages
-    ports = {n: [b.obj(s, 'ports', COMMON + USER + f if own else libraries.FLAGS + f) for s, own, f in packages.sources(p)] for n, p in packages.PACKAGES.items()} # applications of others, see ports/
+    ports = {n: [b.obj(s, 'ports', COMMON + USER + f if own else f if s.endswith('.asm') else libraries.FLAGS + f) for s, own, f in packages.sources(p)] for n, p in packages.PACKAGES.items()} # applications of others, see ports/
     b.compile_all()
 
     efi = OUT + '/loader.efi'; kern = OUT + '/kernel.elf'

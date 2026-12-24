@@ -98,7 +98,7 @@ struct win {
     struct glass_region staged[MAX_GLASS];
     int nstaged;
     struct tile *tile;          /* set for a widget: it is not in z[] and only a part of the requests works */
-    bool restage, shown, minimized, hidden, maximized, snapped, waiting;
+    bool restage, shown, minimized, hidden, maximized, snapped, waiting, full;
     struct canvas thumb;        /* picture for the dock while minimised */
     struct { struct rect from, to; u64 t0; int ms; } anim; /* geometry moving to a new place */
     u64 asked_at, kill_at;      /* deadline for answering a close request */
@@ -118,6 +118,7 @@ struct rect work_area(void);
 void win_focus(struct win *w);
 void win_minimize(struct win *w);
 void win_maximize(struct win *w, bool on);
+void win_full(struct win *w, bool on);       /* the whole screen */
 void win_snap(struct win *w, int side);     /* -1 left, 1 right */
 void win_center(struct win *w);
 void win_close(struct win *w);

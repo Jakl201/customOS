@@ -24,7 +24,7 @@ int nanosleep(const struct timespec *t, struct timespec *rest);
 #define CLOCK_REALTIME 1
 #define CLOCK_PROCESS_CPUTIME_ID 2
 #define TIME_UTC 1
-void tzset(void); /* the zone is always the one of the settings */
+void tzset(void); /* nothing to do: the variable TZ is read each time, without it the zone is the one of the settings */
 int clock_gettime(clockid_t which, struct timespec *t), clock_getres(clockid_t which, struct timespec *t), timespec_get(struct timespec *t, int base);
 size_t strftime_l(char *s, size_t cap, const char *fmt, const struct tm *t, locale_t l);
 #ifdef __cplusplus

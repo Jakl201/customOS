@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.12 (2026-12-24)
+
+Films and music. FFmpeg runs on Xevyron OS, and with it comes a player. This is the fourth of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.
+
+### Added
+
+- **Cinema**, a player for films and music, as a package that comes with the system. A double-click on a film offers to install it.
+  - Films: H.264, MPEG-1, 2 and 4, VP8, VP9, Theora, WMV, ProRes and older formats, in MP4, MKV, WebM, AVI, MOV, MPEG, OGG, WMV and FLV files
+  - Music: MP3, AAC, FLAC, Opus, Vorbis, ALAC, WMA, AC-3, DTS, WAV and others, with title and cover
+  - Full screen, several languages, subtitles inside the file, films that were recorded on their side, the next file of the folder
+  - Not included: HEVC (H.265) and AV1
+- Applications can fill the whole screen (`app_fullscreen`) and keep it from being locked while somebody watches (`app_watched`).
+- `/dev/audio` tells how much sound has not been played yet: `SNDCTL_DSP_GETODELAY` in `<sys/soundcard.h>`, `FD_QUEUED` for `SYS_fdctl`.
+- **The variable `TZ`** sets the time zone of a single program, in the notation of POSIX: `CET-1CEST,M3.5.0,M10.5.0/3`
+- The Bessel functions of `<math.h>` (`j0`, `j1`, `jn`, `y0`, `y1`, `yn`), and the constants in `<termios.h>` that were missing
+
+### Changed
+
+- The list `types` of an application can be up to 383 characters long.
+
+### Fixed
+
+- `mktime` always took the second of the two equal hours in autumn, even if the program had said that it means the one in summer time.
+
+Programs made for older versions run unchanged.
+
 ## 0.11 (2026-12-24)
 
 C++. This is the third of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.

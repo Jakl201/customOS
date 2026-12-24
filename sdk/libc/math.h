@@ -51,6 +51,8 @@ float scalblnf(float x, long e), remquof(float x, float y, int *q), nanf(const c
 int ilogbf(float x), ilogbl(long double x);
 long lroundl(long double x), lrintl(long double x);
 long long llroundf(float x), llrintf(float x), llroundl(long double x), llrintl(long double x);
+double j0(double x), j1(double x), jn(int n, double x), y0(double x), y1(double x), yn(int n, double x);
+float j0f(float x), j1f(float x), jnf(int n, float x), y0f(float x), y1f(float x), ynf(int n, float x);
 extern int signgam;
 #define FP_ILOGB0 (-2147483647 - 1)
 #define FP_ILOGBNAN (-2147483647 - 1)

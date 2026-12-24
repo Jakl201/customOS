@@ -26,6 +26,7 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
+#include <sys/soundcard.h>
 #include <sys/mman.h>
 #include <sys/un.h>
 #include <sys/statvfs.h>
@@ -345,6 +346,7 @@ int ioctl(int fd, unsigned long what, ...) {
     void *p = va_arg(ap, void *);
     va_end(ap);
     if (what == TIOCGWINSZ) { i64 s = SC(ttyctl, fd, TTY_GETSIZE, 0); if (s <= 0) { errno = ENOTTY; return -1; } *(struct winsize *)p = (struct winsize){(unsigned short)s, (unsigned short)(s >> 16), 0, 0}; return 0; }
+    if (what == SNDCTL_DSP_GETODELAY) { int n = CALL(fdctl, fd, FD_QUEUED, 0); if (n < 0) return -1; *(int *)p = n; return 0; }
     if (what == FIONBIO) { i64 f = SC(fdctl, fd, FD_FLAGS); return CALL(fdctl, fd, FD_SETFLAGS, *(int *)p ? f | O_NONBLOCK : f & ~O_NONBLOCK); }
     errno = EINVAL;
     return -1;
