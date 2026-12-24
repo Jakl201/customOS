@@ -23,7 +23,7 @@ This package contains the work of several projects:
   Xevyron OS    what connects the two with the system (ports/freedoom), and the library of the system.
                 For this program they may be used under the GNU General Public License, version 2 or later.
 
-The complete source code of all of it, with everything needed to compile it, is at https://github.com/Jakl201/customOS
+The complete source code of all of it, with everything needed to compile it, is at https://github.com/Jakl201/xevyronOS
 under the tag of the version this package came with. Neither project has checked or approved this port.
 """
 LUA_NOTE = """Lua for Xevyron OS

@@ -28,7 +28,7 @@ This builds what changed and opens Xevyron OS in a window. Files you create in `
 
 The live system starts from a USB stick and works with a copy of itself in memory. Files, settings and programs you add are kept in this copy only: after a restart everything is as it was. The stick is never changed, and the drives inside the computer are not touched unless you [install Xevyron OS](#install-it-on-a-drive). To take files with you, copy them to another USB stick.
 
-1. Get `XevyronOS.iso` from the [latest release](https://github.com/Jakl201/customOS/releases/latest), or create it:
+1. Get `XevyronOS.iso` from the [latest release](https://github.com/Jakl201/xevyronOS/releases/latest), or create it:
 
    ```powershell
    python build.py --iso
