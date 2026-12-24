@@ -72,6 +72,12 @@
 #define ETIMEDOUT 110
 #define ECONNREFUSED 111
 #define EHOSTUNREACH 113
+#define ETLS 200        /* encrypted connections, see tls.h: no agreement about the encryption */
+#define ECERTISSUER 201 /* nobody this computer trusts has signed the certificate */
+#define ECERTNAME 202   /* the certificate is for another name */
+#define ECERTDATE 203   /* it has expired or is not valid yet */
+#define ECERTWEAK 204   /* it is signed in a way that is no longer safe, or not meant for this */
+#define ECERTLIST 205   /* there is no list of trusted authorities */
 #define EALREADY 114
 #define EINPROGRESS 115
 #define ESTALE 116

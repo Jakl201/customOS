@@ -29,7 +29,7 @@ WARN = '-Wall -Wextra -Wshadow -Wno-unused-parameter -Wno-sign-compare -Wno-miss
 COMMON = '-std=gnu17 -ffreestanding -fno-builtin -fno-stack-protector -fno-strict-aliasing -O2 -g -Iinclude'.split() + WARN
 LOADER = '-target x86_64-unknown-windows -fshort-wchar -mno-red-zone -mno-stack-arg-probe -mgeneral-regs-only'.split()
 KERNEL = '-target x86_64-unknown-none-elf -mcmodel=kernel -mno-red-zone -mgeneral-regs-only -fno-pic -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -Ikernel/include -Ilib'.split()
-USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -mlong-double-64 -DXEV_USER -Iuser/lib -Iuser/lib/picture -Isdk/libc -ffunction-sections -fdata-sections'.split()
+USER = '-target x86_64-unknown-none-elf -fno-pic -fno-asynchronous-unwind-tables -fno-math-errno -ffp-contract=off -mlong-double-64 -DXEV_USER -Iuser/lib -Iuser/lib/picture -Iuser/lib/web -Isdk/libc -ffunction-sections -fdata-sections'.split()
 
 class Build:
     def __init__(self):
@@ -173,6 +173,7 @@ def main():
     for n, f in libraries.LICENSES.items(): shutil.copyfile(f, root + '/sys/licenses/' + n)
     os.makedirs(root + '/sys/firmware', exist_ok=True)
     for f in libraries.FIRMWARE: shutil.copyfile(f, root + '/sys/firmware/' + os.path.basename(f))
+    shutil.copyfile(libraries.CERTIFICATES, root + '/sys/certificates.pem')
     sdk_files(root + '/sys/sdk')
     os.makedirs(root + '/sys/packages', exist_ok=True)
     for n, objs in ports.items():

@@ -20,7 +20,7 @@ os.chdir(HERE)
 
 FLAGS = ['-target', 'x86_64-unknown-none-elf', '-nostdlibinc', '-fno-pic', '-ftls-model=local-exec', '-fno-stack-protector', '-fno-asynchronous-unwind-tables', '-fno-math-errno', '-ffp-contract=off', '-mlong-double-64', '-ffunction-sections', '-fdata-sections',
          '-D__xevyron__=1', '-DXEV_USER']
-OTHERS = [x for d in ('user/lib/picture', 'third_party/config', 'third_party/zlib', 'third_party/libpng', 'third_party/libjpeg-turbo/src', 'third_party/freetype/include') for x in ('-idirafter', ROOT + '/' + d)] # the last ones: a project may bring its own
+OTHERS = [x for d in ('user/lib/picture', 'user/lib/web', 'third_party/config', 'third_party/zlib', 'third_party/libpng', 'third_party/libjpeg-turbo/src', 'third_party/freetype/include') for x in ('-idirafter', ROOT + '/' + d)] # the last ones: a project may bring its own
 C_ONLY = ['-I' + ROOT + '/sdk/libc', '-I' + ROOT + '/user/lib', '-I' + ROOT + '/include'] + OTHERS
 CXX_ONLY = libraries.cxx_flags(ROOT + '/') + OTHERS
 CXX_NAMES = ('.cpp', '.cc', '.cxx', '.C', '.c++', '.cp', '.hpp', '.ii')

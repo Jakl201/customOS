@@ -36,7 +36,7 @@ These things are different:
 | Thread-local variables | with `tools/xevcc.py` only; `xcc` does not know them. `pthread_getspecific` works with both. |
 | Local sockets | `SOCK_STREAM`, `SOCK_SEQPACKET`, and `SOCK_DGRAM` for `socketpair` only. A name is no file: it appears in no folder and is free again when its socket is closed. Only programs of the same user find it. One message holds at most 64 KB and 64 descriptors. |
 | IPv6 | missing |
-| Encryption (TLS) | missing |
+| Encryption (TLS) | `<tls.h>`, or the interface of Mbed TLS 4.1 directly (client only, TLS 1.2 and 1.3). The interface of OpenSSL is missing. |
 
 These libraries of other projects are ready to use, with their usual headers: **zlib** 1.4, **libpng** 1.6.59, **libjpeg-turbo** 3.2.2 (the interface of libjpeg 6b, no TurboJPEG, no assembly) and **FreeType** 2.15.0 (TrueType, OpenType, Type 1, PCF and BDF; no WOFF2, no HarfBuzz). `-lz -lpng -ljpeg -lfreetype` may be said, but need not.
 
@@ -138,7 +138,7 @@ What they need, and whether it is there:
 | Local sockets that pass descriptors | no | no | between its processes | present |
 | Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
 | Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | FFmpeg for films and music, PNG, JPEG, BMP |
-| Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
+| Encryption | for https | no | brings its own | present, for clients |
 | Several processor cores | useful | useful | nearly necessary | programs and threads use all of them |
 | Size of the volume and number of files | some 100 MB | some 100 MB | some 100 MB | 256 MB in the image for QEMU, 32,768 files |
 
@@ -153,6 +153,6 @@ Each step is useful by itself, and each can be tested.
 3. **C++** – done in version 0.11: `libunwind`, `libc++abi` and `libc++` from LLVM, without a change in their sources, and what they needed in the C library: wide characters, exact condition variables, files in memory, times of files.
 4. **FFmpeg** – done in version 0.12, without a change in its sources, and with it the player Cinema. After it **VLC** without Qt is possible: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
 5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
-6. **TLS, Rust with a target for Xevyron OS:** the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
+6. **TLS** – done in version 0.13 with Mbed TLS. **Rust with a target for Xevyron OS** is still missing: the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
 
 What makes these ports hard is not the window system but the hundred libraries below them. For this reason the C library, the package format and the permissions came first.

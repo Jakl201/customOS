@@ -133,4 +133,5 @@ void tlb_answer(void);
 void tlb_flush_space(u64 pml4);
 void tlb_kernel_changed(void);
 void cpu_halt_others(void);
+void cpu_park_others(void);
 extern volatile bool cpus_halted;

@@ -1,6 +1,7 @@
 /* Web Viewer: reads pages over HTTP or from the disk and lays out basic HTML: text, lists, tables, forms, bitmaps. */
 #include <gui.h>
 #include <picture.h>
+#include <tls.h>
 
 enum kind { WORD, FIELD, BUTTON, PICTURE, BULLET, BREAK, PARA, RULE, IN, OUT, PRE, PRE_END, QUOTE, QUOTE_END, CENTER, CENTER_END, TABLE, ROW, CELL, CELL_END, TABLE_END };
 enum { S_BOLD = 1, S_ITALIC = 2, S_MONO = 4, S_CODE = 8, S_KEY = 16, S_SMALL = 32, S_MUTED = 64, S_DATA = 128 };
@@ -408,10 +409,10 @@ static int lay(int a, int b, int x0, int x1, int y, int centre) {
 }
 
 /* ---- loading: every request has its own thread, so the window never waits and requests can be dropped ---- */
-struct job { struct thread th; int gen, pic; bool push; char url[1024]; u8 *body; size_t len; int code; struct canvas c; struct job *next; };
+struct job { struct thread th; int gen, pic; bool push, sealed, guess; /* guess: the user has not said whether encrypted or not. sealed: a picture of an encrypted page */ char signer[96]; char url[1024]; u8 *body; size_t len; int code; struct canvas c; struct job *next; };
 static struct job *jobs;
 static int gen;                                         /* only answers to the latest navigation count */
-static bool loading, at_start = true;
+static bool loading, at_start = true, failed;
 static char url[1024], bar[1024], title[160] = "Web Viewer";
 static struct { char url[1024], title[160]; int off; } hist[48];
 static int nh, hi = -1;
@@ -423,15 +424,26 @@ static char *marks;                                     /* bookmarks: lines with
 static void worker(void *arg) {
     struct job *j = arg;
     if (!strncmp(j->url, "file://", 7)) { j->body = read_file(j->url + 7, &j->len); j->code = j->body ? 200 : -ENOENT; }
-    else j->code = http_get(j->url, sizeof j->url, &j->body, &j->len);
+    else {
+        char plain[1024];
+        strlcpy(plain, j->url, sizeof plain);
+        j->code = http_get(j->url, sizeof j->url, &j->body, &j->len);
+        if (j->code == -ECERTISSUER) strlcpy(j->signer, tls_signer(), sizeof j->signer);
+        if (j->guess && (j->code == -ECONNREFUSED || j->code == -ECONNRESET || j->code == -ETIMEDOUT || j->code == -ETLS)) { /* a server without encryption. A wrong certificate is no reason to go on without one */
+            snprintf(j->url, sizeof j->url, "http://%s", plain + 8);
+            j->code = http_get(j->url, sizeof j->url, &j->body, &j->len);
+        }
+    }
+    if (j->sealed && strncasecmp(j->url, "https:", 6)) j->code = -ETLS; /* the server has sent us on to a place without encryption; anybody could have changed that picture */
     if (j->pic >= 0 && j->code == 200) { /* pictures are decoded here too */
         if (!picture_decode(j->body, j->len, 1600, &j->c)) j->c.px = NULL;
     }
 }
-static struct job *request(const char *u, int pic) {
+static struct job *request(const char *u, int pic, bool guess) {
     struct job *j = calloc(1, sizeof *j);
     if (!j) return NULL;
-    j->gen = gen; j->pic = pic;
+    j->gen = gen; j->pic = pic; j->guess = guess;
+    j->sealed = pic >= 0 && !strncasecmp(url, "https:", 6);
     strlcpy(j->url, u, sizeof j->url);
     j->next = jobs; jobs = j;
     if (thread_start(&j->th, worker, j) < 0) { jobs = j->next; free(j); return NULL; }
@@ -445,7 +457,7 @@ static void resolve(const char *l, char *out, size_t size) { /* a link relative 
     if (h) *h = 0;
     if (strstr(l, "://") && strstr(l, "://") < l + 8) { strlcpy(out, l, size); return; }
     if (!strncmp(l, "mailto:", 7) || !strncmp(l, "javascript:", 11)) return;
-    if (l[0] == '/' && l[1] == '/') { snprintf(out, size, "http:%s", l); return; }
+    if (l[0] == '/' && l[1] == '/') { snprintf(out, size, "%s:%s", strncasecmp(base, "https:", 6) ? "http" : "https", l); return; }
     if (*l == '#' || !*l) { snprintf(out, size, "%s%s", base, l); return; }
     if (path) { char *q = strchr(path, '?'); if (q) *q = 0; if (*l == '/') *path = 0; else if (*l != '?') strrchr(path, '/')[1] = 0; }
     snprintf(out, size, "%s%s%s", base, path || *l == '/' ? "" : "/", l);
@@ -474,13 +486,21 @@ static bool percent(char *o, size_t size, const char *s) { /* a text as part of 
 }
 static void navigate(const char *u, bool push) {
     char full[1024];
+    bool guess = false;
     while (*u == ' ') u++;
     if (!*u) { show_start(push); return; }
     if (u[0] == '/') snprintf(full, sizeof full, "file://%s", u);
     else if (strstr(u, "://")) strlcpy(full, u, sizeof full);
-    else if (!strchr(u, ' ') && (strchr(u, '.') || strchr(u, ':') || strchr(u, '/') || !strcmp(u, "localhost"))) snprintf(full, sizeof full, "http://%s", u);
+    else if (!strchr(u, ' ') && (strchr(u, '.') || strchr(u, ':') || strchr(u, '/') || !strcmp(u, "localhost"))) {
+        char host[256];
+        u32 ip;
+        strlcpy(host, u, sizeof host);
+        host[strcspn(host, "/?#")] = 0;
+        guess = strchr(host, '.') && !strchr(host, ':') && !ip_parse(host, &ip); /* a name out in the world; those at home seldom have certificates */
+        snprintf(full, sizeof full, "%s://%s", guess ? "https" : "http", u);
+    }
     else { /* not an address: search the web */
-        size_t k = strlcpy(full, "http://frogfind.com/?q=", sizeof full);
+        size_t k = strlcpy(full, "https://frogfind.com/?q=", sizeof full);
         percent(full + k, sizeof full - k, u);
     }
     if (hi >= 0 && hi < nh) hist[hi].off = off;
@@ -492,7 +512,7 @@ static void navigate(const char *u, bool push) {
     gen++;
     loading = true;
     strlcpy(bar, full, sizeof bar);
-    struct job *j = request(full, -1);
+    struct job *j = request(full, -1, guess);
     if (j) j->push = push; else { loading = false; notify("Web Viewer", "There is not enough memory to load the page."); }
     app_redraw();
 }
@@ -504,15 +524,16 @@ static void finish(struct job *j) {
     strlcpy(url, j->url, sizeof url);
     free(raw);
     raw = j->body; rawlen = j->len;
+    failed = j->code < 0;
     if (j->code < 0 || !j->len) {
-        static char b[7000], shown[5 * sizeof url], a[sizeof url - 40], way[1200];
+        static char b[7000], shown[5 * sizeof url], who[300];
         size_t k = 0;
         for (const char *c = url; *c; c++) k += (size_t)snprintf(shown + k, 6, *c == '&' ? "&amp;" : *c == '<' ? "&lt;" : "%c", *c);
-        way[0] = 0;
-        if (j->code == -ENOSYS && percent(a, sizeof a, url)) snprintf(way, sizeof way, "<p><a href=\"http://frogfind.com/read?a=%s\">Open a simplified version with FrogFind</a>, a service that reads the page and passes it on without encryption.</p>", a);
-        const char *why = j->code == -ENOSYS ? "This page is only offered over an encrypted connection (https), which Web Viewer does not support." : j->code == -ENOENT && strncmp(url, "file:", 5) ? "The server was not found. Check the address and the network connection."
+        who[0] = 0;
+        if (j->code == -ECERTISSUER && j->signer[0]) snprintf(who, sizeof who, "<p>It was signed by “%s”. If that is a virus scanner or the network of a company, it reads what you send and receive.</p>", j->signer);
+        const char *why = j->code == -ENOENT && strncmp(url, "file:", 5) ? "The server was not found. Check the address and the network connection."
             : j->code == -ENOENT ? "The file does not exist." : j->code == -EIO ? "The answer of the server was not complete." : j->code < 0 ? error_text(j->code) : "The server sent an empty answer.";
-        snprintf(b, sizeof b, "<title>Not available</title><body><h2>This page could not be opened</h2><p>%s</p>%s<p><small><code>%s</code></small></p>", why, way, shown);
+        snprintf(b, sizeof b, "<title>Not available</title><body><h2>This page could not be opened</h2><p>%s</p>%s<p><small><code>%s</code></small></p>", why, who, shown);
         parse(b, strlen(b), true, title, sizeof title);
     } else {
         const char *b = (const char *)raw;
@@ -526,7 +547,7 @@ static void finish(struct job *j) {
     strlcpy(bar, url, sizeof bar);
     app_title(title);
     record(j->push);
-    for (int i = 0; i < npics; i++) { char u[1024]; resolve(pics[i].url, u, sizeof u); if (*u) request(u, i); }
+    for (int i = 0; i < npics; i++) { char u[1024]; resolve(pics[i].url, u, sizeof u); if (!strncasecmp(url, "https:", 6) && !strncasecmp(u, "http:", 5) && strlen(u) + 2 < sizeof u) { memmove(u + 5, u + 4, strlen(u + 4) + 1); u[4] = 's'; } /* nothing open on an encrypted page */ if (*u) request(u, i, false); }
     app_redraw();
 }
 static void tick(void) {
@@ -692,7 +713,7 @@ static void start_page(struct ui *u, struct rect v) {
         if (ui_click(u, r)) { char t[1024]; strlcpy(t, hist[k].url, sizeof t); navigate(t, true); return; }
     }
     if (seen) y += 20;
-    y += ui_text(u, F_SMALL, R(x + 6, y, w - 12, 0), "Web Viewer reads pages over plain HTTP. Encrypted pages (https), scripts and style sheets are not supported. Words that are not an address are looked up with FrogFind, a search service that works without encryption.", T.muted, true);
+    y += ui_text(u, F_SMALL, R(x + 6, y, w - 12, 0), "Web Viewer shows text and pictures; scripts and style sheets are not supported. A lock next to the address means that the connection is encrypted and the server has proved who it is. Words that are not an address are looked up with FrogFind, which gets to know them.", T.muted, true);
     height = y + off - v.y + 24;
 }
 static void frame(struct ui *u) {
@@ -720,6 +741,7 @@ static void frame(struct ui *u) {
     if (ui_command(u, "Smaller", "Ctrl+-", zoom <= 60 ? CMD_OFF : 0)) zoom = MAX(60, zoom - 10);
     if (z != zoom) laid_w = -1;
     ui_separator(u);
+    if (ui_command(u, "Simplify with FrogFind", NULL, page && !strncmp(url, "http", 4) ? 0 : CMD_OFF)) { char a[1024]; size_t m = strlcpy(a, "https://frogfind.com/read?a=", sizeof a); if (percent(a + m, sizeof a - m, url)) navigate(a, true); }
     if (ui_command(u, "Show Source", "Ctrl+U", page && raw ? 0 : CMD_OFF)) { write_file("/tmp/source.html", raw, rawlen); spawn_simple("/apps/editor", "/tmp/source.html"); }
     ui_menu(u, "History");
     bool back = hi > 0, fwd = hi < nh - 1;
@@ -802,8 +824,8 @@ static void frame(struct ui *u) {
     } else {
         const char *s = strstr(bar, "://");
         if (!loading && page) strlcpy(bar, url, sizeof bar);
-        if (s && strncmp(bar, "file:", 5)) { strlcpy(k, s + 3, sizeof k); k[strcspn(k, "/?#")] = 0; } else if (*bar) strlcpy(k, at_start ? bar : title, sizeof k); else k[0] = 0;
-        if (*bar) sym_draw(&u->c, strncmp(bar, "file:", 5) ? "globe" : "doc", (float)bx + 19, 28, 15, T.muted);
+        if (s && strncmp(bar, "file:", 5)) { strlcpy(k, s + 3, sizeof k); k[strcspn(k, "/?#")] = 0; if (!loading && !strncasecmp(bar, "http:", 5) && strlen(k) + 18 < sizeof k) strlcat(k, " – not encrypted", sizeof k); } else if (*bar) strlcpy(k, at_start ? bar : title, sizeof k); else k[0] = 0;
+        if (*bar) sym_draw(&u->c, !strncmp(bar, "file:", 5) ? "doc" : !loading && !failed && !strncasecmp(bar, "https:", 6) ? "lock" : "globe", (float)bx + 19, 28, 15, T.muted);
         g_text_fit(&u->c, F_UI, f, *k ? k : "Address or search", *k ? T.text : T.faint, 0);
         if (ui_hover(u, R(b.x, b.y, b.w - 34, b.h))) u->cursor = CUR_TEXT;
         if (ui_hover(u, R(b.x, b.y, b.w - 34, b.h)) && u->pressed) { ui_focus(u, bar); ui_select(0, (int)strlen(bar)); u->again = true; }
@@ -824,7 +846,7 @@ static void drop(const char *l) { char p[PATH_MAX]; if (next_path(&l, p, sizeof 
 int main(int argc, char **argv) {
     static struct app a = {.title = "Web Viewer", .icon = "browser", .w = 900, .h = 620, .min_w = 460, .min_h = 300, .frame = frame, .tick = tick, .tick_ms = 50, .on_drop = drop};
     marks = (char *)read_file(MARKS, NULL);
-    if (!marks) marks = strdup("file:///sys/help/index.html\tXevyron OS Help\nfile:///home/Welcome.txt\tWelcome\nhttp://info.cern.ch/hypertext/WWW/TheProject.html\tFirst Web Site\nhttp://example.com/\tExample\nhttp://frogfind.com/\tFrogFind\n");
+    if (!marks) marks = strdup("file:///sys/help/index.html\tXevyron OS Help\nfile:///home/Welcome.txt\tWelcome\nhttp://info.cern.ch/hypertext/WWW/TheProject.html\tFirst Web Site\nhttps://example.com/\tExample\nhttps://frogfind.com/\tFrogFind\n");
     app_prepare(&a);
     if (argc > 1) navigate(argv[1], true); else show_start(true);
     return app_run(&a);

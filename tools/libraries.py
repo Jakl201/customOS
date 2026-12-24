@@ -12,6 +12,8 @@ def jpeg():
     text = open(T + '/libjpeg-turbo/CMakeLists.txt', encoding='utf-8').read()
     return ['%s/libjpeg-turbo/%s' % (T, f) for f in re.search(r'set\(JPEG_SOURCES (src/jcapimin\.c[^)]*)\)', text)[1].split() + ['src/jaricom.c', 'src/jcarith.c', 'src/jdarith.c']]
 
+# its settings, and __unix__ because it asks so for clock_gettime() and gmtime_r()
+MBED = ['-D__unix__=1', '-DMBEDTLS_CONFIG_FILE="xevyron_tls.h"', '-DTF_PSA_CRYPTO_CONFIG_FILE="xevyron_crypto.h"', '-I%s/config/mbedtls' % T] + ['-I%s/mbedtls/%s' % (T, d) for d in ('include', 'tf-psa-crypto/include', 'tf-psa-crypto/drivers/builtin/include')]
 # name: place of the library for xcc, others it needs, sources, flags
 LIBRARIES = {
     'z': (0x14000000, [], sorted(f.replace('\\', '/') for f in glob.glob(T + '/zlib/*.c')), ['-DHAVE_UNISTD_H=1', Z]),
@@ -20,6 +22,9 @@ LIBRARIES = {
     'freetype': (0x17000000, ['z', 'png'], ['%s/freetype/src/%s.c' % (T, f) for f in FT.split()], ['-DFT2_BUILD_LIBRARY', '-DFT_CONFIG_MODULES_H="ftmodule.h"', '-DFT_CONFIG_OPTION_SYSTEM_ZLIB', '-DFT_CONFIG_OPTION_USE_PNG', '-I%s/freetype/include' % T, C, Z, '-I%s/libpng' % T]),
     'picture': (0x18000000, ['z', 'png', 'jpeg'], ['user/lib/picture/picture.c'], ['-fno-builtin', '-Iuser/lib', '-Iuser/lib/picture', C, Z, '-I%s/libpng' % T, '-I%s/libjpeg-turbo/src' % T]),
 }
+
+LIBRARIES['mbedtls'] = (0x19000000, [], [f.replace('\\', '/') for f in sorted(glob.glob(T + '/mbedtls/**/*.c', recursive=True))] + ['user/lib/web/random.c'], MBED + ['-I%s/mbedtls/%s' % (T, d) for d in ('library', 'tf-psa-crypto/core', 'tf-psa-crypto/dispatch', 'tf-psa-crypto/drivers/builtin/src', 'tf-psa-crypto/platform', 'tf-psa-crypto/utilities', 'tf-psa-crypto/extras')])
+LIBRARIES['web'] = (0x1A000000, ['mbedtls'], ['user/lib/web/http.c', 'user/lib/web/tls.c'], ['-fno-builtin', '-Iuser/lib', '-Iuser/lib/web'] + MBED)
 
 # ---- C++: libunwind, libc++abi and libc++ of LLVM, together in one archive. xcc knows only C, so they are for tools/xevcc.py ----
 L = T + '/llvm'
@@ -49,7 +54,7 @@ def headers():
     """What developers include -> where it is here."""
     h = {n: '%s/zlib/%s' % (T, n) for n in ('zlib.h', 'zconf.h')}
     h.update({n: '%s/libpng/%s' % (T, n) for n in ('png.h', 'pngconf.h')}); h.update({n: '%s/config/%s' % (T, n) for n in ('pnglibconf.h', 'jconfig.h')})
-    h.update({n: '%s/libjpeg-turbo/src/%s' % (T, n) for n in ('jpeglib.h', 'jmorecfg.h', 'jerror.h')}); h['picture.h'] = 'user/lib/picture/picture.h'
+    h.update({n: '%s/libjpeg-turbo/src/%s' % (T, n) for n in ('jpeglib.h', 'jmorecfg.h', 'jerror.h')}); h['picture.h'] = 'user/lib/picture/picture.h'; h['tls.h'] = 'user/lib/web/tls.h'
     base = T + '/freetype/include/'
     for f in glob.glob(base + '**/*.h', recursive=True):
         n = os.path.relpath(f, base).replace('\\', '/')
@@ -57,5 +62,6 @@ def headers():
     h['freetype/config/ftmodule.h'] = T + '/config/ftmodule.h'
     return h
 
-LICENSES = {'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'llvm.txt': T + '/llvm/libcxx/LICENSE.TXT', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README', 'iwlwifi.txt': T + '/iwlwifi/LICENCE.iwlwifi_firmware'}
+CERTIFICATES = T + '/certificates/cacert.pem' # the authorities that Mozilla trusts to vouch for servers
+LICENSES = {'mbedtls.txt': T + '/mbedtls/LICENSE', 'certificates.txt': T + '/certificates/LICENSE', 'zlib.txt': T + '/zlib/LICENSE', 'libpng.txt': T + '/libpng/LICENSE', 'libjpeg-turbo.txt': T + '/libjpeg-turbo/LICENSE.md', 'libjpeg-ijg.txt': T + '/libjpeg-turbo/README.ijg', 'llvm.txt': T + '/llvm/libcxx/LICENSE.TXT', 'freetype.txt': T + '/freetype/docs/FTL.TXT', 'freetype-bdf.txt': T + '/freetype/src/bdf/README', 'freetype-pcf.txt': T + '/freetype/src/pcf/README', 'iwlwifi.txt': T + '/iwlwifi/LICENCE.iwlwifi_firmware'}
 FIRMWARE = [T + '/iwlwifi/iwlwifi-cc-a0-77.ucode'] # programs for chips, in /sys/firmware

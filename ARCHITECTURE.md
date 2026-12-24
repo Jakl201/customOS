@@ -244,6 +244,18 @@ The address comes from the router (DHCP). When a cable is plugged in again it ma
 
 No virtual machine has such an adapter. The driver is therefore tested with a model of the chip that refuses everything the real one would, as far as that is known. The rest runs in QEMU: with `radio=eth0` in `boot.cfg`, `kernel/drivers/radio.c` sends the frames over an Ethernet adapter to `tools/radio.py`, which plays the chip and the access points. This tests everything above the driver, but says nothing about the real chip.
 
+### Encrypted connections
+
+`user/lib/web` is a thin layer over Mbed TLS: `tls.c` for any connection, `http.c` for addresses. It lies in libraries of its own, so that programs without network do not carry 290 KB they never use.
+
+- **One way in.** `tls_open` checks the certificate before it returns, and there is no option to leave that out. An application cannot be careless by accident.
+- **Whom to trust** is a file, not a part of the program: `/sys/certificates.pem` from Mozilla, `/etc/certificates.pem` from the administrator of this computer. Only administrators can write either.
+- **An end is something that is said.** If the other computer closes the connection without the farewell of TLS, and the length of the page is not known, the page counts as broken off. Otherwise somebody on the way could shorten it unnoticed.
+- **No quiet way back.** The Web Viewer tries an address without a scheme encrypted first. It goes on without encryption only if the server does not offer any, never after a wrong certificate, and then says so in the address bar. Somebody on the way who blocks port 443 can therefore still force such an address to open unencrypted; an address with `https://` cannot be turned down like that.
+- **Random numbers** come from the kernel. Mbed TLS keeps no generator of its own.
+
+The tests play the servers in `tools/town.py`, a small network with names, TCP and certificates of its own, joined to the virtual machine by its network cable. Nothing passes through the network of the development computer, where something may open encrypted connections.
+
 ## Desktop
 
 `/apps/desktop` is an ordinary program that owns the display. Compositor, window manager, menu bar, Dock and panels are one process. This saves copies and messages between separate programs, and glass can see everything that lies below it. The disadvantage is that a crash affects all of them, so `init` restarts it (at most four times) and applications reconnect with their windows.

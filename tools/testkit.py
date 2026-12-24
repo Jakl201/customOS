@@ -19,9 +19,13 @@ def own_image(name, people, **conf):
     """A system with its own accounts, for tests that change it or need other people."""
     p = os.path.join(TMP, 'disk-%s-%d.img' % (name, os.getpid())); build.test_image(p, people, **conf); return p
 
-def group(limit=70):
-    """Marks a function as a group of checks. limit: seconds after which its machines are stopped."""
-    def deco(f): GROUPS[f.__name__] = (f, limit); return f
+REALTIME = set()
+def group(limit=70, realtime=False):
+    """Marks a function as a group of checks. limit: seconds after which its machines are stopped. realtime: it checks that every picture and every sound comes in time, so it runs after the others, with one group beside it."""
+    def deco(f):
+        GROUPS[f.__name__] = (f, limit)
+        if realtime: REALTIME.add(f.__name__)
+        return f
     return deco
 
 class T:
@@ -172,7 +176,10 @@ def main():
     [shutil.rmtree(p, ignore_errors=True) for p in glob.glob(os.path.join(TMP, 'root-*')) if time.time() - os.path.getmtime(p) > 600]
     build.test_image(IMG); vm.default_accel(); vm.firmware(); t0 = time.time()
     try:
-        with concurrent.futures.ThreadPoolExecutor(jobs) as ex: ts = list(ex.map(run, names))
+        done = {}
+        for part, at_once in (([n for n in names if n not in REALTIME], jobs), ([n for n in names if n in REALTIME], min(jobs, 2))):
+            with concurrent.futures.ThreadPoolExecutor(at_once) as ex: done.update(zip(part, ex.map(run, part)))
+        ts = [done[n] for n in names]
     finally: [discard(p) for p in (IMG, *ISOS.values())]
     if rep and len(names) == len(GROUPS): report(ts, time.time() - t0)
     bad = sum(not c[1] for t in ts for c in t.checks); print('%d checks, %d failed, %.0f s' % (sum(len(t.checks) for t in ts), bad, time.time() - t0)); sys.exit(bad > 0)

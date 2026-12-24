@@ -142,6 +142,13 @@ static void t_net(void) {
     CHECK(!getaddrinfo("127.0.0.1", "4567", &want, &r) && (c = socket(r->ai_family, r->ai_socktype, r->ai_protocol)) >= 0 && !connect(c, r->ai_addr, r->ai_addrlen)); freeaddrinfo(r);
     CHECK(send(c, "hello", 5, 0) == 5); size_t n = 0; while (n < 5) { ssize_t k = recv(c, b + n, 5 - n, 0); if (k <= 0) break; n += (size_t)k; } b[n] = 0; IS("HELLO"); struct timeval w = {0, 50000}; CHECK(!setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &w, sizeof w) && recv(c, b, 1, 0) == -1 && errno == EAGAIN); shutdown(c, SHUT_WR); CHECK(!pthread_join(t, &ok) && ok); close(c); close(s);
     struct in_addr i; CHECK(inet_pton(AF_INET, "10.0.2.15", &i) == 1 && i.s_addr == htonl(0x0A00020F) && !strcmp(inet_ntoa(i), "10.0.2.15") && inet_addr("x") == INADDR_NONE);
+    static const char *const six[][2] = {{"1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"}, {"::", "::"}, {"::1", "::1"}, {"1::", "1::"}, {"FE80:0:0:0:0:0:0:00ab", "fe80::ab"}, {"1:0:0:2:0:0:0:3", "1:0:0:2::3"}, {"1:0:2:3:4:5:6:7", "1:0:2:3:4:5:6:7"}, {"::ffff:1.2.3.4", "::ffff:1.2.3.4"}};
+    static const char *const no[] = {"", ":", ":::", "1:2:3:4:5:6:7", "1:2:3:4:5:6:7:8:9", "1::2::3", "12345::", ":1::2", "1:2:3:4:5:6:7:", "::g", "::1.2.3", "1.2.3.4", "::1.2.3.4:5"}, *const no4[] = {"", "1.2.3", "1.2.3.4.5", "01.2.3.4", "1.2.3.256", "1.2.3.4 ", "1..2.3", "1.2.3.-4"};
+    unsigned char a6[16]; char t6[INET6_ADDRSTRLEN];
+    for (int k = 0; k < 8; k++) CHECK(inet_pton(AF_INET6, six[k][0], a6) == 1 && inet_ntop(AF_INET6, a6, t6, sizeof t6) && !strcmp(t6, six[k][1]));
+    for (int k = 0; k < 13; k++) CHECK(inet_pton(AF_INET6, no[k], a6) == 0);
+    for (int k = 0; k < 8; k++) CHECK(inet_pton(AF_INET, no4[k], &i) == 0);
+    CHECK(!inet_ntop(AF_INET6, a6, t6, 1) && errno == ENOSPC && !inet_ntop(77, a6, t6, sizeof t6) && errno == EAFNOSUPPORT);
 }
 static void at_end(void) { printf("%d checks, %d failed\n", checks, failed); }
 static void t_float(void) { /* the header has to declare them, and the library to have them */

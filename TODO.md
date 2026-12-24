@@ -35,7 +35,8 @@
 - Programs of the same user are not protected from each other, unless they were installed as applications.
 - The random generator (ChaCha20, fed by RDRAND and interrupts) was not examined by anybody else.
 - Only the stack lies at a random address. No protection against processor side channels such as Spectre.
-- No TLS.
+- Encrypted connections: withdrawn certificates are not recognized (no OCSP, no lists). There is no server side, and no resumption, so every connection makes the whole greeting. Somebody who can read the network still sees the names of the servers.
+- The time of the clock counts for certificates. A computer with an empty battery refuses every page until the clock is set.
 
 **Files**
 - The journal protects metadata. After a power cut, a file changed in the last two seconds without `sync` can contain old data.
@@ -46,7 +47,7 @@
 - The typefaces contain Latin letters, common symbols and box drawing. Other writing systems show as boxes.
 - Pictures: PNG, JPEG and BMP, at most 64 million pixels. No GIF, WebP, TIFF or SVG. Colour profiles are ignored, and Exif data other than the direction is not kept when Paint saves. Sounds without Cinema: WAV (PCM with 8, 16 or 24 bit).
 - The text of the system does not use FreeType yet; typefaces have to be in its own format.
-- Web Viewer: no scripts, no style sheets, no `https`, only forms that use GET.
+- Web Viewer: no scripts, no style sheets, only forms that use GET.
 - One workspace. The language of the interface is English.
 
 **Development**

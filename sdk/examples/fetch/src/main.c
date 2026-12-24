@@ -2,7 +2,7 @@
 #include <code.h>
 
 static struct code text;
-static char address[256] = "http://", status[128] = "Only addresses with http://, there is no encryption yet";
+static char address[256] = "https://", status[128] = "Enter an address";
 static struct thread worker;
 static bool busy;
 static int done[2];

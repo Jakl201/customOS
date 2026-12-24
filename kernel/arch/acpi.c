@@ -170,6 +170,9 @@ NORETURN static void machine_reboot(void) {
     klog("power: reboot\n");
     cli();
     cpu_halt_others();
+    /* WHPX lets every core that was running go through the firmware after a reset, as if each were the first. That goes wrong
+     * now and then. Cores that wait to be started stay where they are. */
+    if (cpu.hypervisor) cpu_park_others();
     /* A CPU reset clears the MTRR enable bits, but hypervisors (seen with WHPX) may leave them as they
      * are, and UEFI firmware refuses to start in that state. Put the register back by hand. */
     u32 r[4];
@@ -198,5 +201,6 @@ NORETURN void machine_shutdown(bool again) {
     usb_stop();
     e1000e_stop();
     ax200_stop();
+    if (again && cpu.hypervisor) thread_pin(0); /* see cpu_park_others */
     if (again) machine_reboot(); else machine_poweroff();
 }

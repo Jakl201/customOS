@@ -65,7 +65,7 @@ def ports_game(t):
     m = own_map(); v = t.desktop(image=put('game', {'map.wad': m, 'half.wad': m[:9000], 'text.wad': b'just a text\n' * 9}), snapshot=False); sh = v.sh; sh('xpkg install /sys/packages/Freedoom.xvapp', 30); go = lambda: (sh('open org.xevyron.freedoom > /dev/null'), v.window(GAME), time.sleep(1.5))
     go(); a = view(t, v, 'ports-title'); t.ok('the title is a picture and not stripes', len(set(a.resize((160, 110)).getdata())) > 100 and unlike(a, a.transpose(1)) > 20, (len(set(a.resize((160, 110)).getdata())), unlike(a, a.transpose(1))))
     v.key('f4'); time.sleep(.3); v.key('left'); v.key('left'); v.key('esc'); begin(v); a = view(t, v, 'ports-game'); v.hold('w'); time.sleep(.9); v.hold('w', False); time.sleep(.3); b = view(t, v, 'ports-walk'); t.ok('W walks', unlike(a, b) > 15, unlike(a, b)); v.hold('left'); time.sleep(.5); v.hold('left', False); time.sleep(.3); c = view(t, v, 'ports-turn'); t.ok('the arrows turn', unlike(b, c) > 15, unlike(b, c))
-    ammo = lambda im: im.crop((0, 500, 95, 560)); v.key('ctrl'); time.sleep(.8); d = view(t, v, 'ports-shot'); t.ok('Ctrl shoots, there is less ammunition', unlike(ammo(c), ammo(d)) > 2, unlike(ammo(c), ammo(d))); v.key('ctrl-spc'); time.sleep(.4); t.ok('Ctrl+Space belongs to the game too', v.texts() == [GAME, ':game'], v.texts())
+    ammo = lambda im: im.crop((0, 500, 95, 560)); v.key('ctrl', hold=.2); time.sleep(.8); d = view(t, v, 'ports-shot'); t.ok('Ctrl shoots, there is less ammunition', unlike(ammo(c), ammo(d)) > 2, unlike(ammo(c), ammo(d))); v.key('ctrl-spc'); time.sleep(.4); t.ok('Ctrl+Space belongs to the game too', v.texts() == [GAME, ':game'], v.texts())
     v.key('f2'); time.sleep(.3); v.key('ret'); v.type('one'); v.key('ret'); time.sleep(.5); t.ok('a game is saved', 'doomsav0.dsg' in sh('ls %s/.savegame' % DATA), sh('ls -a %s' % DATA)); time.sleep(3); d = view(t, v, 'ports-saved')
     sh('open /home'); v.window('Home'); time.sleep(.8); v.key('alt-f4'); v.gone('Home'); e = [view(t, v, 'ports-pause')]; time.sleep(1.2); e.append(view(t, v, 'ports-pause2')); top = lambda im: im.crop((250, 0, 550, 60)); t.ok('it goes on when the window is in front again', unlike(top(d), top(e[1])) < 8, unlike(top(d), top(e[1])))
     v.key('f10'); time.sleep(.3); v.key('y'); t.ok('F10 and Y end it', v.gone(GAME)); t.ok('the settings are kept', 'sfx_volume 6\n' in sh('cat %s/settings.cfg' % DATA), sh('cat %s/settings.cfg' % DATA)); go(); v.key('f3'); time.sleep(.3); v.key('ret'); time.sleep(1.4); e = view(t, v, 'ports-loaded'); t.ok('and the saved game is loaded', unlike(d, e) < 15, unlike(d, e)); x = v.window(GAME); v.click(x['x'] + 400, x['y'] + 15, n=2); time.sleep(.8); t.ok('the window can be enlarged', v.window(GAME)['w'] > 1300); v.key('alt-f4'); v.gone(GAME)
@@ -73,7 +73,7 @@ def ports_game(t):
     for f, says in (('half', '“/home/half.wad” is damaged or not complete.'), ('text', '“/home/text.wad” is not a WAD file.')): sh('open /home/%s.wad > /dev/null' % f); t.ok('%s.wad: a message' % f, v.sees('The game cannot go on') and v.sees(says), v.texts()); t.shot(v, 'ports-' + f); v.press('Close'); t.ok('%s.wad: and the end' % f, wait(lambda: not any('Freedoom' in w['title'] for w in v.windows())), v.windows())
     t.ok('no crash was reported', v.unseen('*has crashed*', 0), v.texts(0))
 
-@group(90)
+@group(90, realtime=True)
 def ports_sound(t):
     """The music and the shots of Freedoom, recorded by the sound card; without a card or the permission it is silent and runs."""
     import numpy as np
@@ -100,7 +100,7 @@ def points(t, v, title, name, at):
     w = v.window(title); p = picture(t.shot(v, name)); return [p.getpixel((int(w['x'] + w['w'] * x), int(w['y'] + w['h'] * y))) for x, y in at]
 near = lambda a, b: all(abs(x - y) < 40 for x, y in zip(a, b))
 
-@group(100)
+@group(100, realtime=True)
 def cinema_plays(t):
     """Films in the formats people have: H.264 and AAC, VP9 and Opus, MPEG-4; controls, full screen, two languages, subtitles, a film that lies on its side, music with a cover."""
     v = cinema(t, 'cinema', dict.fromkeys(['film.mp4', 'two.mkv', 'cover.flac', 'flash.mp4', 'turned.mp4', 'vp9.webm', 'beeps.mp3', 'old.wmv']), extra=vm.sound('none'), smp=4); sh = v.sh
@@ -109,14 +109,17 @@ def cinema_plays(t):
     sh('open /home/flash.mp4'); v.window('flash.mp4'); wait(lambda: says(v)[0] > 10); v.key('spc'); time.sleep(.2); a = says(v); time.sleep(.5); t.ok('Space stops it', a[3] == 'stands' and says(v) == a, (a, says(v))); v.key('spc'); t.ok('and goes on', wait(lambda: says(v)[0] > a[0] and says(v)[3] == 'plays'))
     v.key('f'); t.ok('F fills the screen', wait(lambda: ' full ' in sh('windows'), 2), sh('windows')); wait(lambda: ':pause' not in v.texts(), 5); s = picture(t.shot(v, 'cinema-full')); W, H = v.size; t.ok('the picture reaches the edges, without bar, dock or pointer', all(near(s.getpixel(p), (0x20, 0x30, 0x40)) or near(s.getpixel(p), (255, 255, 255)) for p in ((3, H // 2), (W - 4, H // 2), (W // 2, H // 2), (W // 2, H - H // 9))) and ':pause' not in v.texts(), v.texts())
     v.move(W // 2 + 40, H // 2); t.ok('the controls come back with the pointer', wait(lambda: ':pause' in v.texts(), 2)); v.key('esc'); t.ok('Escape leaves the full screen', wait(lambda: ' full ' not in sh('windows'), 2)); v.key('left'); t.ok('back to the beginning', wait(lambda: '0:00' in v.texts() or '0:01' in v.texts(), 2), v.texts()); v.key('right'); t.ok('a jump behind the end ends it', wait(lambda: says(v)[3] == 'ended', 3), says(v))
-    v.key('ctrl-r'); v.key('spc'); t.ok('Repeat', wait(lambda: says(v)[3] == 'plays' and '0:01' in v.texts(), 4), says(v)); v.key('right'); time.sleep(.4); t.ok('begins again', wait(lambda: says(v)[3] == 'plays' and '0:01' in v.texts(), 4), says(v)); v.key('ctrl-right'); t.ok('the next film of the folder', v.window('old.wmv') and wait(lambda: says(v)[0] > 3)); v.key('ctrl-right'); t.ok('and the one after it', v.window('turned.mp4')); time.sleep(.6)
+    far = []
+    def early(n): # it plays, with new pictures, and the time is one near the beginning
+        x = v.texts(); a = says(v); far.append((a, [y for y in x if re.fullmatch(r'\d:\d\d', y)])); return a[3] == 'plays' and a[0] >= n + 10 and any(y in x for y in ('0:00', '0:01', '0:02'))
+    n = says(v)[0]; v.key('ctrl-r'); v.key('spc'); t.ok('Repeat', wait(lambda: early(n), 4), (n, far)); far.clear(); time.sleep(.3); n = says(v)[0]; v.key('right'); time.sleep(.4); t.ok('begins again', wait(lambda: early(n), 4), (n, far)); v.key('ctrl-right'); t.ok('the next film of the folder', v.window('old.wmv') and wait(lambda: says(v)[0] > 3)); v.key('ctrl-right'); t.ok('and the one after it', v.window('turned.mp4')); time.sleep(.6)
     t.ok('a film that lies on its side is put upright', [near(c, d) for c, d in zip(points(t, v, 'turned.mp4', 'cinema-turned', ((.5, .3), (.5, .7))), ((255, 0, 0), (0, 0, 255)))] == [True, True]); w = v.window('turned.mp4'); t.ok('higher than wide', w['h'] > w['w'], w); v.key('alt-f4'); v.gone('turned.mp4')
     sh('open /home/two.mkv'); v.window('two.mkv'); v.menu('Playback', 'Subtitles', 'Deutsch'); t.ok('subtitles', wait(lambda: 'Zwei Zeilen: äöü' in v.texts(), 4), v.texts()); v.menu('Playback', 'Sound', '2: deu'); n = says(v); t.ok('the second sound', wait(lambda: says(v)[0] > n[0] or says(v)[3] == 'ended', 3), says(v)); v.key('alt-f4'); v.gone('two.mkv')
     sh('open /home/cover.flac'); t.ok('music shows its name, who plays and its cover', v.sees('A.Quiet.Tone') and 'Nobody' in v.texts() and ':cover' in v.texts(), v.texts()); t.shot(v, 'cinema-music'); t.ok('and ends', wait(lambda: says(v)[3] == ':music ended', 6), v.texts()); v.key('alt-f4'); v.gone('cover.flac')
     sh('open /home/beeps.mp3'); t.ok('MP3', v.sees('Beeps') and wait(lambda: says(v)[3] == ':music ended', 5), v.texts()); v.key('alt-f4'); v.gone('beeps.mp3')
     sh('open /home'); v.window('Home'); v.press('film.mp4', n=2); t.ok('a double click in Files', v.window('film.mp4')); v.key('alt-f4'); v.gone('film.mp4')
 
-@group(60)
+@group(60, realtime=True)
 def cinema_sound(t):
     """The film flashes and beeps at every full second: the recording of the sound card has the beeps in their places, also after a pause and a jump."""
     import numpy as np

@@ -114,7 +114,7 @@ Build products, including the disk image with your files, are in `%LOCALAPPDATA%
 | **Studio** | Write, build, run and debug programs: templates, editor, list of mistakes, breakpoints, variables |
 | **System Settings** | Users, applications and their permissions, network, sound, display, appearance, wallpaper, Dock, keyboard and mouse, time, storage |
 | **System Monitor** | Live graphs, processes, devices |
-| **Web Viewer** | Pages over plain HTTP, forms, bookmarks, history |
+| **Web Viewer** | Pages over `https` and `http`, forms, bookmarks, history |
 | **Paint, Player, Calculator, Snake** | Pictures (PNG, JPEG, BMP), music (WAV), sums with functions, a game |
 | **Cinema** | Films and music in nearly all usual formats, such as MP4, MKV, WebM, MP3 and FLAC, with subtitles and full screen |
 | **Freedoom, Lua** | The shooter of 1993 with free levels, and a programming language. Like Cinema they come with the system as packages and are installed when you want them. |
@@ -132,7 +132,7 @@ An application is a folder, and to pass it on a single `.xvapp` file. A double-c
 
 Ready programs to download are in the release [Programs for Xevyron OS](https://github.com/Jakl201/xevyronOS/releases/tag/programs). Installed programs appear in the Finder under **Applications** and in the overview that opens with the Super key.
 
-VLC, GIMP and Firefox do not run on Xevyron OS. They need Rust, GTK or Qt, encryption and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
+VLC, GIMP and Firefox do not run on Xevyron OS. They need Rust, GTK or Qt and about a hundred libraries. [docs/PORTING.md](docs/PORTING.md) shows what is missing and a sensible order.
 
 ### Terminal
 
@@ -189,7 +189,7 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 - An installed Xevyron OS holds at most 32,768 files, however large the drive is.
 - Files on the drive are not encrypted, and packages are not signed.
 - `xcc` compiles C only and optimises little.
-- No encryption. The Web Viewer opens `http` pages only, without scripts or style sheets. Most of today's web needs `https`; for those pages it offers a simplified version through [FrogFind](http://frogfind.com), a service that reads them and passes them on without encryption.
+- The Web Viewer opens `https` and `http` pages, but without scripts or style sheets, so many of today's pages look plain or stay empty. For those it offers a simplified version through [FrogFind](https://frogfind.com), a service that gets to know which pages are read. Withdrawn certificates are not recognized.
 - Pictures: PNG, JPEG and BMP; no GIF, WebP or SVG. Films and music other than WAV need the package Cinema, which has no HEVC and no AV1. All films are unpacked by the processor.
 
 The full list is in [TODO.md](TODO.md).
@@ -210,12 +210,15 @@ Two free typefaces are included, converted to the font format of Xevyron OS: **A
 
 ## Software of others
 
-Four libraries of other projects are part of the system, unchanged. Their sources, licences and exact versions are in [third_party](third_party/README.md), and every installation carries the licences in `/sys/licenses`:
+Five libraries of other projects are part of the system, unchanged. Their sources, licences and exact versions are in [third_party](third_party/README.md), and every installation carries the licences in `/sys/licenses`:
 
 - **zlib** 1.4 by Jean-loup Gailly and Mark Adler
 - **libpng** 1.6.59 by the PNG Reference Library Authors
 - **libjpeg-turbo** 3.2.2. This software is based in part on the work of the Independent JPEG Group.
 - **FreeType** 2.15.0. Portions of this software are copyright © 1996-2026 The FreeType Project (www.freetype.org). All rights reserved.
+- **Mbed TLS** 4.1.2 by the Mbed TLS Contributors, under the Apache License 2.0
+
+The list of authorities for certificates is Mozilla's, under the [Mozilla Public License 2.0](third_party/certificates/LICENSE).
 
 Three packages in `/sys/packages` can be installed, and are not needed for anything else:
 

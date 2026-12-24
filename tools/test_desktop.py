@@ -178,7 +178,10 @@ def panels(t):
     t.ok('the volume is kept for the next start', wait(lambda: 'volume=%d' % vol() in conf(v), 4), conf(v))
     v.key('ctrl-spc'); v.type('calcu'); t.ok('Ctrl+Space and typing finds a program', v.sees('Calculator', part='panel')); v.key('ret'); t.ok('Enter starts it', v.window('Calculator')); v.key('alt-f4')
     p = v.texts(part='widget'); m = [int(x) for x in re.findall(r'\d+', v.sh('free'))]; used = [int(x[:-1]) for x in p if re.fullmatch(r'\d+%', x)]; t.ok('widgets show processor, memory, disk and running time', len(used) == 3 and 'Uptime' in p and any(x.endswith('min') for x in p), p)
-    t.ok('the memory shown is the real one', any(abs(used[1] - 100 * b / a) <= 2 for a in m for b in m if a > 400000 and b < a), (used, m))
+    far = []
+    def agree(): # both are looked at together, and the widget is renewed every few seconds only
+        m = [int(x) for x in re.findall(r'\d+', v.sh('free'))]; u = [int(x[:-1]) for x in v.texts(part='widget') if re.fullmatch(r'\d+%', x)]; far.append((u, m)); return any(abs(u[1] - 100 * b / a) <= 2 for a in m for b in m if a > 400000 and b < a)
+    t.ok('the memory shown is the real one', wait(agree), far)
 
 @group()
 def battery(t):
@@ -369,7 +372,7 @@ def web_viewer(t):
     import urllib.parse as U; go(url + '/form.html'); t.becomes('a page with a form', title, 'Form Page'); wait(lambda: v.find(':picture')[2] == 120); x, y, a, b, _ = v.find(':picture'); t.ok('its picture is shown', (a, b) == (120, 60) and wait(lambda: box(v, x + 60, y + 30, 1, 1).getpixel((0, 0)) == (40, 160, 240)), (a, b)); t.shot(v, 'web-form'); v.press(':field*', where=below); v.key('ctrl-a'); v.type('Ada & Bob/50%'); v.press('Send'); t.becomes('a form is sent', title, 'Answer'); t.eq('the server gets exactly what was typed', U.parse_qs(U.urlsplit(s.seen[-1]).query), {'who': ['Ada & Bob/50%']})
     v.key('alt-left'); wait(lambda: title() == 'Form Page'); v.press(':field*', where=below); v.key('ctrl-a'); v.type('x\n'); t.ok('Enter sends it too', wait(lambda: s.seen[-1] == '/got?who=x'), s.seen[-3:]); wait(lambda: title() == 'Answer'); v.key('alt-left'); wait(lambda: title() == 'Form Page'); v.press('jump'); t.ok('a link into the middle of a page', v.sees('Finish') and title() == 'Long Page', tx()); v.key('home'); t.ok('Home key', v.sees('Beginning')); v.move(w['x'] + 400, w['y'] + 300); v.wheel(False, 5); t.ok('the wheel', v.unseen('Beginning'))
     go(url + '/page.html'); wait(lambda: title() == 'Test Page'); x, y, a, b, _ = v.find('Some'); v.click(x + a // 2, y + b // 2, n=2); v.key('ctrl-c'); t.becomes('double click and Ctrl+C copy a word', lambda: v.sh('cat /tmp/.clipboard'), 'Some'); v.key('ctrl-s'); v.sees('Save Page As'); v.press('Save'); t.ok('Save Page As…', wait(lambda: v.sh('cat /home/Downloads/page.html').strip() == PAGE.decode()), v.sh('cat /home/Downloads/page.html')); v.key('ctrl-u'); t.ok('Show Source opens the Text Editor', v.window('source.html') and v.sees('<html>*'), tx()); v.key('alt-f4'); v.gone('source.html')
-    go(url + '/none'); t.ok('the answer of the server to a wrong address', v.sees('nothing'), tx()); go('http://127.0.0.1:1/'); t.ok('a computer that refuses the connection', v.sees('could') and has('not', 'be', 'opened'), tx()); t.shot(v, 'web-error'); go('https://10.0.2.2/'); t.ok('encrypted pages: says that they are not supported', v.sees('encrypted') and has('support.'), tx()); v.qmp('set_link', name='net0', up=False); v.press('simplified'); t.ok('and offers a detour; without a cable it says so at once', v.sees('http://frogfind.com/read?a=https%3A%2F%2F10%2E0%2E2%2E2%2F') and has('no', 'network.'), tx()); t.shot(v, 'web-detour'); v.qmp('set_link', name='net0', up=True); go('/home/Welcome.txt'); t.ok('files of this computer', v.sees('Welcome'), tx()); go(url + '/slow'); time.sleep(.5); v.key('esc'); time.sleep(5); t.eq('Esc stops loading', title(), 'Welcome.txt')
+    go(url + '/none'); t.ok('the answer of the server to a wrong address', v.sees('nothing'), tx()); go('http://127.0.0.1:1/'); t.ok('a computer that refuses the connection', v.sees('could') and has('not', 'be', 'opened'), tx()); t.shot(v, 'web-error'); v.qmp('set_link', name='net0', up=False); go('https://example.com/'); t.ok('without a cable it says so at once', v.sees('no') and has('network.'), tx()); v.qmp('set_link', name='net0', up=True); go('/home/Welcome.txt'); t.ok('files of this computer', v.sees('Welcome'), tx()); go(url + '/slow'); time.sleep(.5); v.key('esc'); time.sleep(5); t.eq('Esc stops loading', title(), 'Welcome.txt')
 
 @group()
 def monitor(t):
@@ -406,7 +409,7 @@ def desktop_tcg(t):
     t.eq('two quick clicks are a double click even if the desktop gets to the second one much later', [zooms(.3, '600 600') for _ in range(3)], [True] * 3)
     t.eq('two slow ones are none even if it handles them together', [zooms(.7, '1200') for _ in range(2)], [False] * 2); v.key('alt-f4'); t.ok('closing', v.gone('Terminal', 10))
 
-@group(100)
+@group(100, realtime=True)
 def sound(t):
     """The sound card writes a file, which is then taken apart into its frequencies."""
     import numpy as np

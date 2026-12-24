@@ -208,3 +208,14 @@ def messages(t):
         v.expect(r'desktop: \d+x\d+, ready', 40); v.pos = 0; v.shell_ready(); log = v.sh('dmesg'); words_ = re.search(r'cmdline: (.*)', log)[1].split(); t.ok('the keys S and V at the start', 'safe' in words_ and 'verbose' in words_, words_)
         t.ok('S: the drivers for network and sound are left out', 'safe start' in log and 'e1000e:' not in log and 'hda:' not in log and 'no network interface' in v.sh('ifconfig'), log[-900:]); v.sh('settings network &'); t.ok('System Settings says why', v.sees('Not available after a safe start'), v.texts())
     all_at_once(slow, verbose, keys)
+
+@group(110)
+def restarts(t):
+    """Restarts again and again: the firmware has to begin once each time, on one core."""
+    v = t.vm(args=vm.live_args(live_iso()), reboot=True); v.expect(r'desktop: (\d+)x(\d+), ready', 40); v.pos = 0; v.shell_ready(); n = 12; done = 0
+    for _ in range(n):
+        p = len(v.log); v.send('reboot\n'); v.ready = False
+        try: v.expect(r'(?s)reboot.*desktop: (\d+)x(\d+), ready', 20)
+        except AssertionError: break
+        v.pos = p + 10; v.shell_ready(); done += 1
+    f = open(v.fwlog, errors='replace').read(); t.eq('%d restarts' % n, done, n); t.eq('the firmware began once for each', f.count('SecCoreStartupWithStack('), done + 1); t.ok('and has nothing to complain about', 'ASSERT' not in f, f[-400:])

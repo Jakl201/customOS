@@ -171,7 +171,21 @@ A program runs as the user who started it. `cred_get` says who that is. Somethin
 
 `wav_open`, `wav_read` and `/dev/audio` play sound: 48,000 frames per second, 16 bit, two channels. `sound_wav` plays a file. What was written is heard later; `SC(fdctl, fd, FD_QUEUED, 0)` says how many bytes are still waiting. Whoever shows pictures to a sound subtracts them from what was written and knows what is heard now. `ports/cinema/media.c` does it this way.
 
-`http_get` loads an address. `tcp_connect` returns a descriptor for `read` and `write`. Servers use `<sys/socket.h>`.
+`http_get` loads an address, `http://` or `https://`. With `https` the server has to prove who it is; otherwise the result is one of `-ECERTISSUER`, `-ECERTNAME`, `-ECERTDATE` and `-ECERTWEAK`, and nothing was sent. After `-ECERTISSUER`, `tls_signer()` names who signed. Do not repeat such a request without encryption.
+
+`<tls.h>` encrypts any other connection:
+
+```c
+int fd = tcp_connect("example.com", 443);
+struct tls *t;
+int e = tls_open(&t, fd, "example.com");   /* the name the certificate has to be for */
+if (!e) { tls_write(t, text, length); n = tls_read(t, buffer, sizeof buffer); tls_close(t); }
+close(fd);                                 /* tls_close leaves the descriptor open */
+```
+
+`tls_read` returns 0 only if the server has said that this was all. A connection that somebody cut is an error.
+
+`tcp_connect` returns a descriptor for `read` and `write`. Servers use `<sys/socket.h>`.
 
 `wifi_state` and `wifi_list` say what Wi-Fi is doing and which networks are there. `wifi_ask` asks the service `wifid` for something, for example `WIFID_JOIN`, and `wifi_answer` waits for the result. Programs without the right `system` get neither names nor lists. Show a name only after `wifi_name`: strangers choose it. `wifi_look` is for windows, which must not wait.
 

@@ -66,6 +66,12 @@ void cpu_halt_others(void) { /* for good. They may be anywhere, so it has to be 
     for (int i = 0; i < cpus_online; i++) if (cpus[i] != this_cpu()) apic_send(cpus[i]->apic, 4u << 8 | 1u << 14);
     udelay(2000);
 }
+/* Back to the state after switching on, in which a core waits to be started. Only from the first core, which must not get this itself. */
+void cpu_park_others(void) {
+    if (this_cpu() != cpus[0]) return;
+    for (int i = 1; i < cpus_online; i++) apic_send(cpus[i]->apic, 5u << 8 | 1u << 14);
+    udelay(10000);
+}
 
 /* ---- start ---- */
 extern u8 ap_code[], ap_code_end[], ap_info[];

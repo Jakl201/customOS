@@ -495,8 +495,53 @@ int getsockopt(int fd, int level, int name, void *v, socklen_t *n) { if (level =
 int inet_aton(const char *s, struct in_addr *a) { u32 ip; if (!ip_parse(s, &ip)) return 0; a->s_addr = htonl(ip); return 1; }
 in_addr_t inet_addr(const char *s) { struct in_addr a; return inet_aton(s, &a) ? a.s_addr : INADDR_NONE; }
 char *inet_ntoa(struct in_addr a) { static char s[INET_ADDRSTRLEN]; ip_str(s, ntohl(a.s_addr)); return s; }
-int inet_pton(int family, const char *s, void *to) { if (family != AF_INET) { errno = EAFNOSUPPORT; return -1; } return inet_aton(s, to); }
-const char *inet_ntop(int family, const void *a, char *s, socklen_t n) { if (family != AF_INET || n < INET_ADDRSTRLEN) { errno = family == AF_INET ? ENOSPC : EAFNOSUPPORT; return NULL; } ip_str(s, ntohl(((const struct in_addr *)a)->s_addr)); return s; }
+static bool dotted(const char *s, u8 *o) { /* exactly four numbers without needless zeros */
+    for (int i = 0; i < 4; i++) {
+        int v = 0, n = 0;
+        for (; isdigit((u8)*s) && n < 4; n++) v = v * 10 + *s++ - '0';
+        if (!n || v > 255 || (n > 1 && s[-n] == '0') || *s++ != (i < 3 ? '.' : 0)) return false;
+        o[i] = (u8)v;
+    }
+    return true;
+}
+static bool colons(const char *s, u8 *o) {
+    u8 b[16] = {0};
+    int n = 0, gap = -1;
+    if (*s == ':' && *++s != ':') return false;
+    while (*s) {
+        if (*s == ':') { if (gap >= 0) return false; gap = n; s++; continue; } /* the second one of :: */
+        if (n > 14) return false;
+        if (n <= 12 && strchr(s, '.') && !strchr(s, ':')) { if (!dotted(s, b + n)) return false; n += 4; break; }
+        u32 v = 0;
+        int k = 0;
+        for (; k < 5 && (isdigit((u8)*s) || ((*s | 32) >= 'a' && (*s | 32) <= 'f')); k++, s++) v = v << 4 | (u32)(isdigit((u8)*s) ? *s - '0' : (*s | 32) - 'a' + 10);
+        if (!k || k > 4 || (*s && *s != ':')) return false;
+        b[n++] = (u8)(v >> 8); b[n++] = (u8)v;
+        if (*s && !*++s) return false;
+    }
+    if (gap < 0 ? n != 16 : n > 14) return false;
+    if (gap >= 0) { memmove(b + 16 - (n - gap), b + gap, (size_t)(n - gap)); memset(b + gap, 0, (size_t)(16 - n)); }
+    memcpy(o, b, 16);
+    return true;
+}
+int inet_pton(int family, const char *s, void *to) { u8 o[4]; if (family == AF_INET6) return colons(s, to); if (family != AF_INET) { errno = EAFNOSUPPORT; return -1; } if (!dotted(s, o)) return 0; memcpy(to, o, 4); return 1; }
+const char *inet_ntop(int family, const void *a, char *s, socklen_t n) {
+    char t[INET6_ADDRSTRLEN];
+    if (family == AF_INET) ip_str(t, ntohl(((const struct in_addr *)a)->s_addr));
+    else if (family == AF_INET6) { /* as RFC 5952 wants it: the longest row of zeros becomes :: */
+        const u8 *b = a;
+        int at = -1, len = 1, k = 0;
+        for (int i = 0, run = 0; i < 8; i++) { run = b[2 * i] | b[2 * i + 1] ? 0 : run + 1; if (run > len) { len = run; at = i - run + 1; } }
+        bool v4 = !at && (len == 6 || (len == 5 && b[10] == 255 && b[11] == 255));
+        for (int i = 0; i < 8; i++) {
+            if (i == at) { k += snprintf(t + k, sizeof t - (size_t)k, "::"); i += len - 1; continue; }
+            if (v4 && i == 6) { ip_str(t + k, (u32)b[12] << 24 | (u32)b[13] << 16 | (u32)b[14] << 8 | b[15]); break; }
+            k += snprintf(t + k, sizeof t - (size_t)k, "%x%s", b[2 * i] << 8 | b[2 * i + 1], i == 7 || i + 1 == at ? "" : ":");
+        }
+    } else { errno = EAFNOSUPPORT; return NULL; }
+    if (strlcpy(s, t, n) >= n) { errno = ENOSPC; return NULL; }
+    return s;
+}
 int getaddrinfo(const char *host, const char *service, const struct addrinfo *want, struct addrinfo **out) {
     static const struct { const char *name; int port; } known[] = {{"http", 80}, {"https", 443}, {"ftp", 21}, {"ssh", 22}, {"domain", 53}, {"smtp", 25}, {"ntp", 123}};
     struct { struct addrinfo a; struct sockaddr_in s; } *r;

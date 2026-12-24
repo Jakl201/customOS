@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.13 (2026-12-24)
+
+Encrypted connections. `https` works, and with it most addresses of the web can be reached. **VLC, GIMP and Firefox do not run yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.
+
+### Added
+
+- **`https` in the Web Viewer, `wget` and `http_get`**, with TLS 1.3 and 1.2 by Mbed TLS 4.1.2. The certificate of the server is always checked: who signed it, for which address, for which time, and whether its signature is still considered safe. This check cannot be switched off.
+- **Web Viewer:** a lock in the address bar for encrypted pages, "not encrypted" behind the address of the others. An address without `https://` is tried encrypted first; a server without encryption is still opened, one with a wrong certificate is not. Pictures on an encrypted page are fetched encrypted too, and left out where a server does not offer that.
+- If a certificate is refused, the message names who signed it. That helps where a virus scanner or the network of a company reads encrypted connections.
+- **`/sys/certificates.pem`**, the 118 authorities that Mozilla trusts. An administrator can add others in `/etc/certificates.pem`.
+- For programs: `<tls.h>` with `tls_open`, `tls_read`, `tls_write` and `tls_close`, and the headers of Mbed TLS, with both compilers
+- `inet_pton` and `inet_ntop` for IPv6 addresses in text. The network itself still speaks IPv4 only.
+
+### Changed
+
+- The Web Viewer searches with FrogFind over `https`. "Simplify with FrogFind" in the menu View opens the simplified version of any page.
+- `inet_pton` takes exactly the notation of POSIX: four decimal numbers without leading zeros.
+
+### Not included
+
+- Withdrawn certificates are not recognized: there is no OCSP and no list of them.
+- The Web Viewer still has no scripts and no style sheets, so many pages open but look plain or stay empty.
+
+### Fixed
+
+- **In a virtual machine under Windows (QEMU with WHPX) a restart sometimes ended with a black screen.** After it, all processors ran through the firmware at once instead of only the first. This was so in all versions that use several processors. It was seen in virtual machines only.
+
+Programs made for older versions run unchanged.
+
 ## 0.12 (2026-12-24)
 
 Films and music. FFmpeg runs on Xevyron OS, and with it comes a player. This is the fourth of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.
