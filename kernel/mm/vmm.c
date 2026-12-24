@@ -4,6 +4,7 @@
 #include <klog.h>
 #include <sched.h>
 #include <ipc.h>
+#include <vfs.h>
 #include <irq.h>
 #include <xevyron/errno.h>
 
@@ -48,14 +49,20 @@ bool vmm_map(phys_t pml4, u64 va, phys_t pa, u64 flags) {
     if (other) tlb_kernel_changed();
     return true;
 }
-phys_t vmm_unmap(phys_t pml4, u64 va) {
+u64 vmm_take(phys_t pml4, u64 va) {
     u64 *e = walk(pml4, va, false);
     if (!e || !(*e & PTE_P)) return 0;
-    phys_t pa = *e & PTE_ADDR;
-    *e = 0;
+    u64 old = __atomic_exchange_n(e, 0, __ATOMIC_SEQ_CST); /* in one step: the processor may be noting something in it on another core */
     invlpg(va);
     if (va >= USER_TOP) tlb_kernel_changed(); /* for addresses of programs the caller tells the other cores, once for all pages */
-    return pa;
+    return old;
+}
+phys_t vmm_unmap(phys_t pml4, u64 va) { return vmm_take(pml4, va) & PTE_ADDR; }
+bool vmm_clean(phys_t pml4, u64 va) {
+    u64 *e = walk(pml4, va, false);
+    if (!e || !(*e & PTE_P) || !(__atomic_fetch_and(e, ~PTE_D, __ATOMIC_SEQ_CST) & PTE_D)) return false;
+    invlpg(va);
+    return true;
 }
 u64 vmm_lookup(phys_t pml4, u64 va) {
     u64 *e = walk(pml4, va, false);
@@ -182,8 +189,9 @@ struct vmspace *vmspace_create(void) {
     return vs;
 }
 
+/* Pages of a mapping that must not be touched (PROT_NONE) stay where they are, but only the kernel could reach them. */
 static u64 pte_flags(u32 prot) {
-    return PTE_U | (prot & VMA_W ? PTE_W : 0) | (prot & VMA_X ? 0 : PTE_NX);
+    return (prot ? PTE_U : 0) | (prot & VMA_W ? PTE_W : 0) | (prot & VMA_X ? 0 : PTE_NX);
 }
 
 static struct vma *vma_find(struct vmspace *vs, u64 a) {
@@ -213,6 +221,8 @@ static struct vma *vma_insert(struct vmspace *vs, u64 addr, size_t size, u32 pro
     v->start = addr;
     v->end = addr + size;
     v->prot = prot;
+    v->max = VMA_R | VMA_W | VMA_X;
+    v->vs = vs;
     v->next = *pp;
     *pp = v;
     return v;
@@ -242,8 +252,8 @@ u64 vm_map_device(struct vmspace *vs, phys_t pa, size_t size, u64 cache) {
     return v->start;
 }
 
-/* The next address that has a page table. A mapping may span terabytes of which only a few pages were ever used. */
-static u64 skip_unmapped(phys_t pml4, u64 a, u64 end) {
+/* A mapping may span terabytes of which only a few pages were ever used. */
+u64 vm_skip(phys_t pml4, u64 a, u64 end) {
     while (a < end) {
         u64 *t = phys_to_virt(pml4);
         int shift = 39;
@@ -257,67 +267,207 @@ static u64 skip_unmapped(phys_t pml4, u64 a, u64 end) {
     }
     return end;
 }
+#define EACH_PAGE(vs, a, s, e) for (u64 a = s; a < e && ((a != (s) && a & ((1ull << 21) - 1)) || (a = vm_skip((vs)->pml4, a, e)) < e); a += PAGE_SIZE)
 
 /* The pages are free then, but nobody can get them before the kernel is left or somebody else is let in; until then all cores know it. */
 static void vma_release(struct vmspace *vs, struct vma *v, u64 s, u64 e) {
-    for (u64 a = s; a < e; a += PAGE_SIZE) {
-        if ((a == s || !(a & ((1ull << 21) - 1))) && (a = skip_unmapped(vs->pml4, a, e)) >= e) break;
-        phys_t p = vmm_unmap(vs->pml4, a);
-        if (p && v->kind == VMA_ANON) { pmm_free(p); vs->anon_pages--; }
+    EACH_PAGE(vs, a, s, e) {
+        u64 pte = vmm_take(vs->pml4, a);
+        if (!pte) continue;
+        if (v->kind == VMA_ANON || pte & PTE_OWN) { pmm_free(pte & PTE_ADDR); vs->anon_pages--; }
+        else if (v->kind == VMA_FILE && v->shared && pte & PTE_D) filemap_dirty(v->map, v->page + (a - v->start) / PAGE_SIZE);
     }
     tlb_flush_space(vs->pml4);
 }
 
-int vm_unmap(struct vmspace *vs, u64 addr, size_t size) {
-    size = ALIGN_UP(size, PAGE_SIZE);
-    if ((addr & PAGE_MASK) || !size || addr >= USER_TOP || size > USER_TOP - addr) return -EINVAL;
-    u64 end = addr + size;
-    for (struct vma **pp = &vs->vmas, *v; (v = *pp) && v->start < end;) {
-        if (v->end <= addr) { pp = &v->next; continue; }
-        if (v->kind != VMA_ANON && (addr > v->start || end < v->end)) return -EINVAL; /* no partial unmap */
-        u64 s = MAX(addr, v->start), e = MIN(end, v->end);
-        if (s > v->start && e < v->end) { /* punch a hole */
-            struct vma *n = kmalloc(sizeof *n);
-            if (!n) return -ENOMEM;
-            *n = *v;
-            n->start = e;
-            v->next = n;
-            vma_release(vs, v, s, e);
-            v->end = s;
-            return 0;
+/* Mappings that are no longer in the list. What was changed in a file is written now, so this may sleep: the caller must be done with the list. */
+static void vma_unlink(struct vma *v) {
+    for (struct vma **pp = &v->map->vmas; *pp; pp = &(*pp)->mnext) if (*pp == v) { *pp = v->mnext; break; }
+}
+static void vma_bury(struct vma *dead) {
+    for (struct vma *v = dead; v; v = v->next) if (v->map) vma_unlink(v); /* before the first one sleeps */
+    for (struct vma *v = dead, *n; v; v = n) {
+        n = v->next;
+        if (v->shm) shm_put(v->shm);
+        if (v->map) filemap_put(v->map);
+        kfree(v);
+    }
+}
+
+/* Make sure that a mapping begins at this address, if there is one. */
+static int vma_split(struct vmspace *vs, u64 at) {
+    struct vma *v = vma_find(vs, at);
+    if (!v || v->start == at) return 0;
+    if (v->kind != VMA_ANON && v->kind != VMA_FILE) return -EINVAL;
+    struct vma *n = kmalloc(sizeof *n);
+    if (!n) return -ENOMEM;
+    *n = *v;
+    n->start = v->end = at;
+    n->page = v->page + (at - v->start) / PAGE_SIZE;
+    v->next = n;
+    if (n->map) { n->map->refs++; v->mnext = n; }
+    return 0;
+}
+/* The opposite, for all that touch this range: programs that change the protection a lot must not end up with thousands of pieces. */
+static void vma_join(struct vmspace *vs, u64 addr, u64 end) {
+    for (struct vma *v = vs->vmas, *n; v && v->start <= end; v = v->next)
+        while ((n = v->next) && v->end == n->start && v->end >= addr && n->start <= end && v->kind == n->kind && v->prot == n->prot && v->max == n->max &&
+               (v->kind == VMA_ANON || (v->kind == VMA_FILE && v->map == n->map && v->shared == n->shared && n->page == v->page + (n->start - v->start) / PAGE_SIZE))) {
+            v->end = n->end;
+            v->next = n->next;
+            if (n->map) { vma_unlink(n); n->map->refs--; } /* v has one as well */
+            kfree(n);
         }
-        vma_release(vs, v, s, e);
-        if (s == v->start && e == v->end) {
-            *pp = v->next;
-            if (v->shm) shm_put(v->shm);
-            kfree(v);
-            continue;
-        }
-        if (s == v->start) v->start = e; else v->end = s;
-        pp = &v->next;
+}
+
+/* Take a range out of the list. Either all of it or, with an error, nothing. */
+static int vma_cut(struct vmspace *vs, u64 addr, u64 end, struct vma **dead) {
+    int e;
+    *dead = NULL;
+    for (struct vma *v = vs->vmas; v && v->start < end; v = v->next)
+        if (v->end > addr && v->kind != VMA_ANON && v->kind != VMA_FILE && (addr > v->start || end < v->end)) return -EINVAL; /* no partial unmap */
+    if ((e = vma_split(vs, addr)) || (e = vma_split(vs, end))) return e;
+    struct vma **pp = &vs->vmas, **tail = dead;
+    while (*pp && (*pp)->end <= addr) pp = &(*pp)->next;
+    while (*pp && (*pp)->start < end) {
+        struct vma *v = *pp;
+        *pp = v->next;
+        v->next = NULL;
+        vma_release(vs, v, v->start, v->end);
+        *tail = v;
+        tail = &v->next;
     }
     return 0;
 }
+int vm_unmap(struct vmspace *vs, u64 addr, size_t size) {
+    struct vma *dead;
+    size = ALIGN_UP(size, PAGE_SIZE);
+    if ((addr & PAGE_MASK) || !size || addr >= USER_TOP || size > USER_TOP - addr) return -EINVAL;
+    int e = vma_cut(vs, addr, addr + size, &dead);
+    if (!e) vma_bury(dead);
+    return e;
+}
 
-/* Change the protection of one whole mapping (used by the ELF loader). */
-bool vm_protect(struct vmspace *vs, u64 addr, size_t size, u32 prot) {
-    struct vma *v = vma_find(vs, addr);
-    if (!v || v->start != addr || v->end != addr + ALIGN_UP(size, PAGE_SIZE)) return false;
-    v->prot = prot;
-    for (u64 a = v->start; a < v->end; a += PAGE_SIZE) {
-        u64 e = vmm_lookup(vs->pml4, a);
-        if (e) vmm_map(vs->pml4, a, e & PTE_ADDR, pte_flags(prot));
+i64 vm_map(struct vmspace *vs, u64 addr, int fixed, size_t size, u32 prot, u32 max, struct filemap *m, u64 page, bool shared) {
+    struct vma *v = NULL, *dead = NULL;
+    i64 e = 0;
+    size = ALIGN_UP(size, PAGE_SIZE);
+    if (fixed && ((addr & PAGE_MASK) || addr < USER_BASE || addr >= USER_TOP || size > USER_TOP - addr)) e = -EINVAL;
+    if (!e && fixed == 1) e = vma_cut(vs, addr, addr + size, &dead);
+    if (!e) {
+        if (addr && (fixed || !(addr & PAGE_MASK))) v = vma_insert(vs, addr, size, prot);
+        if (!v && !fixed) v = vma_insert(vs, 0, size, prot);
+        if (!v) e = fixed == 2 ? -EEXIST : -ENOMEM;
     }
+    if (v) {
+        v->max = max;
+        if (m) { v->kind = VMA_FILE; v->map = m; v->page = page; v->shared = shared; v->mnext = m->vmas; m->vmas = v; }
+        e = (i64)v->start;
+        vma_join(vs, v->start, v->end);
+    }
+    vma_bury(dead); /* from here on v may be gone: somebody else can have unmapped it */
+    if (!v && m) filemap_put(m);
+    return e;
+}
+
+/* The range has to be mapped without a gap. */
+static int vm_covered(struct vmspace *vs, u64 addr, size_t *size, u32 want) {
+    *size = ALIGN_UP(*size, PAGE_SIZE);
+    if ((addr & PAGE_MASK) || addr >= USER_TOP || *size > USER_TOP - addr) return -EINVAL;
+    u64 end = addr + *size;
+    if (!*size) return 0;
+    for (struct vma *v = vma_find(vs, addr); v && v->start <= addr; v = v->next) {
+        if (v->kind != VMA_ANON && v->kind != VMA_FILE) return -EINVAL;
+        if (want & ~v->max) return -EACCES;
+        if (v->end >= end) return 0;
+        addr = v->end;
+    }
+    return -ENOMEM;
+}
+int vm_protect(struct vmspace *vs, u64 addr, size_t size, u32 prot) {
+    int e = vm_covered(vs, addr, &size, prot);
+    u64 end = addr + size;
+    if (e || !size) return e;
+    if ((e = vma_split(vs, addr)) || (e = vma_split(vs, end))) return e;
+    for (struct vma *v = vma_find(vs, addr); v && v->start < end; v = v->next) {
+        v->prot = prot;
+        EACH_PAGE(vs, a, v->start, v->end) {
+            u64 old = vmm_take(vs->pml4, a), fl = pte_flags(prot); /* who writes there at this moment comes into the kernel, and waits until we are done */
+            if (!old) continue;
+            if (v->kind == VMA_FILE && !v->shared && !(old & PTE_OWN)) {
+                if (prot & VMA_X) continue; /* others can change this page. It is copied when it is needed */
+                fl &= ~PTE_W;
+            }
+            vmm_map(vs->pml4, a, old & PTE_ADDR, fl | (old & (PTE_D | PTE_OWN)));
+        }
+    }
+    tlb_flush_space(vs->pml4);
+    vma_join(vs, addr, end);
+    return 0;
+}
+int vm_drop(struct vmspace *vs, u64 addr, size_t size) {
+    int e = vm_covered(vs, addr, &size, 0);
+    u64 end = addr + size;
+    if (!e && size) for (struct vma *v = vma_find(vs, addr); v && v->start < end; v = v->next) vma_release(vs, v, MAX(addr, v->start), MIN(end, v->end));
+    return e;
+}
+int vm_sync(struct vmspace *vs, u64 addr, size_t size) {
+    int e = vm_covered(vs, addr, &size, 0);
+    for (u64 end = addr + size; !e && addr < end;) {
+        struct vma *v = vma_find(vs, addr); /* looked up again each time: writing takes a while */
+        if (!v) return -ENOMEM;
+        addr = v->end;
+        if (v->kind != VMA_FILE || !v->shared) continue;
+        struct filemap *m = v->map;
+        m->refs++;
+        e = filemap_flush(m, true);
+        filemap_put(m);
+    }
+    return e;
+}
+
+static bool allowed(u64 pte, u64 err) { return (!(err & 2) || pte & PTE_W) && (!(err & 16) || !(pte & PTE_NX)) && pte & PTE_U; }
+static bool own_copy(struct vmspace *vs, u64 va, phys_t from, u32 prot) {
+    phys_t p = pmm_alloc();
+    if (!p) { klog("vm: out of memory\n"); return false; }
+    memcpy(phys_to_virt(p), phys_to_virt(from), PAGE_SIZE);
+    bool replaced = vmm_lookup(vs->pml4, va);
+    if (!vmm_map(vs->pml4, va, p, pte_flags(prot) | PTE_OWN)) { pmm_free(p); return false; }
+    if (replaced) tlb_flush_space(vs->pml4); /* other threads must not go on reading the old page */
+    vs->anon_pages++;
     return true;
+}
+/* A page of a file. The disk may be slow: meanwhile other threads run, and nothing that was looked up before is certain any more. */
+static bool file_fault(struct vmspace *vs, struct vma *v, u64 va, u64 err) {
+    struct filemap *m = v->map;
+    u64 n = v->page + (va - v->start) / PAGE_SIZE, pte = vmm_lookup(vs->pml4, va);
+    phys_t p;
+    if (pte) return !v->shared && !(pte & PTE_OWN) && err & 2 && own_copy(vs, va, pte & PTE_ADDR, v->prot);
+    if (!current || !current->proc || current->proc->vm != vs) return false; /* a debugger does not wait here for somebody else's file */
+    m->refs++;
+    int e = filemap_page(m, n, &p);
+    v = vma_find(vs, va);
+    bool ok = !e;
+    if (ok && v && v->kind == VMA_FILE && v->map == m && v->page + (va - v->start) / PAGE_SIZE == n && !vmm_lookup(vs->pml4, va)) {
+        bool own = !v->shared && (err & 2 || v->prot & VMA_X);
+        u64 fl = pte_flags(v->prot) & ~(v->shared ? 0 : PTE_W);
+        ok = own ? own_copy(vs, va, p, v->prot) : vmm_map(vs->pml4, va, p, fl);
+        for (u64 a = va + PAGE_SIZE; ok && !own && a < MIN(v->end, va + 16 * PAGE_SIZE); a += PAGE_SIZE) /* those that were read together with it */
+            if (!vmm_lookup(vs->pml4, a) && (p = filemap_there(m, ++n))) vmm_map(vs->pml4, a, p, fl);
+    } /* otherwise somebody was faster, or it is not there any more: the program tries again and finds out */
+    filemap_put(m);
+    return ok;
 }
 
 bool vm_fault(struct vmspace *vs, u64 addr, u64 err) {
     struct vma *v = vma_find(vs, addr);
-    if (!v || v->kind != VMA_ANON) return false;
-    if (err & 1) return false;                         /* protection violation, not a missing page */
+    if (!v || !v->prot || err & 8) return false;
     if ((err & 2) && !(v->prot & VMA_W)) return false;
     if ((err & 16) && !(v->prot & VMA_X)) return false;
-    if (vmm_lookup(vs->pml4, addr)) return true;       /* another thread needed it at the same moment and was first */
+    u64 pte = vmm_lookup(vs->pml4, addr);
+    if (pte && allowed(pte, err)) { invlpg(addr); return true; } /* another thread was first, or this core remembered what it was like before */
+    if (v->kind == VMA_FILE) return file_fault(vs, v, addr & ~PAGE_MASK, err);
+    if (v->kind != VMA_ANON || pte) return false;
     phys_t p = pmm_alloc_zero();
     if (!p) { klog("vm: out of memory\n"); return false; }
     if (!vmm_map(vs->pml4, addr & ~PAGE_MASK, p, pte_flags(v->prot))) { pmm_free(p); return false; }
@@ -348,13 +498,10 @@ static void free_tables(u64 *t, int level) {
 }
 
 void vmspace_destroy(struct vmspace *vs) {
-    while (vs->vmas) {
-        struct vma *v = vs->vmas;
-        vma_release(vs, v, v->start, v->end);
-        vs->vmas = v->next;
-        if (v->shm) shm_put(v->shm);
-        kfree(v);
-    }
+    struct vma *all = vs->vmas;
+    for (struct vma *v = all; v; v = v->next) vma_release(vs, v, v->start, v->end);
+    vs->vmas = NULL;
+    vma_bury(all);
     free_tables(phys_to_virt(vs->pml4), 4);
     pmm_free(vs->pml4);
     kfree(vs);

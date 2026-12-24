@@ -605,6 +605,7 @@ static void flusher(void *arg) {
     for (;;) {
         sleep_ns(2000000000);
         mutex_lock(&fs->lock);
+        filemap_sync_locked(fs);
         commit(fs->priv);
         mutex_unlock(&fs->lock);
     }

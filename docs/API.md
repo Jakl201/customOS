@@ -151,9 +151,11 @@ waitpid(pid, &status, 0);
 
 Threads and programs run on all cores of the processor at the same time. What two threads share needs a `mutex`, also on a computer where it seemed to work without. `SYS_cpuload` tells how many cores are in use and how long each one had nothing to do.
 
-A program inherits only the three descriptors it is given. There is no `fork`. An application needs the permission `programs` for this.
+A program inherits only the descriptors it is given: three, or more with `posix_spawn` and `posix_spawn_file_actions_adddup2`. There is no `fork`. An application needs the permission `programs` for this.
 
 Programs find each other through ports: `port_open` with a name, `port_find`, `port_send`, `port_recv`. A message has a fixed size. `notify(title, text)` shows a notification.
+
+Programs that exchange a lot use the POSIX headers, in a source file without `<xev.h>`: `mmap` with `MAP_SHARED` on a file or on `memfd_create`, and `socketpair` or `socket(AF_UNIX, …)`. `sendmsg` with `SCM_RIGHTS` hands over open files and memory. See [PORTING.md](PORTING.md).
 
 ## Rights
 

@@ -26,6 +26,8 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/un.h>
 int *__errno(void);
 #define errno (*__errno())
 static i64 ret(i64 r) { if (r >= 0) return r; errno = (int)-r; return -1; }
@@ -71,7 +73,7 @@ int link(const char *from, const char *to) { errno = ENOSYS; return -1; }
 int symlink(const char *to, const char *path) { errno = ENOSYS; return -1; }
 ssize_t readlink(const char *path, char *b, size_t n) { struct stat s; if (!stat(path, &s)) errno = EINVAL; return -1; }
 static int stat_of(i64 r, const struct k_stat *k, struct stat *s) {
-    static const mode_t kind[] = {[FT_FILE] = S_IFREG, [FT_DIR] = S_IFDIR, [FT_CHAR] = S_IFCHR, [FT_PIPE] = S_IFIFO, [FT_SOCK] = S_IFSOCK, [FT_PORT] = S_IFIFO, [FT_DISK] = S_IFBLK};
+    static const mode_t kind[] = {[FT_FILE] = S_IFREG, [FT_DIR] = S_IFDIR, [FT_CHAR] = S_IFCHR, [FT_PIPE] = S_IFIFO, [FT_SOCK] = S_IFSOCK, [FT_PORT] = S_IFIFO, [FT_DISK] = S_IFBLK, [FT_LOCAL] = S_IFSOCK};
     if (r < 0) return (int)ret(r);
     *s = (struct stat){k->dev, k->ino, kind[k->type] | k->mode, k->nlink, k->uid, k->gid, (off_t)k->size, 4096, (blkcnt_t)((k->size + 511) / 512), k->mtime, k->mtime, k->ctime};
     return 0;
@@ -144,6 +146,31 @@ int scandir(const char *path, struct dirent ***out, int (*want)(const struct dir
     return n;
 }
 
+/* ---- files in memory: <sys/mman.h> ---- */
+void *mmap(void *at, size_t n, int prot, int flags, int fd, off_t from) {
+    struct mapping m = {.addr = (u64)at, .size = n, .offset = flags & MAP_ANONYMOUS ? 0 : (u64)from, .prot = (u32)prot, .flags = (u32)flags, .fd = fd};
+    i64 r = SC(map, &m);
+    return r < 0 ? (void *)ret(r) : (void *)r;
+}
+int munmap(void *at, size_t n) { return CALL(munmap, at, n); }
+int mprotect(void *at, size_t n, int prot) { return CALL(vm, VM_PROTECT, at, n, prot); }
+int msync(void *at, size_t n, int how) { return CALL(vm, VM_SYNC, at, n); }
+int madvise(void *at, size_t n, int what) {
+    if (what == MADV_DONTNEED || what == MADV_FREE) return CALL(vm, VM_DROP, at, n);
+    if (what >= MADV_NORMAL && what <= MADV_WILLNEED) return 0; /* only hints */
+    errno = EINVAL;
+    return -1;
+}
+int memfd_create(const char *name, unsigned flags) { return CALL(memfile); }
+static bool shm_name(const char *name, char *out) {
+    if (*name == '/') name++;
+    if (!*name || strchr(name, '/') || strlen(name) > 200) { errno = EINVAL; return false; }
+    snprintf(out, PATH_MAX, "/tmp/shm-%s", name);
+    return true;
+}
+int shm_open(const char *name, int flags, mode_t mode) { char p[PATH_MAX]; return shm_name(name, p) ? open(p, flags, mode) : -1; }
+int shm_unlink(const char *name) { char p[PATH_MAX]; return shm_name(name, p) ? unlink(p) : -1; }
+
 /* ---- processes and users ---- */
 pid_t getpid(void) { return (pid_t)SC(getpid); }
 pid_t getppid(void) { int me = getpid(), r = 0; struct procinfo *p = malloc(256 * sizeof *p); int n = p ? (int)SC(proclist, p, 256) : 0; for (int i = 0; i < n; i++) if (p[i].pid == me) r = p[i].ppid; free(p); return r; }
@@ -164,14 +191,27 @@ pid_t wait(int *status) { return waitpid(-1, status, 0); }
 unsigned sleep(unsigned s) { SC(sleep, s * 1000000000ull); return 0; }
 int usleep(useconds_t us) { SC(sleep, us * 1000ull); return 0; }
 int gethostname(char *b, size_t n) { if (!config_get("hostname", b, n)) strlcpy(b, "xevyron", n); return 0; }
-long sysconf(int what) { return what == _SC_PAGESIZE ? 4096 : what == _SC_NPROCESSORS_ONLN ? 1 : what == _SC_OPEN_MAX ? MAX_FDS : what == _SC_CLK_TCK ? 100 : -1; }
-int posix_spawn_file_actions_init(posix_spawn_file_actions_t *f) { *f = (posix_spawn_file_actions_t){{0, 1, 2}}; return 0; }
+static long phys_pages(void) { struct sysinfo s; return SC(sysinfo, &s) < 0 ? -1 : (long)(s.mem_total / PAGE_SIZE); }
+int getpagesize(void) { return PAGE_SIZE; }
+long sysconf(int what) { return what == _SC_PAGESIZE ? 4096 : what == _SC_NPROCESSORS_ONLN || what == _SC_NPROCESSORS_CONF ? SC(cpuload, NULL, 0) : what == _SC_PHYS_PAGES ? phys_pages() : what == _SC_OPEN_MAX ? MAX_FDS : what == _SC_CLK_TCK ? 100 : -1; }
+int posix_spawn_file_actions_init(posix_spawn_file_actions_t *f) { *f = (posix_spawn_file_actions_t){.fd = {0, 1, 2}}; return 0; }
 int posix_spawn_file_actions_destroy(posix_spawn_file_actions_t *f) { return 0; }
-int posix_spawn_file_actions_adddup2(posix_spawn_file_actions_t *f, int from, int to) { if (to < 0 || to > 2) return EINVAL; f->fd[to] = from <= 2 ? f->fd[from] : from; return 0; }
-int posix_spawn_file_actions_addclose(posix_spawn_file_actions_t *f, int fd) { if (fd >= 0 && fd < 3) f->fd[fd] = -1; return 0; }
+int posix_spawn_file_actions_adddup2(posix_spawn_file_actions_t *f, int from, int to) {
+    int i = 0;
+    if (from < 0 || to < 0 || to >= MAX_FDS) return EBADF;
+    if (from <= 2) from = f->fd[from]; else for (int k = 0; k < f->n; k++) if (f->more[k].to == from) { from = f->more[k].from; break; } /* one that was made by the action before */
+    if (to <= 2) { f->fd[to] = from; return 0; }
+    while (i < f->n && f->more[i].to != to) i++;
+    if (i == (int)ARRAY_LEN(f->more)) return ENOMEM;
+    f->more[i].from = from; f->more[i].to = to;
+    f->n = MAX(f->n, i + 1);
+    return 0;
+}
+int posix_spawn_file_actions_addclose(posix_spawn_file_actions_t *f, int fd) { if (fd >= 0 && fd < 3) f->fd[fd] = -1; for (int i = 0; i < f->n; i++) if (f->more[i].to == fd) { f->more[i] = f->more[--f->n]; break; } return 0; }
 int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *f, const posix_spawnattr_t *a, char *const argv[], char *const env[]) {
     struct spawn_opts o = {.fds = {0, 1, 2}, .envp = env};
     if (f) for (int i = 0; i < 3; i++) o.fds[i] = f->fd[i];
+    if (f && f->n) { o.flags = SPAWN_MORE; o.more = (const struct spawn_fd *)f->more; o.nmore = (u64)f->n; }
     fflush(NULL);
     int r = spawn_with(path, argv, &o);
     if (r < 0) return -r;
@@ -273,15 +313,64 @@ int ioctl(int fd, unsigned long what, ...) {
 static int waits[MAX_FDS]; /* SO_RCVTIMEO in milliseconds, 0: for ever */
 static bool from_in(const struct sockaddr *a, struct k_sockaddr *k) { const struct sockaddr_in *i = (const void *)a; if (!a || a->sa_family != AF_INET) { errno = EAFNOSUPPORT; return false; } *k = (struct k_sockaddr){ntohl(i->sin_addr.s_addr), ntohs(i->sin_port), 0}; return true; }
 static void to_in(const struct k_sockaddr *k, struct sockaddr *a, socklen_t *n) { if (!a || !n) return; struct sockaddr_in i = {.sin_family = AF_INET, .sin_port = htons(k->port), .sin_addr = {htonl(k->ip)}}; memcpy(a, &i, MIN(*n, sizeof i)); *n = sizeof i; }
-int socket(int family, int kind, int protocol) { if (family != AF_INET) { errno = EAFNOSUPPORT; return -1; } int fd = CALL(socket, kind & 15); if (fd >= 0) waits[fd] = 0; return fd; }
-int connect(int fd, const struct sockaddr *a, socklen_t n) { struct k_sockaddr k; return from_in(a, &k) ? CALL(connect, fd, &k) : -1; }
-int bind(int fd, const struct sockaddr *a, socklen_t n) { struct k_sockaddr k; return from_in(a, &k) ? CALL(bind, fd, &k) : -1; }
-int listen(int fd, int waiting) { return CALL(listen, fd, waiting); }
-int accept(int fd, struct sockaddr *a, socklen_t *n) { struct k_sockaddr k = {0}; int r = CALL(accept, fd, &k); if (r >= 0) { to_in(&k, a, n); waits[r] = 0; } return r; }
-int shutdown(int fd, int how) { return how == SHUT_RD ? 0 : CALL(shutdown, fd); }
-ssize_t sendto(int fd, const void *b, size_t n, int flags, const struct sockaddr *a, socklen_t an) { struct k_sockaddr k; if (!a) return write(fd, b, n); return from_in(a, &k) ? ret(SC(sendto, fd, b, n, &k)) : -1; }
+static bool is_local(int fd) { struct k_stat k; return !SC(fstat, fd, &k) && k.type == FT_LOCAL; }
+static int fresh(int fd, int flags) { if (fd >= 0) { waits[fd] = 0; if (flags & SOCK_NONBLOCK) SC(fdctl, fd, FD_SETFLAGS, O_NONBLOCK); } return fd; }
+static bool local_name(const struct sockaddr *a, socklen_t n, char out[108]) { /* names that begin with a zero ("abstract") get an @ instead */
+    const struct sockaddr_un *u = (const void *)a;
+    size_t l = n > sizeof(sa_family_t) ? MIN(n - sizeof(sa_family_t), sizeof u->sun_path) : 0;
+    if (!a || a->sa_family != AF_UNIX || !l) { errno = EINVAL; return false; }
+    bool hidden = !u->sun_path[0] && l > 1;
+    out[0] = '@';
+    if (hidden) { size_t k = strnlen(u->sun_path + 1, l - 1); memcpy(out + 1, u->sun_path + 1, k); out[k + 1] = 0; }
+    else { size_t k = strnlen(u->sun_path, l); if (k > 107) { errno = ENAMETOOLONG; return false; } memcpy(out, u->sun_path, k); out[k] = 0; }
+    return true;
+}
+int socket(int family, int kind, int protocol) {
+    if (family != AF_INET && family != AF_UNIX) { errno = EAFNOSUPPORT; return -1; }
+    return fresh(family == AF_UNIX ? CALL(local, LOCAL_NEW, kind & 15) : CALL(socket, kind & 15), kind);
+}
+int socketpair(int family, int kind, int protocol, int fd[2]) {
+    if (family != AF_UNIX) { errno = EAFNOSUPPORT; return -1; }
+    if (CALL(local, LOCAL_PAIR, kind & 15, fd) < 0) return -1;
+    fresh(fd[0], kind); fresh(fd[1], kind);
+    return 0;
+}
+int connect(int fd, const struct sockaddr *a, socklen_t n) { struct k_sockaddr k; char name[108]; if (a && a->sa_family == AF_UNIX) return local_name(a, n, name) ? CALL(local, LOCAL_CONNECT, fd, name) : -1; return from_in(a, &k) ? CALL(connect, fd, &k) : -1; }
+int bind(int fd, const struct sockaddr *a, socklen_t n) { struct k_sockaddr k; char name[108]; if (a && a->sa_family == AF_UNIX) return local_name(a, n, name) ? CALL(local, LOCAL_BIND, fd, name) : -1; return from_in(a, &k) ? CALL(bind, fd, &k) : -1; }
+int listen(int fd, int waiting) { return is_local(fd) ? CALL(local, LOCAL_LISTEN, fd, waiting) : CALL(listen, fd, waiting); }
+int accept4(int fd, struct sockaddr *a, socklen_t *n, int flags) {
+    struct k_sockaddr k = {0};
+    if (is_local(fd)) { sa_family_t u = AF_UNIX; int r = CALL(local, LOCAL_ACCEPT, fd); if (r >= 0 && a && n) { memcpy(a, &u, MIN(*n, sizeof u)); *n = sizeof u; } return fresh(r, flags); }
+    int r = CALL(accept, fd, &k);
+    if (r >= 0) to_in(&k, a, n);
+    return fresh(r, flags);
+}
+int accept(int fd, struct sockaddr *a, socklen_t *n) { return accept4(fd, a, n, 0); }
+int shutdown(int fd, int how) { return is_local(fd) ? CALL(local, LOCAL_SHUTDOWN, fd, how + 1) : how == SHUT_RD ? 0 : CALL(shutdown, fd); }
+/* One message or a piece of a stream, with descriptors. */
+static ssize_t local_send(int fd, const void *b, size_t n, const int *fds, u32 nfds, int flags) {
+    size_t done = 0;
+    do {
+        struct localmsg m = {(u8 *)(u64)b + done, n - done, (i32 *)(u64)fds, done ? 0 : nfds, flags & MSG_DONTWAIT ? LOCAL_NOWAIT : 0};
+        i64 r = SC(local, LOCAL_SEND, fd, &m);
+        if (r < 0) return done ? (ssize_t)done : ret(r);
+        done += (size_t)r;
+        if (!r) break;
+    } while (done < n);
+    return (ssize_t)done;
+}
+static ssize_t local_recv(int fd, void *b, size_t n, int *fds, u32 *nfds, int *flags) {
+    struct localmsg m = {b, n, fds, nfds ? *nfds : 0, (*flags & MSG_DONTWAIT ? LOCAL_NOWAIT : 0) | (*flags & MSG_PEEK ? LOCAL_PEEK : 0)};
+    if (!(*flags & MSG_DONTWAIT) && fd >= 0 && fd < MAX_FDS && waits[fd]) { struct pollfd p = {fd, POLLIN, 0}; if (!poll(&p, 1, waits[fd])) { errno = EAGAIN; return -1; } }
+    i64 r = SC(local, LOCAL_RECV, fd, &m);
+    if (nfds) *nfds = m.nfds;
+    *flags = (m.flags & LOCAL_CUT ? MSG_TRUNC : 0) | (m.flags & LOCAL_FDS_LOST ? MSG_CTRUNC : 0);
+    return ret(r);
+}
+ssize_t sendto(int fd, const void *b, size_t n, int flags, const struct sockaddr *a, socklen_t an) { struct k_sockaddr k; if (is_local(fd)) return local_send(fd, b, n, NULL, 0, flags); if (!a) return write(fd, b, n); return from_in(a, &k) ? ret(SC(sendto, fd, b, n, &k)) : -1; }
 ssize_t recvfrom(int fd, void *b, size_t n, int flags, struct sockaddr *a, socklen_t *an) {
     struct k_sockaddr k = {0};
+    if (is_local(fd)) { if (a && an) *an = 0; return local_recv(fd, b, n, NULL, NULL, &flags); }
     if (flags & MSG_PEEK) { errno = ENOSYS; return -1; }
     int ms = flags & MSG_DONTWAIT ? 0 : fd >= 0 && fd < MAX_FDS && waits[fd] ? waits[fd] : -1;
     if (ms >= 0) { struct pollfd p = {fd, POLLIN, 0}; if (!poll(&p, 1, ms)) { errno = EAGAIN; return -1; } }
@@ -289,15 +378,77 @@ ssize_t recvfrom(int fd, void *b, size_t n, int flags, struct sockaddr *a, sockl
     if (r == -EINVAL) r = SC(read, fd, b, n); else if (r >= 0) to_in(&k, a, an);
     return ret(r);
 }
-ssize_t send(int fd, const void *b, size_t n, int flags) { return write(fd, b, n); }
+ssize_t send(int fd, const void *b, size_t n, int flags) { return sendto(fd, b, n, flags, NULL, 0); }
 ssize_t recv(int fd, void *b, size_t n, int flags) { return recvfrom(fd, b, n, flags, NULL, NULL); }
+static size_t iov_size(const struct iovec *v, size_t n) { size_t s = 0; for (size_t i = 0; i < n; i++) s += v[i].iov_len; return s; }
+static void iov_copy(const struct iovec *v, size_t n, u8 *flat, size_t size, bool out) { for (size_t i = 0; i < n && size; i++) { size_t c = MIN(size, v[i].iov_len); if (out) memcpy(v[i].iov_base, flat, c); else memcpy(flat, v[i].iov_base, c); flat += c; size -= c; } }
+ssize_t sendmsg(int fd, const struct msghdr *m, int flags) {
+    int fds[LOCAL_FDS];
+    u32 nfds = 0;
+    size_t n = iov_size(m->msg_iov, m->msg_iovlen);
+    bool local = is_local(fd);
+    for (struct cmsghdr *c = m->msg_control ? CMSG_FIRSTHDR(m) : NULL; c; c = CMSG_NXTHDR(m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS || !local || c->cmsg_len < CMSG_LEN(0)) { errno = EINVAL; return -1; }
+        u32 k = (u32)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+        if (k > LOCAL_FDS - nfds) { errno = EINVAL; return -1; }
+        memcpy(fds + nfds, CMSG_DATA(c), k * sizeof(int));
+        nfds += k;
+    }
+    u8 *flat = m->msg_iovlen == 1 ? m->msg_iov->iov_base : malloc(n + 1);
+    if (!flat && n) { errno = ENOMEM; return -1; }
+    if (m->msg_iovlen != 1) iov_copy(m->msg_iov, m->msg_iovlen, flat, n, false);
+    ssize_t r = local ? local_send(fd, flat, n, fds, nfds, flags) : sendto(fd, flat, n, flags, m->msg_name, m->msg_namelen);
+    if (m->msg_iovlen != 1) { int e = errno; free(flat); errno = e; }
+    return r;
+}
+ssize_t recvmsg(int fd, struct msghdr *m, int flags) {
+    int fds[LOCAL_FDS];
+    size_t n = MIN(iov_size(m->msg_iov, m->msg_iovlen), LOCAL_MAX), space = m->msg_control ? m->msg_controllen : 0;
+    u32 nfds = space > CMSG_LEN(0) ? (u32)MIN((space - CMSG_LEN(0)) / sizeof(int), (size_t)LOCAL_FDS) : 0;
+    u8 *flat = m->msg_iovlen == 1 ? m->msg_iov->iov_base : malloc(n + 1);
+    if (!flat && n) { errno = ENOMEM; return -1; }
+    bool local = is_local(fd);
+    ssize_t r = local ? local_recv(fd, flat, n, fds, &nfds, &flags) : recvfrom(fd, flat, n, flags, m->msg_name, m->msg_name ? &m->msg_namelen : NULL);
+    if (m->msg_iovlen != 1) { int e = errno; if (r > 0) iov_copy(m->msg_iov, m->msg_iovlen, flat, (size_t)r, true); free(flat); errno = e; }
+    if (r < 0) return r;
+    m->msg_flags = local ? flags : 0;
+    m->msg_controllen = 0;
+    if (local) m->msg_namelen = 0;
+    if (local && nfds) {
+        struct cmsghdr c = {CMSG_LEN(nfds * sizeof(int)), SOL_SOCKET, SCM_RIGHTS};
+        memcpy(m->msg_control, &c, sizeof c);
+        memcpy(CMSG_DATA(m->msg_control), fds, nfds * sizeof(int));
+        m->msg_controllen = MIN(CMSG_SPACE(nfds * sizeof(int)), space);
+    }
+    return r;
+}
+ssize_t readv(int fd, const struct iovec *v, int n) { /* in one call, so that a message is not torn apart */
+    size_t all = iov_size(v, (size_t)n);
+    if (n == 1) return read(fd, v->iov_base, all);
+    u8 *b = malloc(all + 1);
+    if (!b) { errno = ENOMEM; return -1; }
+    ssize_t r = read(fd, b, all);
+    if (r > 0) iov_copy(v, (size_t)n, b, (size_t)r, true);
+    free(b);
+    return r;
+}
+ssize_t writev(int fd, const struct iovec *v, int n) {
+    size_t all = iov_size(v, (size_t)n);
+    if (n == 1) return write(fd, v->iov_base, all);
+    u8 *b = malloc(all + 1);
+    if (!b) { errno = ENOMEM; return -1; }
+    iov_copy(v, (size_t)n, b, all, false);
+    ssize_t r = write(fd, b, all);
+    free(b);
+    return r;
+}
 int setsockopt(int fd, int level, int name, const void *v, socklen_t n) {
     if (level == SOL_SOCKET && name == SO_RCVTIMEO && fd >= 0 && fd < MAX_FDS) { const struct timeval *t = v; waits[fd] = (int)(t->tv_sec * 1000 + t->tv_usec / 1000); return 0; }
     if ((level == SOL_SOCKET && (name == SO_REUSEADDR || name == SO_KEEPALIVE || name == SO_BROADCAST)) || (level == IPPROTO_TCP && name == TCP_NODELAY)) return 0;
     errno = ENOPROTOOPT;
     return -1;
 }
-int getsockopt(int fd, int level, int name, void *v, socklen_t *n) { if (level == SOL_SOCKET && name == SO_ERROR && *n >= sizeof(int)) { *(int *)v = 0; *n = sizeof(int); return 0; } errno = ENOPROTOOPT; return -1; }
+int getsockopt(int fd, int level, int name, void *v, socklen_t *n) { if (level == SOL_SOCKET && name == SO_PEERCRED && *n >= sizeof(struct ucred)) { *n = sizeof(struct ucred); return CALL(local, LOCAL_PEER, fd, v); } if (level == SOL_SOCKET && name == SO_ERROR && *n >= sizeof(int)) { *(int *)v = 0; *n = sizeof(int); return 0; } errno = ENOPROTOOPT; return -1; }
 int inet_aton(const char *s, struct in_addr *a) { u32 ip; if (!ip_parse(s, &ip)) return 0; a->s_addr = htonl(ip); return 1; }
 in_addr_t inet_addr(const char *s) { struct in_addr a; return inet_aton(s, &a) ? a.s_addr : INADDR_NONE; }
 char *inet_ntoa(struct in_addr a) { static char s[INET_ADDRSTRLEN]; ip_str(s, ntohl(a.s_addr)); return s; }

@@ -22,8 +22,8 @@ int vfs_mount(const char *path, struct fs *fs) {
 }
 
 /* Every call works like this: find the file system, then lock it. In between it may be unmounted; then it is still there, but gone. */
-static void fs_lock(struct fs *fs) { fs->users++; mutex_lock(&fs->lock); }
-static void fs_unlock(struct fs *fs) {
+void fs_lock(struct fs *fs) { fs->users++; mutex_lock(&fs->lock); }
+void fs_unlock(struct fs *fs) {
     bool last = false;
     if (fs->gone && fs->users == 1) {
         last = fs->root->refs == 1;
@@ -39,6 +39,7 @@ int vfs_unmount(struct fs *fs, bool force) {
     fs_lock(fs);
     int e = fs->gone ? -ENOENT : !force && fs->root->refs > 1 ? -EBUSY : 0;
     for (struct inode *i = fs->cache; i && !e && !force; i = i->next) if (i != fs->root) e = -EBUSY;
+    if (!e) e = filemap_sync_locked(fs);
     if (!e && fs->ops->sync) e = fs->ops->sync(fs);
     if (force && !fs->gone) e = 0;
     if (!e) {
@@ -178,6 +179,15 @@ static void fill_stat(struct inode *i, struct stat *st) {
                         .mode = i->own.mode, .uid = i->own.uid, .gid = i->own.gid};
 }
 
+/* All changes of the size go through here, because programs may have the file in their memory. */
+static int resize(struct inode *i, u64 size) {
+    u64 old = i->size;
+    if (size < old) filemap_hide_locked(i, size); else filemap_grow_locked(i, old);
+    int e = i->fs->ops->truncate(i, size);
+    if (!e && size < old) filemap_cut_locked(i, size);
+    return e;
+}
+
 /* ---- open files ---- */
 struct file *file_new(u32 type, u32 flags, const struct file_ops *ops, void *priv) {
     struct file *f = kzalloc(sizeof *f);
@@ -186,7 +196,7 @@ struct file *file_new(u32 type, u32 flags, const struct file_ops *ops, void *pri
 }
 struct file *file_get(struct file *f) { f->refs++; return f; }
 void file_put(struct file *f) {
-    if (--f->refs) return;
+    if (--f->refs) { if (f->type == FT_LOCAL && f->flying == f->refs) local_only_flying(); return; }
     if (f->ops && f->ops->release) f->ops->release(f);
     if (f->inode) {
         struct fs *fs = f->inode->fs;
@@ -225,7 +235,7 @@ int vfs_open(const char *given, u32 flags, struct file **out) {
         if (i->type == FT_DIR && (wr || (flags & O_TRUNC))) e = -EISDIR;
         else if (!made && !may(i, want)) e = -EACCES;
         else if (i->type != FT_DIR && (flags & O_DIRECTORY)) e = -ENOTDIR;
-        else if ((flags & O_TRUNC) && wr && i->type == FT_FILE && i->size) e = fs->ops->truncate(i, 0);
+        else if ((flags & O_TRUNC) && wr && i->type == FT_FILE && i->size) e = resize(i, 0);
         if (!e && wr && i->own.mode & S_SETUID && i->type == FT_FILE) { struct owner o = i->own; o.mode &= ~(u32)S_SETUID; e = fs->ops->chown(i, &o); } /* it is not the same program any more */
         struct file *f = e ? NULL : file_new(i->type, flags, i->type == FT_CHAR ? i->dev : NULL, i->priv);
         if (!e && !f) e = -ENOMEM;
@@ -243,7 +253,7 @@ ssize_t file_read(struct file *f, void *buf, size_t n) {
     struct fs *fs = f->inode->fs;
     fs_lock(fs);
     ssize_t r = fs->gone ? -EIO : fs->ops->read(f->inode, buf, n, f->pos);
-    if (r > 0) f->pos += (u64)r;
+    if (r > 0) { filemap_read_locked(f->inode, buf, (size_t)r, f->pos); f->pos += (u64)r; }
     fs_unlock(fs);
     return r;
 }
@@ -254,8 +264,9 @@ ssize_t file_write(struct file *f, const void *buf, size_t n) {
     struct fs *fs = f->inode->fs;
     fs_lock(fs);
     if (f->flags & O_APPEND) f->pos = f->inode->size;
+    if (f->pos > f->inode->size) filemap_grow_locked(f->inode, f->inode->size);
     ssize_t r = fs->gone ? -EIO : fs->ops->write(f->inode, buf, n, f->pos);
-    if (r > 0) { f->pos += (u64)r; f->inode->mtime = realtime(); }
+    if (r > 0) { filemap_written_locked(f->inode, buf, (size_t)r, f->pos); f->pos += (u64)r; f->inode->mtime = realtime(); }
     fs_unlock(fs);
     return r;
 }
@@ -399,7 +410,7 @@ int vfs_truncate(const char *given, u64 size) {
     struct inode *i;
     fs_lock(fs);
     e = walk(fs, rest, &i, NULL);
-    if (!e) { e = i->type != FT_FILE ? -EISDIR : !may(i, S_IW) ? -EACCES : fs->ops->truncate(i, size); inode_put(i); }
+    if (!e) { e = i->type != FT_FILE ? -EISDIR : !may(i, S_IW) ? -EACCES : resize(i, size); inode_put(i); }
     fs_unlock(fs);
     return e;
 }
@@ -407,7 +418,7 @@ int file_truncate(struct file *f, u64 size) {
     if ((f->flags & O_ACCMODE) == O_RDONLY || f->ops || f->type != FT_FILE) return -EINVAL;
     struct fs *fs = f->inode->fs;
     fs_lock(fs);
-    int e = fs->gone ? -EIO : fs->ops->truncate(f->inode, size);
+    int e = fs->gone ? -EIO : resize(f->inode, size);
     fs_unlock(fs);
     return e;
 }
@@ -431,7 +442,8 @@ int vfs_sync(void) {
         struct fs *fs = mounts[i].fs;
         if (!fs->ops->sync) continue;
         fs_lock(fs);
-        int e = fs->ops->sync(fs);
+        int e = filemap_sync_locked(fs), s = fs->ops->sync(fs);
+        if (s) e = s;
         fs_unlock(fs);
         if (e) r = e;
     }

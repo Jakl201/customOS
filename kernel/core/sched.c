@@ -195,6 +195,7 @@ void schedule(void) {
         if (next->proc) {
             __asm__ volatile("fxrstor64 %0" :: "m"(*(u8(*)[512])next->fpu));
             cpu_load_space(next->proc->vm->pml4);
+            wrmsr(MSR_FSBASE, next->fsbase); /* always: a program can change the register behind our back, though only to its own harm */
         } else cpu_load_space(kernel_pml4);
         if (c->timer_off && next != c->idle) { c->timer_off = false; apic_timer_mask(false); }
         cpu_set_kernel_stack((u64)next->kstack + KSTACK_SIZE);

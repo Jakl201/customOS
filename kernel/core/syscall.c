@@ -11,7 +11,7 @@ static u64 nsyscalls;
 #define IO_CHUNK 65536
 
 static struct file *fget(int fd) { return fd >= 0 && fd < MAX_FDS ? current->proc->fds[fd] : NULL; }
-static int fd_install(struct file *f) {
+int fd_install(struct file *f) {
     for (int i = 0; i < MAX_FDS; i++) if (!current->proc->fds[i]) { current->proc->fds[i] = f; return i; }
     file_put(f);
     return -EMFILE;
@@ -32,6 +32,7 @@ static i64 sys_rw(int fd, u64 ubuf, size_t n, bool write) {
     if (!f) return -EBADF;
     if (!vm_range_ok(current->proc->vm, ubuf, n, write ? VMA_R : VMA_W)) return -EFAULT;
     if (!n) return 0;
+    if (write && local_too_long(f, n)) return -EMSGSIZE;
     file_get(f); /* another thread may close it while we sleep */
     u8 small[512] __attribute__((aligned(16))), *k = n <= sizeof small ? small : kmalloc(MIN(n, IO_CHUNK));
     i64 done = 0, r = k ? 0 : -ENOMEM;
@@ -72,8 +73,16 @@ static i64 sys_spawn(u64 up, u64 uargv, u64 uopts) {
     struct spawn_opts o;
     int e = upath(path, up);
     if (e) return e;
-    if (copy_from_user(&o, (void *)uopts, sizeof o)) return -EFAULT;
+    memset(&o, 0, sizeof o);
+    if (copy_from_user(&o, (void *)uopts, __builtin_offsetof(struct spawn_opts, more))) return -EFAULT;
+    if (o.flags & SPAWN_MORE && copy_from_user(&o, (void *)uopts, sizeof o)) return -EFAULT;
     if (denied(DENY_SPAWN) || (o.flags & SPAWN_CRED && !is_system())) return -EPERM;
+    struct spawn_fd more[SPAWN_FDS];
+    if (!(o.flags & SPAWN_MORE)) { o.more = NULL; o.nmore = 0; } /* programs made for an older version do not have these two */
+    if (o.nmore > SPAWN_FDS) return -EINVAL;
+    if (o.nmore && copy_from_user(more, o.more, o.nmore * sizeof *more)) return -EFAULT;
+    o.more = more;
+    for (u64 i = 0; i < o.nmore; i++) if (more[i].to < 3 || more[i].to >= MAX_FDS || !fget(more[i].from)) return -EBADF;
     enum { STRINGS = 49152, MANY = 256 };
     struct { char *argv[2 * MANY], home[sizeof current->proc->cred.home], confine[sizeof current->proc->confine], grant[PATH_MAX], text[STRINGS]; } *k = kmalloc(sizeof *k);
     if (!k) return -ENOMEM;
@@ -259,6 +268,56 @@ static i64 sys_disk(int op, u64 u, u64 max) {
     return e;
 }
 
+/* May the process take this much more memory? */
+static bool affordable(u64 size) {
+    u64 max = current->proc->limit[LIMIT_MEMORY];
+    return !max || (size <= max && current->proc->vm->anon_pages * PAGE_SIZE + size <= max);
+}
+static int protection(u32 prot) { /* -> VMA_*; nothing can be written to and executed at the same time */
+    if (prot & ~(u32)(PROT_READ | PROT_WRITE | PROT_EXEC)) return -EINVAL;
+    if (prot & PROT_WRITE && prot & PROT_EXEC) return -EACCES;
+    if (prot & PROT_EXEC && denied(DENY_CODE)) return -EACCES;
+    return prot ? (int)(prot | VMA_R) : 0;
+}
+static i64 sys_map(u64 u) {
+    struct mapping k;
+    struct file *f = NULL;
+    struct filemap *m = NULL;
+    if (copy_from_user(&k, (void *)u, sizeof k)) return -EFAULT;
+    int prot = protection(k.prot), fixed = k.flags & MAP_FIXED_NOREPLACE ? 2 : k.flags & MAP_FIXED ? 1 : 0, e = 0;
+    bool shared = k.flags & MAP_SHARED, anon = k.flags & MAP_ANONYMOUS;
+    u32 max = VMA_R | VMA_W | (shared ? 0 : VMA_X);
+    if (prot < 0) return prot;
+    if (!k.size || shared == !!(k.flags & MAP_PRIVATE) || (k.offset & PAGE_MASK)) return -EINVAL;
+    if (k.size > USER_TOP || (!anon && k.offset > ~0ull - k.size)) return -ENOMEM;
+    k.size = ALIGN_UP(k.size, PAGE_SIZE);
+    if (prot & ~max) return -EACCES;
+    if ((shared ? anon : prot != 0) && (anon || prot & VMA_W) && !affordable(k.size)) return -ENOMEM;
+    if (!anon) {
+        if (!(f = fget(k.fd))) return -EBADF;
+        if (f->type != FT_FILE || !f->inode) return -ENODEV;
+        if ((f->flags & O_ACCMODE) == O_WRONLY) return -EACCES;
+        if (shared && (f->flags & O_ACCMODE) != O_RDWR) max &= ~(u32)VMA_W;
+        if (prot & ~max) return -EACCES;
+        file_get(f);
+    } else if (shared && ((e = memfile_create(&f)) || (e = file_truncate(f, k.size)))) { if (f) file_put(f); return e; }
+    if (f) {
+        m = filemap_open(f->inode);
+        file_put(f);
+        if (!m) return -ENOMEM;
+    }
+    return vm_map(current->proc->vm, k.addr, fixed, k.size, (u32)prot, max, m, anon ? 0 : k.offset / PAGE_SIZE, shared);
+}
+static i64 sys_vm(int op, u64 addr, u64 size, u64 arg) {
+    struct vmspace *vm = current->proc->vm;
+    if (op == VM_SYNC) return vm_sync(vm, addr, size);
+    if (op == VM_DROP) return vm_drop(vm, addr, size);
+    if (op != VM_PROTECT || arg >> 32) return -EINVAL;
+    int prot = protection((u32)arg);
+    if (prot < 0) return prot;
+    return prot & VMA_W && !affordable(0) ? -ENOMEM : vm_protect(vm, addr, size, (u32)prot);
+}
+
 static i64 dispatch(struct regs *r) {
     u64 a = r->rdi, b = r->rsi, c = r->rdx, d = r->r10;
     char path[PATH_MAX];
@@ -283,12 +342,21 @@ static i64 dispatch(struct regs *r) {
     case SYS_sleep: sleep_ns(a); return 0;
     case SYS_clock: return a == CLOCK_REALTIME ? realtime() : (i64)now_ns();
     case SYS_mmap: {
-        u64 max = current->proc->limit[LIMIT_MEMORY];
-        if (max && current->proc->vm->anon_pages * PAGE_SIZE + a > max) return -ENOMEM;
+        if (!affordable(a)) return -ENOMEM;
         u64 p = vm_map_anon(current->proc->vm, 0, a, VMA_R | VMA_W);
         return p ? (i64)p : -ENOMEM;
     }
     case SYS_munmap: return vm_unmap(current->proc->vm, a, b);
+
+    case SYS_map: return sys_map(a);
+    case SYS_vm: return sys_vm((int)a, b, c, d);
+    case SYS_memfile: return (e = memfile_create(&f)) ? e : fd_install(f);
+    case SYS_threadptr:
+        if (a >= USER_TOP) return -EINVAL; /* also keeps the processor from complaining about an address that is none */
+        current->fsbase = a;
+        wrmsr(MSR_FSBASE, a);
+        return 0;
+    case SYS_local: return local_call((int)a, b, c, d);
 
     case SYS_open: return sys_open(a, (u32)b);
     case SYS_close:

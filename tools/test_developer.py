@@ -103,9 +103,19 @@ def standard_c(t):
     v = t.vm(image=with_files('posix', {'clang': elf, 'more': more, 'posix.c': 'tools/xcc/posix.c', 'both1.c': a, 'both2.c': c, 'mix.c': mix}), cmdline='nogui', snapshot=False); login(v, 'user', 'secret'); sh = lambda c, s=30: v.sh(c, s)
     out = sh('cd /home/src; chmod 755 clang; ./clang'); t.ok('compiled by clang', re.search(r'(\d{3}) checks, 0 failed', out) and 'exec works' in out, out)
     out = sh('xcc posix.c && ./posix'); t.ok('compiled by xcc', re.search(r'(\d{3}) checks, 0 failed', out) and 'exec works' in out and 'warning' not in out, out)
-    out = sh('chmod 755 more; ./more'); t.ok('what only clang can compile', '80000 4950 42 -7+24i clock' in out, out)
+    out = sh('chmod 755 more; ./more'); t.ok('thread-local variables: a hundred threads with their own ones', 'thread-local: 0 wrong, 7' in out, out); t.ok('what only clang can compile', '80000 4950 42 -7+24i clock' in out, out)
     for n in 'both1', 'both2': out = sh('xcc %s.c && ./%s' % (n, n)); t.ok('%s: together with the headers of the system' % n, 'no such file or directory 2 1' in out and 'error' not in out, out)
     out = sh('xcc mix.c'); t.ok('what cannot be combined says so', 'includes either <xev.h> or headers' in out, out)
+
+@group(60)
+def mapping(t):
+    """Files in memory, protection of memory, sockets between processes: from both compilers, as a user and as the system, on the disk and in /tmp."""
+    import xevcc; elf = TMP + '/mapping'; t.eq('tools/xevcc.py makes the program', xevcc.compile_link(['-w', '-o', elf, 'tools/xcc/mapping.c']), 0)
+    v = t.vm(image=with_files('mapping', {'clang': elf, 'mapping.c': 'tools/xcc/mapping.c'}), cmdline='nogui', snapshot=False, smp=4); login(v, 'user', 'secret'); sh = lambda c, s=60: v.sh(c, s); good = lambda out: re.search(r'mapping: (\d{3}) checks, 0 failed', out)
+    out = sh('cd /home/src; chmod 755 clang; ./clang /home/src'); t.ok('compiled by clang, on the disk', good(out), out); out = sh('./clang /tmp'); t.ok('in the memory file system', good(out), out); out = sh('sudo ./clang /home/src'); t.ok('as the system', good(out), out)
+    out = sh('xcc -o own mapping.c && ./own /home/src'); t.ok('compiled by xcc', good(out) and 'warning' not in out, out)
+    want = bytes((i * 7 + i // 4096 * 13 + 1) & 255 for i in range(3 * 4096)); out = sh('./clang leave /home/src/left'); t.ok('a program changes a mapped file and ends without a word', 'written' in out, out); t.ok('the changes are in the file', in_image(v, 'users/user/src/left')[0] == want)
+    v.send('./clang leave /home/src/kept wait\n'); v.expect('written', 10); time.sleep(5); v.close(); f, off, _ = novafs.open_image(v.image, 'rb'); fs = novafs.NovaFS(f, off); got = fs.read(fs.find('users/user/src/kept')); f.close(); t.ok('a power cut while the program is still running: what is older than a few seconds is on the disk', got == want, len(got))
 
 @group(60)
 def numbers(t):

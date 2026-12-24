@@ -1,20 +1,19 @@
-/* <pthread.h>, and what every thread has for itself. There is no register for that: a thread is found by its stack. */
+/* <pthread.h>, and what every thread has for itself. The register FS leads to it, see struct tcb in xev.h. */
 #define XEV_RAW
 #include <xev.h>
 #include <pthread.h>
 #define KEYS 32
-#define THREADS 64
+#define THREADS 255
 struct xev_pthread { volatile u32 done, used; bool detached; int error; void *(*f)(void *); void *arg, *result; u64 lo, size; const void *keys[KEYS]; };
 static struct xev_pthread first, others[THREADS];
 static struct mutex busy;
-static bool any;
 static u32 nkeys;
 static void (*key_end[KEYS])(void *);
 
 pthread_t pthread_self(void) {
-    u64 here = (u64)__builtin_frame_address(0);
-    if (any) for (int i = 0; i < THREADS; i++) if (others[i].used && here - others[i].lo < others[i].size) return &others[i];
-    return &first;
+    pthread_t t;
+    __asm__("movq %%fs:%c1, %0" : "=r"(t) : "i"(__builtin_offsetof(struct tcb, thread)));
+    return t ? t : &first;
 }
 int *__errno(void) { return &pthread_self()->error; }
 int pthread_equal(pthread_t a, pthread_t b) { return a == b; }
@@ -28,11 +27,12 @@ void pthread_exit(void *result) {
     __asm__ volatile("movl $1, (%%rdi)\n syscall\n movl %1, %%eax\n syscall" :: "a"((u64)SYS_futex_wake), "i"(SYS_thread_exit), "D"(&t->done), "S"(1000ull) : "rcx", "r11", "memory");
     __builtin_unreachable();
 }
-static void begin(pthread_t t) { pthread_exit(t->f(t->arg)); }
+static void begin(pthread_t t) { SC(threadptr, tls_tp((void *)(t->lo + t->size))); pthread_exit(t->f(t->arg)); }
 static void clear(pthread_t t) { SC(munmap, t->lo, t->size); t->used = 0; }
 int pthread_create(pthread_t *out, const pthread_attr_t *a, void *(*f)(void *), void *arg) {
     pthread_t t = NULL;
     u64 size = a && a->size ? ALIGN_UP((u64)a->size, PAGE_SIZE) : 256 * 1024;
+    size += tls_room();
     mutex_lock(&busy);
     for (int i = 0; i < THREADS; i++) {
         if (others[i].used && others[i].detached && others[i].done) clear(&others[i]);
@@ -41,9 +41,11 @@ int pthread_create(pthread_t *out, const pthread_attr_t *a, void *(*f)(void *), 
     i64 stack = t ? SC(mmap, size) : -EAGAIN, r = stack;
     if (stack >= 0) {
         *t = (struct xev_pthread){.f = f, .arg = arg, .lo = (u64)stack, .size = size, .detached = a && a->detached, .used = 1};
-        any = true;
+        struct tcb *tp = tls_tp((void *)((u64)stack + size));
+        void *top = tls_init(tp);
+        tp->thread = t;
         *out = t;
-        r = SC(thread_create, begin, t, (u64)stack + size);
+        r = SC(thread_create, begin, t, top);
         if (r < 0) clear(t);
     }
     mutex_unlock(&busy);

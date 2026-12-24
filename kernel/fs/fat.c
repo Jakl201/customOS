@@ -5,8 +5,10 @@
  * entries of 32 bytes. A name takes several of them.
  *
  * Whoever pulls out a stick without asking should lose as little as possible. So everything that changes is written after a second at
- * the latest, first what is in the files, then the table, then the folders; and a mark on the volume tells other systems when there
- * was no time for that. Everything runs under fs->lock. */
+ * the latest, first what is in the files, then the map, the table and the folders; and a mark on the volume tells other systems when
+ * there was no time for that. The table is written in two steps: a cluster that a file has just got says what follows it before
+ * anything leads there. So no file ever has clusters of another one or free ones, whenever the stick is pulled out. tools/hwmodel/
+ * fat_model.py tries it after every single write. Everything runs under fs->lock. */
 #include <vfs.h>
 #include <irq.h>
 #include <klog.h>
@@ -22,9 +24,16 @@
 #define ATTR_LABEL 8
 #define ATTR_DIR 16
 #define ATTR_LONG 15
-enum { DATA = 1, TABLE, FOLDER };   /* the order in which changes are written */
+enum { DATA = 1, MAP, TABLE, FOLDER }; /* the order in which changes are written */
 
-struct buf { u32 blk, stamp; u8 dirty; u8 *data; struct buf *next; };
+struct buf {
+    u32 blk, stamp;
+    u8 dirty;
+    bool fresh;                     /* a piece of the table with entries of new clusters */
+    u8 *data;
+    u8 *before;                     /* only of the table: the same with the new clusters, but without what leads to them. NULL: nothing does */
+    struct buf *next;
+};
 struct node {                       /* an open file or folder */
     u32 first, clusters;            /* first: 0 = nothing. clusters: how many it has, as far as known (0: not counted) */
     bool contig, fixed;             /* contig: in one piece, without the table. fixed: the main folder of FAT12 and FAT16, which has its own place */
@@ -94,7 +103,8 @@ static u32 sectors_at(struct vol *v, u32 blk, u32 n, u64 *from, u32 *lead) {
     *from = blk ? (u64)blk * 8 - v->pad / 512 : 0;
     return *from >= v->d->sectors ? 0 : (u32)MIN(v->d->sectors - *from, (u64)n * 8 - before);
 }
-static int write_kind(struct vol *v, struct buf **list, u32 n) { /* sorted by place; neighbours together */
+static void done_before(struct buf *b) { if (b->before) pmm_free(virt_to_phys(b->before)); b->before = NULL; }
+static int write_kind(struct vol *v, struct buf **list, u32 n, bool first) { /* sorted by place; neighbours together. first: the first step of the table */
     for (u32 gap = n / 2; gap; gap /= 2)
         for (u32 i = gap; i < n; i++) {
             struct buf *t = list[i];
@@ -104,12 +114,19 @@ static int write_kind(struct vol *v, struct buf **list, u32 n) { /* sorted by pl
         }
     for (u32 i = 0, r; i < n; i += r) {
         for (r = 1; i + r < n && r < RUN && list[i + r]->blk == list[i]->blk + r; r++) {}
-        for (u32 k = 0; k < r; k++) memcpy(v->run + k * BLOCK, list[i + k]->data, BLOCK);
+        for (u32 k = 0; k < r; k++) memcpy(v->run + k * BLOCK, first && list[i + k]->before ? list[i + k]->before : list[i + k]->data, BLOCK);
         u64 from;
         u32 lead, s = sectors_at(v, list[i]->blk, r, &from, &lead);
         int e = blk_write(v->d, from, s, v->run + lead);
         if (e) return e;
-        for (u32 k = 0; k < r; k++) { list[i + k]->dirty = 0; v->ndirty--; }
+        for (u32 k = 0; k < r; k++) {
+            struct buf *b = list[i + k];
+            b->fresh = false;
+            if (first && b->before) continue; /* the second step is still to come */
+            done_before(b);
+            b->dirty = 0;
+            v->ndirty--;
+        }
     }
     return 0;
 }
@@ -119,9 +136,11 @@ static int write_all(struct vol *v) {
     if (!list) return -ENOMEM;
     int e = 0;
     for (u8 kind = DATA; kind <= FOLDER && !e; kind++) {
-        u32 n = 0;
-        for (u32 i = 0; i < v->nbufs; i++) if (v->all[i].dirty == kind) list[n++] = &v->all[i];
-        e = write_kind(v, list, n);
+        for (int step = kind == TABLE ? 0 : 1; step < 2 && !e; step++) {
+            u32 n = 0;
+            for (u32 i = 0; i < v->nbufs; i++) if (v->all[i].dirty == kind && (step || v->all[i].fresh)) list[n++] = &v->all[i];
+            e = write_kind(v, list, n, !step);
+        }
     }
     kfree(list);
     v->last_write = now_ns();
@@ -194,15 +213,39 @@ static void changed(struct vol *v, struct buf *b, u8 kind) {
     b->dirty = MAX(b->dirty, kind);
     v->last_change = now_ns();
 }
+/* Sometimes the table and a folder lie in the same block. They are written at different times, so one has to wait for the other. */
+static bool apart(struct vol *v, struct buf *b, u8 kind) {
+    bool is = b->dirty == MAP || b->dirty == TABLE, will = kind == MAP || kind == TABLE;
+    return !b->dirty || is == will || !write_all(v);
+}
 static int mark(struct vol *v, bool dirty);
 static bool set(struct vol *v, u64 at, const void *in, u32 n, u8 kind) {
     if (mark(v, true)) return false;
     for (u32 k; n; at += k, in = (const u8 *)in + k, n -= k) {
         struct buf *b = block(v, blk_of(v, at), 1, false);
-        if (!b) return false;
+        if (!b || !apart(v, b, kind)) return false;
         k = MIN(n, BLOCK - in_blk(v, at));
         memcpy(b->data + in_blk(v, at), in, k);
         changed(v, b, kind);
+    }
+    return true;
+}
+/* An entry of the table: the bits of `mask`. fresh: of a cluster that no entry on the disk leads to */
+static bool set_table(struct vol *v, u64 at, u32 value, u32 mask, u32 n, bool fresh) {
+    if (mark(v, true)) return false;
+    for (; n; n--, at++, value >>= 8, mask >>= 8) {
+        struct buf *b = block(v, blk_of(v, at), 1, false);
+        if (!b || !apart(v, b, TABLE)) return false;
+        if (!fresh && !b->before) {
+            phys_t p = pmm_alloc();
+            if (!p) return false;
+            b->before = phys_to_virt(p);
+            memcpy(b->before, b->data, BLOCK);
+        }
+        u8 *d = b->data + in_blk(v, at), *old = b->before ? b->before + in_blk(v, at) : NULL;
+        *d = (u8)((*d & ~mask) | (value & mask));
+        if (fresh) { b->fresh = true; if (old) *old = (u8)((*old & ~mask) | (value & mask)); }
+        changed(v, b, TABLE);
     }
     return true;
 }
@@ -242,23 +285,12 @@ static u32 fat_get(struct vol *v, u32 c) { /* the next cluster; END: there is no
     u32 x = v->bits == 16 ? g16(b) : v->ex ? g32(b) : g32(b) & 0x0FFFFFFF;
     return x >= (v->bits == 16 ? 0xFFF7u : v->ex ? 0xFFFFFFF7u : 0x0FFFFFF7u) ? END : x;
 }
-static bool fat_set(struct vol *v, u32 c, u32 x) {
+static bool fat_set(struct vol *v, u32 c, u32 x, bool fresh) {
     for (u32 i = 0; i < v->fats; i++) {
         u64 at = v->fat + (u64)i * v->fat_size;
-        u8 b[4];
-        if (v->bits == 12) {
-            at += c + c / 2;
-            if (!get(v, at, b, 2)) return false;
-            u32 old = g16(b);
-            p16(b, c & 1 ? (old & 0xF) | (x & 0xFFF) << 4 : (old & 0xF000) | (x & 0xFFF));
-            if (!set(v, at, b, 2, TABLE)) return false;
-        } else if (v->bits == 16) { p16(b, x); if (!set(v, at + c * 2ull, b, 2, TABLE)) return false; }
-        else {
-            at += c * 4ull;
-            if (!v->ex) { if (!get(v, at, b, 4)) return false; x = (x & 0x0FFFFFFF) | (g32(b) & 0xF0000000); } /* the upper four bits are not ours */
-            p32(b, x);
-            if (!set(v, at, b, 4, TABLE)) return false;
-        }
+        if (!(v->bits == 12 ? set_table(v, at + c + c / 2, c & 1 ? x << 4 : x, c & 1 ? 0xFFF0 : 0xFFF, 2, fresh) :
+              v->bits == 16 ? set_table(v, at + c * 2ull, x, 0xFFFF, 2, fresh) :
+              set_table(v, at + c * 4ull, x, v->ex ? 0xFFFFFFFF : 0x0FFFFFFF, 4, fresh))) return false; /* the upper four bits of FAT32 are not ours */
     }
     return true;
 }
@@ -319,7 +351,7 @@ static bool map_set(struct vol *v, u32 c, bool on) {
     u64 at = place(v, &v->map, (c - 2) / 8, &run);
     if (at < 2 || !get(v, at, &b, 1)) return false;
     if (on) b |= (u8)(1 << ((c - 2) & 7)); else b &= (u8)~(1 << ((c - 2) & 7));
-    return set(v, at, &b, 1, TABLE);
+    return set(v, at, &b, 1, MAP);
 }
 static int count_free(struct vol *v) {
     if (v->free >= 0) return 0;
@@ -358,7 +390,7 @@ static int give_back(struct vol *v) { /* the folders have been written: nothing 
         struct old *o = v->old;
         for (u32 i = 0, c = o->first; i < o->n && good(v, c); i++) {
             u32 next = o->contig ? c + 1 : fat_get(v, c);
-            if (v->ex ? !map_set(v, c, false) : !fat_set(v, c, 0)) { e = -EIO; break; }
+            if (v->ex ? !map_set(v, c, false) : !fat_set(v, c, 0, true)) { e = -EIO; break; }
             v->hint = MIN(v->hint, c);
             v->free++;
             c = next;
@@ -393,11 +425,11 @@ static int append(struct vol *v, struct node *n, u32 *out) {
         if (!map_set(v, c, true)) return -EIO;
         if (!have) n->contig = true;
         if (n->contig && have && c != last + 1) { /* no longer in one piece: now it needs the table */
-            for (u32 i = 0; i + 1 < have; i++) if (!fat_set(v, n->first + i, n->first + i + 1)) return -EIO;
+            for (u32 i = 0; i + 1 < have; i++) if (!fat_set(v, n->first + i, n->first + i + 1, false)) return -EIO;
             n->contig = false;
         }
-        if (!n->contig && (!fat_set(v, c, END) || !fat_set(v, last, c))) return -EIO;
-    } else if (!fat_set(v, c, END) || (last && !fat_set(v, last, c))) return -EIO;
+        if (!n->contig && (!fat_set(v, c, END, true) || !fat_set(v, last, c, false))) return -EIO;
+    } else if (!fat_set(v, c, END, true) || (last && !fat_set(v, last, c, false))) return -EIO;
     if (!last) n->first = c;
     n->clusters = have + 1;
     n->tail = c;
@@ -418,7 +450,7 @@ static int cut(struct vol *v, struct node *n, u32 keep) {
     if (c < 2 || (keep && last < 2)) return -EIO;
     struct old *o = kmalloc(sizeof *o);
     if (!o) return -ENOMEM;
-    if (keep && !n->contig && !fat_set(v, last, END)) { kfree(o); return -EIO; }
+    if (keep && !n->contig && !fat_set(v, last, END, false)) { kfree(o); return -EIO; }
     *o = (struct old){v->old, c, have - keep, n->contig};
     v->old = o;
     v->nold += o->n;
@@ -439,7 +471,7 @@ static int zero(struct vol *v, struct node *n, u64 from, u64 to) {
         run = (u32)MIN(MIN((u64)run, to - from), BLOCK - in_blk(v, at));
         if (mark(v, true)) return -EIO;
         struct buf *b = block(v, blk_of(v, at), 1, run == BLOCK);
-        if (!b) return -EIO;
+        if (!b || !apart(v, b, DATA)) return -EIO;
         memset(b->data + in_blk(v, at), 0, run);
         changed(v, b, DATA);
         from += run;
@@ -563,10 +595,10 @@ static void short_name(struct ent *e, const u8 *s) { /* "README  TXT". Two bits 
 }
 static u32 name_hash(struct vol *v, const u16 *w, u32 n) {
     u16 h = 0;
-    for (u32 i = 0; i < n; i++) { u16 c = upper(v, w[i]); h = (u16)((h >> 1 | h << 15) + (c & 255)); h = (u16)((h >> 1 | h << 15) + (c >> 8)); }
+    for (u32 i = 0; i < n; i++) { u16 c = upper(v, w[i]); h = (u16)((h >> 1 | (u32)h << 15) + (c & 255)); h = (u16)((h >> 1 | (u32)h << 15) + (c >> 8)); }
     return h;
 }
-static u16 set_sum(u16 x, const u8 *e, bool first) { for (int i = 0; i < 32; i++) if (!first || (i != 2 && i != 3)) x = (u16)((x >> 1 | x << 15) + e[i]); return x; }
+static u16 set_sum(u16 x, const u8 *e, bool first) { for (int i = 0; i < 32; i++) if (!first || (i != 2 && i != 3)) x = (u16)((x >> 1 | (u32)x << 15) + e[i]); return x; }
 
 /* The next file in a folder, from entry *index on. 1, 0 = no more, or an error. label: the name of the volume counts as well */
 static int next_fat(struct vol *v, struct node *d, u32 *index, struct ent *e, bool label) {
@@ -967,6 +999,7 @@ static int f_rename(struct inode *od, const char *on, struct inode *nd, const ch
     struct node *n = i->priv;
     struct ent *e = kzalloc(sizeof *e);
     if (!e) { inode_put(i); return -ENOMEM; }
+    bool twice = false;
     r = f_lookup(nd, nn, &t);
     if (r == -ENOENT) r = 0;
     if (!r && t && t != i) {
@@ -977,7 +1010,16 @@ static int f_rename(struct inode *od, const char *on, struct inode *nd, const ch
     if (!r) {
         *e = (struct ent){.attr = (i->type == FT_DIR ? ATTR_DIR : 0x20u) | n->readonly, .first = n->first, .contig = n->contig, .size = i->size, .valid = MIN(n->valid, i->size), .mtime = i->mtime, .ctime = i->ctime};
         if (i->type == FT_DIR && v->ex) e->size = e->valid = (u64)count(v, n) * v->csize;
-        if (!(r = insert(v, nd, nn, e)) && !(r = erase(v, n->pos, n->n))) {
+        if (!(r = insert(v, nd, nn, e))) {
+            /* Pulled out in between, a file with two names is better than one with none. In one block both change at the same moment. */
+            bool one = true;
+            for (u32 k = 0; k < e->n; k++) one &= blk_of(v, e->pos[k]) == blk_of(v, n->pos[0]);
+            for (u32 k = 0; k < n->n; k++) one &= blk_of(v, n->pos[k]) == blk_of(v, n->pos[0]);
+            if (!one && save_all(v)) r = -EIO;
+            if (!r) r = erase(v, n->pos, n->n);
+            twice = !r && !one;
+        }
+        if (!r) {
             memcpy(n->pos, e->pos, sizeof n->pos);
             n->n = e->n;
             i->ino = e->pos[v->ex ? 0 : e->n - 1] / 32;
@@ -991,6 +1033,7 @@ static int f_rename(struct inode *od, const char *on, struct inode *nd, const ch
                 p16(b, up >> 16);
                 if (v->bits == 32 && !set(v, at + 20, b, 2, FOLDER)) r = -EIO;
             }
+            if (!r && twice && save_all(v)) r = -EIO; /* not a second longer than necessary */
         }
     }
     kfree(e);
@@ -1055,7 +1098,7 @@ static ssize_t f_write(struct inode *i, const void *buf, size_t len, u64 off) {
         if (at < 2 || mark(v, true)) break;
         u32 k = (u32)MIN(MIN((u64)run, len - done), BLOCK - in_blk(v, at));
         struct buf *b = block(v, blk_of(v, at), 1, k == BLOCK);
-        if (!b) break;
+        if (!b || !apart(v, b, DATA)) break;
         memcpy(b->data + in_blk(v, at), (const u8 *)buf + done, k);
         changed(v, b, DATA);
         done += k;
@@ -1139,9 +1182,13 @@ static int f_sync(struct fs *fs) {
 }
 void fat_tick(struct fs *fs) {
     struct vol *v = fs->priv;
-    if (fs->gone || fs->lock.owner || (!v->marked && !v->ndirty && !v->old)) return;
+    bool mapped = false;
+    if (fs->gone || fs->lock.owner) return;
+    for (struct inode *i = fs->cache; i; i = i->next) mapped |= i->map != NULL;
+    if (!mapped && !v->marked && !v->ndirty && !v->old) return;
     fs->users++;
     mutex_lock(&fs->lock);
+    if (mapped && !fs->gone && !v->readonly) filemap_sync_locked(fs);
     u64 t = now_ns();
     if (!fs->gone && !v->failed) {
         if (t - v->last_change > 2000000000ull) f_sync(fs); /* nothing has happened for a while: all is well */
@@ -1170,6 +1217,7 @@ static void f_evict(struct inode *i) {
 }
 static void forget(struct vol *v) {
     while (v->old) { struct old *o = v->old; v->old = o->next; kfree(o); }
+    for (u32 i = 0; v->all && i < v->nbufs; i++) done_before(&v->all[i]);
     for (u32 i = 0; v->all && i < v->nbufs; i++) pmm_free(virt_to_phys(v->all[i].data));
     kfree(v->all);
     kfree(v->run);

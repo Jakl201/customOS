@@ -15,7 +15,7 @@ HERE = os.getcwd()
 import build                                    # goes to ROOT
 os.chdir(HERE)
 
-FLAGS = ['-target', 'x86_64-unknown-none-elf', '-nostdlibinc', '-fno-pic', '-fno-stack-protector', '-fno-asynchronous-unwind-tables', '-fno-math-errno', '-ffp-contract=off', '-ffunction-sections', '-fdata-sections',
+FLAGS = ['-target', 'x86_64-unknown-none-elf', '-nostdlibinc', '-fno-pic', '-ftls-model=local-exec', '-fno-stack-protector', '-fno-asynchronous-unwind-tables', '-fno-math-errno', '-ffp-contract=off', '-ffunction-sections', '-fdata-sections',
          '-D__xevyron__=1', '-DXEV_USER', '-I' + ROOT + '/sdk/libc', '-I' + ROOT + '/user/lib', '-I' + ROOT + '/include'] + [x for d in ('user/lib/picture', 'third_party/config', 'third_party/zlib', 'third_party/libpng', 'third_party/libjpeg-turbo/src', 'third_party/freetype/include') for x in ('-idirafter', ROOT + '/' + d)] # the last ones: a project may bring its own
 TAKES = {'-I', '-D', '-U', '-include', '-isystem', '-x', '-MF', '-MT', '-MQ', '-Xclang'}  # options whose value may be the next word
 

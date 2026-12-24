@@ -58,6 +58,7 @@ static inline void invlpg(u64 a) { __asm__ volatile("invlpg (%0)" :: "r"(a) : "m
 #define MSR_STAR   0xC0000081
 #define MSR_LSTAR  0xC0000082
 #define MSR_FMASK  0xC0000084
+#define MSR_FSBASE 0xC0000100
 #define MSR_GSBASE 0xC0000101
 #define MSR_KGSBASE 0xC0000102
 #define MSR_PAT    0x277

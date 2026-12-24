@@ -16,6 +16,7 @@ struct file_ops {
 
 struct file {
     u32 refs, type, flags;
+    u32 flying;                                        /* how many of the references are on their way from one process to another, see local.c */
     u64 pos;
     const struct file_ops *ops;
     void *priv;
@@ -36,6 +37,7 @@ struct fs_ops {
     int (*sync)(struct fs *fs);
     int (*statfs)(struct fs *fs, struct statfs *out);
     void (*evict)(struct inode *i);                    /* last reference dropped */
+    phys_t (*page)(struct inode *i, u64 n, bool make); /* for files that live in memory: the page itself, so that mappings can use it */
     void (*release)(struct fs *fs);                    /* after it was unmounted and the last file closed: frees fs as well */
 };
 
@@ -48,6 +50,7 @@ struct inode {
     void *priv;
     const struct file_ops *dev;                        /* FT_CHAR */
     struct inode *next;                                /* per-fs cache */
+    struct filemap *map;                               /* while programs have it in their memory */
 };
 
 struct fs {
@@ -93,6 +96,31 @@ struct inode *inode_get(struct fs *fs, u64 ino, bool *fresh);
 void inode_ref(struct inode *i);
 void inode_put(struct inode *i);
 
+/* filemap.c: files in the memory of programs. There is one for each file that is mapped anywhere. Those with "locked" are called under fs->lock */
+struct filemap {
+    struct inode *inode;
+    struct vma *vmas;
+    u32 refs;
+    size_t nchunks;
+    u64 **chunks;                                      /* 512 pages each: physical address | FP_* */
+};
+void fs_lock(struct fs *fs);                           /* may only be used while a file or an inode keeps it alive, or a mount */
+void fs_unlock(struct fs *fs);
+struct filemap *filemap_open(struct inode *i);         /* NULL: no memory */
+void filemap_put(struct filemap *m);                   /* the last one writes back what was changed. May sleep */
+int  filemap_page(struct filemap *m, u64 n, phys_t *out); /* reads it if necessary */
+phys_t filemap_there(struct filemap *m, u64 n);        /* only if it is in memory already. Does not sleep */
+void filemap_dirty(struct filemap *m, u64 n);
+int  filemap_flush(struct filemap *m, bool disk);      /* into the file, and with disk onto the disk */
+int  filemap_write_locked(struct inode *i);
+int  filemap_sync_locked(struct fs *fs);               /* all files of a file system */
+void filemap_read_locked(struct inode *i, void *buf, size_t n, u64 off);          /* what read() gets is what is in memory */
+void filemap_written_locked(struct inode *i, const void *buf, size_t n, u64 off); /* and what write() writes gets there */
+void filemap_grow_locked(struct inode *i, u64 old);    /* what is behind the old end reads as zeros */
+void filemap_hide_locked(struct inode *i, u64 size);   /* before the file becomes shorter: programs lose the pages behind it */
+void filemap_cut_locked(struct inode *i, u64 size);    /* and afterwards */
+
+int  memfile_create(struct file **out);                /* a file without a name, tmpfs.c */
 struct fs *tmpfs_create(const char *name, u32 mode);
 void devfs_init(void);
 int  devfs_add(const char *name, const struct file_ops *ops, void *priv, u32 mode);
@@ -101,6 +129,10 @@ int  devfs_add(const char *name, const struct file_ops *ops, void *priv, u32 mod
 int  pipe_create(struct file **r, struct file **w);
 int  pty_create(struct file **master, struct file **slave);
 int  tty_ctl(struct file *f, int op, u64 arg);
+i64  local_call(int op, u64 a, u64 b, u64 c);   /* SYS_local, see local.c */
+bool local_too_long(const struct file *f, size_t n);
+void local_only_flying(void);                   /* no process has this file any more, but it waits somewhere to be received */
+int  fd_install(struct file *f);                /* -> descriptor of the current process; without a free one the file is given back */
 void tty_console_init(void);                    /* serial console terminal, /dev/console */
 void tty_console_input(char c);
 struct proc;

@@ -25,8 +25,10 @@ u64    pmm_free_bytes(void);
 #define PTE_U   (1ull << 2)
 #define PTE_PWT (1ull << 3)
 #define PTE_PCD (1ull << 4)
+#define PTE_D   (1ull << 6)   /* set by the processor: something was written here */
 #define PTE_PS  (1ull << 7)
 #define PTE_G   (1ull << 8)
+#define PTE_OWN (1ull << 9)   /* ours: in a private mapping of a file, a copy that belongs to the process */
 #define PTE_NX  (1ull << 63)
 #define PTE_ADDR 0x000FFFFFFFFFF000ull
 #define PTE_WC  PTE_PWT   /* PAT slot 1 is reprogrammed to write-combining */
@@ -35,6 +37,8 @@ u64    pmm_free_bytes(void);
 void   vmm_init(struct boot_info *bi);
 bool   vmm_map(phys_t pml4, u64 va, phys_t pa, u64 flags);
 phys_t vmm_unmap(phys_t pml4, u64 va);
+u64    vmm_take(phys_t pml4, u64 va);       /* the same, but gives back the whole entry, with what the processor has noted in it until then */
+bool   vmm_clean(phys_t pml4, u64 va);      /* has something been written there since the last time? The caller tells the other cores */
 u64    vmm_lookup(phys_t pml4, u64 va);     /* raw PTE or 0 */
 void  *vmm_map_mmio(phys_t pa, size_t size, u64 cache_flags);
 void  *vmm_table(phys_t pa, size_t len);        /* a table of the firmware, to read */
@@ -61,12 +65,19 @@ void  heap_get_stats(struct heap_stats *st);
 #define VMA_X 4
 
 struct shm;
+struct filemap;
 struct vma {
     u64 start, end;
-    u32 prot;
-    enum { VMA_ANON, VMA_SHM, VMA_DEVICE } kind;
+    u32 prot, max;      /* max: what it can be changed to */
+    enum { VMA_ANON, VMA_SHM, VMA_DEVICE, VMA_FILE } kind;
     struct shm *shm;
     struct vma *next;
+    /* VMA_FILE: */
+    struct filemap *map;
+    u64 page;           /* the one of the file that start shows */
+    bool shared;
+    struct vmspace *vs;
+    struct vma *mnext;  /* all that show the same file */
 };
 struct vmspace {
     phys_t pml4;
@@ -82,8 +93,14 @@ u64  vm_map_anon(struct vmspace *vs, u64 addr, size_t size, u32 prot);
 u64  vm_map_pages(struct vmspace *vs, const phys_t *pages, size_t count, u32 prot, struct shm *shm);
 u64  vm_map_device(struct vmspace *vs, phys_t pa, size_t size, u64 cache_flags);
 int  vm_unmap(struct vmspace *vs, u64 addr, size_t size);
-bool vm_protect(struct vmspace *vs, u64 addr, size_t size, u32 prot);
-bool vm_fault(struct vmspace *vs, u64 addr, u64 err); /* true when resolved */
+/* m: the file, whose reference goes over to the mapping, or NULL for memory of its own. fixed: at addr, 1 = instead of what is there, 2 = only if
+ * nothing is there; otherwise addr is a wish. Address or -errno */
+i64  vm_map(struct vmspace *vs, u64 addr, int fixed, size_t size, u32 prot, u32 max, struct filemap *m, u64 page, bool shared);
+int  vm_protect(struct vmspace *vs, u64 addr, size_t size, u32 prot);
+int  vm_drop(struct vmspace *vs, u64 addr, size_t size);
+int  vm_sync(struct vmspace *vs, u64 addr, size_t size);
+u64  vm_skip(phys_t pml4, u64 a, u64 end); /* the next address that has a page table */
+bool vm_fault(struct vmspace *vs, u64 addr, u64 err); /* true when resolved. May wait for a disk if the address belongs to a file */
 bool vm_is_private(struct vmspace *vs, u64 addr);
 bool vm_range_ok(struct vmspace *vs, u64 addr, size_t len, u32 prot);
 

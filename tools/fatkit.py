@@ -138,7 +138,7 @@ def stick(*volumes, table=True):
 class Found:
     """What is on a volume. files: path -> bytes, None for a folder. wrong: everything that should not be. clean: it was ejected properly"""
     def __init__(s, img, at=0, look=True):
-        s.i = memoryview(img)[at:]; s.files = {}; s.wrong = []; s.times = {}; s.readonly = set(); s.owner = {}; b = s.i; s.ex = bytes(b[3:11]) == b'EXFAT   '; s.label = ''; s.contig = set()
+        s.i = memoryview(img)[at:]; s.files = {}; s.wrong = []; s.times = {}; s.readonly = set(); s.owner = {}; s.heads = {}; s.twice = []; b = s.i; s.ex = bytes(b[3:11]) == b'EXFAT   '; s.label = ''; s.contig = set()
         if s.ex:
             _, total, fo, fl, ho, s.n, s.root, _, _, fl2, ss, cs, _, _, _ = struct.unpack_from('<QQIIIIIIHHBBBBB', b, 64); s.bits = 32; s.cs = 1 << ss + cs; s.fo = fo << ss; s.data = ho << ss; s.fats = 1; s.fl = fl << ss; s.clean = not fl2 & 2
             if summed(b[:11 << ss], 32, (106, 107, 112)) != struct.unpack_from('<I', b, 11 << ss)[0]: s.bad('the checksum of the boot sectors')
@@ -163,6 +163,8 @@ class Found:
                 if len(out) > s.n: s.bad('%s: its chain goes round in circles' % name); break
                 out.append(c); c = s.fat[c]
                 if c >= s.eoc: break
+        if out and out[0] in s.heads: s.twice.append((s.heads[out[0]], name)); return out # one file with two names: pulled out while it got another one
+        if out: s.heads[out[0]] = name
         for c in out:
             if c in s.owner: s.bad('%s: cluster %x belongs to %s' % (name, c, s.owner[c]))
             s.owner[c] = name

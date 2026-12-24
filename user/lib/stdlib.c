@@ -119,8 +119,8 @@ unsigned arc4random(void) { unsigned r; random_get(&r, 4); return r; }
 
 /* ---- memory, end, environment ---- */
 void *reallocarray(void *p, size_t n, size_t size) { if (size && n > ~0ul / size) { errno = ENOMEM; return NULL; } return realloc(p, n * size); }
-void *aligned_alloc(size_t align, size_t n) { if (align > 16) { errno = ENOMEM; return NULL; } return malloc(n); }
-int posix_memalign(void **p, size_t align, size_t n) { void *r = align > 16 ? NULL : malloc(n); if (!r) return ENOMEM; *p = r; return 0; }
+void *aligned_alloc(size_t align, size_t n) { void *p = malloc_aligned(align, n); if (!p) errno = align & (align - 1) || !align ? EINVAL : ENOMEM; return p; }
+int posix_memalign(void **p, size_t align, size_t n) { if (align < sizeof(void *) || align & (align - 1)) return EINVAL; void *r = malloc_aligned(align, n); if (!r) return ENOMEM; *p = r; return 0; }
 void _Exit(int code) { _exit(code); }
 void abort(void) { raise(SIGABRT); _exit(128 + SIGABRT); }
 void __assert_fail(const char *what, const char *file, int line) { fflush(stdout); fprintf(stderr, "%s:%d: this is not so: %s\n", file, line, what); abort(); }

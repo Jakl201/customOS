@@ -56,6 +56,7 @@ struct thread {
     u64 cpu_ns, last_in, slept_at;
     const char *name;
     u64 uentry, uarg, ustack;
+    u64 fsbase;                 /* where its thread-local variables are */
     struct regs *uregs;         /* while it is stopped */
     bool step;
     bool trusted;               /* for a moment it does something for the system, whoever has called it */

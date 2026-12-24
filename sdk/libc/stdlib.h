@@ -8,7 +8,7 @@ typedef struct { int quot, rem; } div_t;
 typedef struct { long quot, rem; } ldiv_t;
 typedef struct { long long quot, rem; } lldiv_t;
 void *malloc(size_t n), *calloc(size_t n, size_t size), *realloc(void *p, size_t n), *reallocarray(void *p, size_t n, size_t size), *aligned_alloc(size_t align, size_t n);
-int posix_memalign(void **p, size_t align, size_t n); /* up to 16: what malloc does anyway. More: -> ENOMEM */
+int posix_memalign(void **p, size_t align, size_t n);
 void free(void *p);
 __attribute__((noreturn)) void exit(int code);
 __attribute__((noreturn)) void _Exit(int code);

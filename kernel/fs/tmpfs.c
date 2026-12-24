@@ -109,27 +109,38 @@ static ssize_t t_read(struct inode *i, void *buf, size_t n, u64 off) {
     }
     return (ssize_t)n;
 }
+#define T_MAX (1024ull << 20) /* bytes of one file */
+static bool room(struct tnode *t, size_t need) { /* for this many pages in the list */
+    if (need <= t->npages) return true;
+    size_t cap = t->npages ? ALIGN_UP(need, 64) : need;
+    u8 **np = krealloc(t->pages, cap * sizeof *np);
+    if (!np) return false;
+    memset(np + t->npages, 0, (cap - t->npages) * sizeof *np);
+    t->pages = np;
+    t->npages = cap;
+    return true;
+}
+static bool fill(struct tnode *t, size_t pi) {
+    if (t->pages[pi]) return true;
+    phys_t pg = pmm_alloc_zero();
+    if (!pg) return false;
+    t->pages[pi] = phys_to_virt(pg);
+    __atomic_add_fetch(&used, 1, __ATOMIC_RELAXED);
+    return true;
+}
+static phys_t t_page(struct inode *i, u64 n, bool make) {
+    struct tnode *t = i->priv;
+    if (n >= T_MAX / PAGE_SIZE || (make && !room(t, n + 1)) || n >= t->npages || (make && !fill(t, n))) return 0;
+    return t->pages[n] ? virt_to_phys(t->pages[n]) : 0;
+}
 static ssize_t t_write(struct inode *i, const void *buf, size_t n, u64 off) {
     struct tnode *t = i->priv;
-    if (off + n > 256ull << 20) return -EFBIG;
-    size_t need = ALIGN_UP(off + n, PAGE_SIZE) >> 12;
-    if (need > t->npages) {
-        size_t cap = t->npages ? ALIGN_UP(need, 64) : need;
-        u8 **np = krealloc(t->pages, cap * sizeof *np);
-        if (!np) return -ENOSPC;
-        memset(np + t->npages, 0, (cap - t->npages) * sizeof *np);
-        t->pages = np;
-        t->npages = cap;
-    }
+    if (off > T_MAX || n > T_MAX - off) return -EFBIG;
+    if (!room(t, ALIGN_UP(off + n, PAGE_SIZE) >> 12)) return -ENOSPC;
     size_t done = 0;
     while (done < n) {
         size_t po = (off + done) & PAGE_MASK, c = MIN(n - done, PAGE_SIZE - po), pi = (off + done) >> 12;
-        if (!t->pages[pi]) {
-            phys_t pg = pmm_alloc_zero();
-            if (!pg) break;
-            t->pages[pi] = phys_to_virt(pg);
-            __atomic_add_fetch(&used, 1, __ATOMIC_RELAXED);
-        }
+        if (!fill(t, pi)) break;
         memcpy(t->pages[pi] + po, (const u8 *)buf + done, c);
         done += c;
     }
@@ -174,7 +185,7 @@ static int t_statfs(struct fs *fs, struct statfs *o) { /* files may take all mem
 }
 static const struct fs_ops tmpfs_ops = {
     .lookup = t_lookup, .create = t_create, .chown = t_chown, .unlink = t_unlink, .rename = t_rename, .read = t_read,
-    .write = t_write, .truncate = t_truncate, .readdir = t_readdir, .statfs = t_statfs, .evict = t_evict,
+    .write = t_write, .truncate = t_truncate, .readdir = t_readdir, .statfs = t_statfs, .evict = t_evict, .page = t_page,
 };
 
 struct fs *tmpfs_create(const char *name, u32 mode) {
@@ -187,6 +198,22 @@ struct fs *tmpfs_create(const char *name, u32 mode) {
     fs->priv = t;
     fs->root = tinode(fs, add(fs, NULL, "", FT_DIR, &(struct owner){0, 0, mode}));
     return fs;
+}
+
+/* A file that has never had a name: it exists for as long as somebody has it open or mapped. */
+int memfile_create(struct file **out) {
+    static struct fs *hidden;
+    const struct proc *p = self();
+    if (!hidden) hidden = tmpfs_create("memory", 0700);
+    fs_lock(hidden);
+    struct tnode *n = add(hidden, NULL, "", FT_FILE, &(struct owner){p ? p->cred.uid : 0, p ? p->cred.gid : 0, 0600});
+    if (n) n->linked = false;
+    struct inode *i = n ? tinode(hidden, n) : NULL;
+    struct file *f = i ? file_new(FT_FILE, O_RDWR, NULL, i->priv) : NULL;
+    if (f) f->inode = i; else if (i) inode_put(i); else if (n) destroy(n);
+    fs_unlock(hidden);
+    *out = f;
+    return f ? 0 : -ENOMEM;
 }
 
 /* ---- /dev ---- */

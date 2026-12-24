@@ -11,10 +11,11 @@ The library follows standard C and a part of POSIX. The headers are in `/sys/sdk
 | Standard C | `assert ctype errno float inttypes limits locale math setjmp signal stdint stdio stdlib string time` |
 | Files | `dirent fcntl libgen poll unistd sys/ioctl sys/select sys/stat sys/types sys/time` |
 | Processes and threads | `pthread sched spawn sys/wait` |
+| Memory | `sys/mman` |
 | Terminal | `termios` |
-| Network | `sys/socket netinet/in netinet/tcp arpa/inet netdb` |
+| Network and local sockets | `sys/socket sys/un sys/uio netinet/in netinet/tcp arpa/inet netdb` |
 
-`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`.
+`printf`, `strtod` and the mathematics are complete and tested against an exact calculation (`tools/hwmodel/numbers_model.py`). The whole surface is tested by `tools/xcc/posix.c`, memory and local sockets by `tools/xcc/mapping.c`.
 
 These things are different:
 
@@ -23,11 +24,12 @@ These things are different:
 | `fork` | returns `ENOSYS`. Use `posix_spawn`, `system` or `popen`. `execv` starts the program, waits for it and ends with its result. |
 | Signals | `raise` and handlers for it inside one program. `kill` and `^C` end a program; there are no handlers for that, no `SIGCHLD`, no `alarm`. |
 | Links | there are neither symbolic nor hard ones; `link` and `symlink` fail |
-| `mmap` | not in the C library; memory comes from `malloc` |
+| `mmap`, `mprotect` | Memory is never writable and executable at the same time (`EACCES`); write first, then change it with `mprotect`. Shared memory is never executable. An application needs the permission `code` for `PROT_EXEC`. |
 | Shared libraries | do not exist, and so there is no `dlopen`. Programs are linked statically for a fixed address. |
 | Wide characters, `iconv` | missing. Text is UTF-8 everywhere. `setlocale` knows "C" only. |
-| Thread-local variables | missing; `pthread_getspecific` works |
-| IPv6, local sockets | missing |
+| Thread-local variables | with `tools/xevcc.py` only; `xcc` does not know them. `pthread_getspecific` works with both. |
+| Local sockets | `SOCK_STREAM`, `SOCK_SEQPACKET`, and `SOCK_DGRAM` for `socketpair` only. A name is no file: it appears in no folder and is free again when its socket is closed. Only programs of the same user find it. One message holds at most 64 KB and 64 descriptors. |
+| IPv6 | missing |
 | Encryption (TLS) | missing |
 
 These libraries of other projects are ready to use, with their usual headers: **zlib** 1.4, **libpng** 1.6.59, **libjpeg-turbo** 3.2.2 (the interface of libjpeg 6b, no TurboJPEG, no assembly) and **FreeType** 2.15.0 (TrueType, OpenType, Type 1, PCF and BDF; no WOFF2, no HarfBuzz). `-lz -lpng -ljpeg -lfreetype` may be said, but need not.
@@ -96,11 +98,11 @@ What they need, and whether it is there:
 | C library, threads, sockets | yes | yes | yes | present, with the gaps above |
 | C++ with exceptions and its library | yes | some | yes | missing |
 | Rust | no | no | yes | missing |
-| Thread-local variables | yes | yes | yes | missing |
-| Files in memory (`mmap`), changing protection (`mprotect`) | yes | yes | yes | missing |
-| Code generated while running | no | no | for fast scripts | forbidden by the kernel, needs a rule of its own |
+| Thread-local variables | yes | yes | yes | present |
+| Files in memory (`mmap`), changing protection (`mprotect`) | yes | yes | yes | present |
+| Code generated while running | no | no | for fast scripts | present, with the permission `code` |
 | Shared libraries or everything linked in | plugins | plug-ins are programs | large parts | only linked in |
-| Local sockets that pass descriptors | no | no | between its processes | missing |
+| Local sockets that pass descriptors | no | no | between its processes | present |
 | Toolkit | Qt, or none for the command line | GTK, GEGL, Cairo, Pango and about 20 more libraries | GTK on other Unix systems, or a new connection to the window system | missing |
 | Decoders | FFmpeg and others | PNG, JPEG, TIFF and others | brings its own | PNG, JPEG, BMP and WAV |
 | Encryption | for https | no | brings its own | missing; the random numbers it needs are there |
@@ -114,10 +116,10 @@ Even with all of that they would be compiled on another computer: their build ne
 Each step is useful by itself, and each can be tested.
 
 1. **Small libraries in C** – done in version 0.7: zlib, libpng, libjpeg-turbo without assembly, FreeType. Not one line of their sources had to be changed, and their own tests pass.
-2. **Kernel:** files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables (the register `FS` for every thread), local sockets, larger volumes.
+2. **Kernel** – done in version 0.10: files in memory, `mprotect` with the rule that nothing is writable and executable at the same time, thread-local variables, local sockets that pass descriptors. Larger volumes are still to come; they are needed when the first of the large programs is there.
 3. **C++:** `libunwind`, `libc++abi` and `libc++` from LLVM, compiled with `tools/xevcc.py` extended by C++. Exceptions need `.eh_frame`, which the linker script drops today.
 4. **FFmpeg**, which is C and can be configured down to a few decoders. With it a player for real films and music is possible, and after it **VLC** without Qt: its core `libvlc`, plugins linked in, an output module for sound (`/dev/audio`) and one for pictures (a window of `gui.h`). This is the nearest of the three.
 5. **GLib, Cairo, Pango, GTK** with a back end for the window system: the way to **GIMP**. GTK expects one back end per system, a clear but large task.
-6. **TLS, Rust with a target for Xevyron OS**, a policy for generated code: the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
+6. **TLS, Rust with a target for Xevyron OS:** the way to **Firefox**. Projects of this size need a team for years; it has been done on other young systems with smaller browsers first.
 
 What makes these ports hard is not the window system but the hundred libraries below them. For this reason the C library, the package format and the permissions came first.

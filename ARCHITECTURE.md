@@ -102,7 +102,9 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 
 - **Physical pages** are tracked in a bitmap. The **kernel heap** has slabs for powers of two and page runs for larger blocks.
 - **Program memory** is only reserved at first. The page fault handler supplies a zeroed page on first use.
-- **Protection:** no page is both writable and executable, neither in the kernel nor in programs. SMEP and SMAP stop the kernel from running or accidentally touching program memory where the processor supports them.
+- **Files in memory** (`filemap.c`). All programs that have a file in their memory use the same pages, one list for each file. `read` and `write` look into them as well, so both ways always show the same. In `/tmp` they are the pages of the file itself. On a drive the processor marks which ones were changed; these are written every two seconds, with `msync`, and when nobody uses the file any more. A private mapping shows the page of the file until it writes there, then it gets a copy. Private executable mappings always get a copy, so that code cannot change under a program that has made it unwritable.
+- **Reading a page can take long,** so the kernel lets others in meanwhile. Afterwards the page fault handler looks at everything again: the mapping may be gone and the file shorter. Whoever touches a page behind the end of the file is ended.
+- **Protection:** no page is both writable and executable, neither in the kernel nor in programs. What was writable can become executable, but not both at once, and an application that did not ask for the permission `code` cannot do that either. SMEP and SMAP stop the kernel from running or accidentally touching program memory where the processor supports them.
 - **Copies between kernel and programs** all go through `user_memcpy`. The address range is checked first. If memory runs out during the copy, the page fault handler makes the system call fail instead of stopping the kernel.
 
 ## Processes and scheduling
@@ -113,7 +115,8 @@ QEMU forgives much that hardware does not. These parts exist only for real compu
 - **Memory of a program on several cores.** Each core remembers translations of addresses. When a page is taken away, the cores that run the same program are told and answer before the page is used for something else.
 - **Starting the cores.** The ACPI tables list them. Each begins in 16-bit code below 1 MB, a copy of which the kernel puts there. A core that does not answer is left out. The key `S` starts with one core only.
 - Programs enter the kernel with `SYSCALL`. A crash in a program ends that program only.
-- Programs are static ELF files. `spawn` starts a program directly; there is no `fork`, so no copy-on-write is needed.
+- Programs are static ELF files. `spawn` starts a program directly; there is no `fork`.
+- **Thread-local variables:** the register `FS` points to a block of memory of each thread. The library creates it, the kernel changes the register along with the thread.
 
 ## Users and rights
 
@@ -137,6 +140,7 @@ A program with `S_SETUID` does not become its owner when anything is denied to t
 
 - **Ports** are message queues with a name and fixed-size messages. The desktop uses one named `desktop`. Mouse movements that wait in a queue are joined, so a slow program never lags behind the pointer; a press or a release always keeps the place where it happened, and every event the time. Programs can fill a queue only up to three quarters; the rest is kept for input and for the news that a program has ended.
 - **Shared memory** can be opened only by its owner and by processes the owner names.
+- **Local sockets** (`local.c`) connect programs in both directions and carry descriptors: whoever receives one has the same open file. A socket can wait in the queue of another one, or in its own, after all programs have closed it. When a socket is closed that is still on its way somewhere, the kernel looks which ones can be reached from a program and empties the rest.
 - Pipes, pseudo-terminals and futexes complete the set. `poll` waits for any of them.
 
 ## USB
@@ -152,7 +156,7 @@ A program with `S_SETUID` does not become its owner when anything is denied to t
 
 - **The kernel looks, the desktop mounts.** `volumes.c` finds out what is on a stick. Only when somebody who sits at the computer asks for it, the volume appears in `/volumes` and belongs to this user. The desktop does it by itself for everything new, but not while the screen is locked. Until something is written to a volume, nothing on it changes.
 - **`fat.c` reads and writes FAT12, FAT16, FAT32 and exFAT.** They are what sticks and cards come with, and Windows, macOS and Linux read them too. Every value on a stick can be wrong, so every one is checked: chains that go in circles, sizes that cannot be, folders inside themselves.
-- **Pulled out without asking.** What changes is written after a second at the latest, first the contents of files, then the table, then the folders. A mark on the volume tells other systems when there was no time for that. The desktop says which stick was missing something.
+- **Pulled out without asking.** What changes is written after a second at the latest, first the contents of files, then the map of free space (exFAT), then the table, then the folders. The table takes two steps: a cluster that a file has just got says what follows it before anything leads there. So a file never has space of another one or free space, whenever the stick is pulled out. The one thing the formats cannot do is move an entry between two folders in a single step: for a few milliseconds the file has both names. `fat_model.py` runs the driver on the development computer and examines the volume after every single write. A mark on the volume tells other systems when there was no time for that. The desktop says which stick was missing something.
 - **The stick the system was started from** is not shown and cannot be written to.
 
 The devices connected to the model described below misbehave on purpose: they answer slowly or not at all, describe themselves with nonsense, or disappear in the middle of a question.
@@ -307,6 +311,7 @@ The driver for Intel HD Audio looks for the outputs of the codec and plays one s
 - **USB sticks** (`tools/test_usb.py`): all four formats at three kinds of controllers; long series of random changes that are compared with what should be on the stick; names in all languages, full sticks, sticks that are pulled out at every moment, damaged ones. `tools/fatkit.py` makes the sticks and examines them afterwards; it was written separately from the driver.
 - **Network** (`net_*`): downloads with three kinds of adapters, a cable that is pulled out and plugged in, and a router made for the tests that is slow, refuses addresses or falls silent.
 - **Crash tests** kill the virtual machine while it is writing, then check the disk from outside and after restarting.
+- **Memory and local sockets** (`mapping`, `usb_mapping`): one program from two compilers, on NovaFS, in `/tmp` and on four kinds of USB sticks; several threads that change the protection of memory while others read it; a power cut and a stick that is pulled out while files are in memory; sockets that contain each other.
 - **Fuzz tests** make random system calls with hostile arguments and start damaged programs.
 - **Old faults** (`old_faults`, kernel self-test `mouse`) are faults that were fixed once and that other tests would notice only by chance.
 - **Sound tests** record what the sound card plays and take it apart into frequencies.

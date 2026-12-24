@@ -1,5 +1,6 @@
 """Sticks, cards and drives at USB, in virtual machines: FAT12, FAT16, FAT32 and exFAT. What the system leaves on them is examined by fatkit.py."""
-import os, random, re, shutil, time, zlib
+import os, random, re, shutil, subprocess, sys, time, zlib
+from concurrent.futures import ThreadPoolExecutor
 import fatkit, vm
 from testkit import *
 from fatkit import Volume, Found
@@ -37,6 +38,28 @@ def usb_files(t):
         t.eq(k + ': exactly this is on it', f.files, {'Ein langer Name mit Ümläuten und 日本語.txt': b'x' * 5000, 'empty': d, 'neu.txt': 'Grüße\n'.encode(), 'Neuer Ordner': None, o: None, o + '/b': None, o + '/b/deep.bin': d, o + '/Leer': None, o + '/Kopie mit Ä.bin': d})
         now = time.time(); c = time.mktime((*f.times['neu.txt'][0], 0, 0, 0)) - time.timezone; t.ok(k + ': the time of the new file', abs(c - now) < 90, (f.times['neu.txt'], time.gmtime(now)))
         s.plug(v); there(v, 'STICK'); sh('mount STICK'); t.eq(k + ': plugged in again', sh('cat /volumes/STICK/neu.txt'), 'Grüße\n'); v.close(); discard(s.path)
+    all_at_once(*[lambda k=k: one(k) for k in SIZE])
+
+@group()
+def stick_model(t):
+    """Pulled out after every single write: the driver runs on this computer, and the volume is examined at each of these moments."""
+    script = os.path.join(ROOT, 'tools/hwmodel/fat_model.py'); play = lambda a: subprocess.run([sys.executable, script, *map(str, a)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=100)
+    play(('fat12', 0, 5)) # builds the driver
+    runs = [(k, random.randrange(1 << 30), 400, *more) for k, *more in (['exfat'], ['exfat'], ['exfat', 512], ['exfat', 4096, 1500000], ['fat32'], ['fat32'], ['fat16'], ['fat16'], ['fat12'], ['fat12', 4096, 1500000])]
+    with ThreadPoolExecutor(3) as ex:
+        for a, r in zip(runs, ex.map(play, runs)): t.ok('%s: no moment at which files share clusters or have free ones' % ', '.join(map(str, (a[0], *a[3:]))), r.returncode == 0 and re.search(r'\d\d+ writes', r.stdout), (a, r.returncode, r.stdout[-900:] + r.stderr[-500:]))
+
+@group(60)
+def usb_mapping(t):
+    """Files on sticks that programs have in their memory."""
+    import xevcc; from test_developer import with_files; from test_users import login
+    elf = TMP + '/mapping-usb'; xevcc.compile_link(['-w', '-o', elf, 'tools/xcc/mapping.c']); want = bytes((i * 7 + i // 4096 * 13 + 1) & 255 for i in range(3 * 4096))
+    def one(k):
+        s = Stick('m' + k, Volume(k, SIZE[k], {}, 'STICK')); v = machine(t, s, image=with_files('map-' + k, {'mapping': elf})); sh = v.sh; login(v, 'user', 'secret'); s.plug(v); there(v, 'STICK'); sh('cp /home/src/mapping /tmp/m; chmod 755 /tmp/m; mount STICK')
+        out = sh('/tmp/m /volumes/STICK file', 30); t.ok(k + ': all as on the own disk', re.search(r'checks, 0 failed', out), out); out = sh('/tmp/m leave /volumes/STICK/left'); out = sh('eject STICK'); t.ok(k + ': ejected', 'can be pulled out now' in out, out); s.pull(v); time.sleep(.3)
+        f = s.look(); intact(t, k, f); t.ok(k + ': what a program changed in memory is on the stick', f.files == {'left': want}, {n: len(d or b'') for n, d in f.files.items()})
+        s.plug(v); there(v, 'STICK'); sh('mount STICK; /tmp/m leave /volumes/STICK/kept wait &'); time.sleep(4); out = sh('eject STICK'); t.ok(k + ': not ejected while a program has a file of it in memory', 'can be pulled out now' not in out, out)
+        s.pull(v); time.sleep(1); out = sh('ls /volumes; cat /home/src/mapping > /tmp/n; ls -l /tmp/n'); t.ok(k + ': pulled out all the same: the system goes on', 'STICK' not in out and str(os.path.getsize(elf)) in out, out); t.eq(k + ': and what was older than a few seconds is on it', s.look().files.get('kept'), want); v.close(); discard(s.path)
     all_at_once(*[lambda k=k: one(k) for k in SIZE])
 
 @group(100)

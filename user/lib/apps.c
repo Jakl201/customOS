@@ -10,6 +10,7 @@ int sym_index(const char *name);
 static const struct { const char *name, *text; u32 deny; } perms[] = {
     {"network", "Use the network", DENY_NET}, {"files", "Read and change all your files", DENY_FILES}, {"sound", "Play sounds", DENY_SOUND},
     {"programs", "Start other programs", DENY_SPAWN}, {"system", "Change the volume, restart the computer", DENY_SYSTEM},
+    {"code", "Run code that it creates itself", DENY_CODE},
 };
 u32 app_permission(const char *name) { for (int i = 0; i < (int)ARRAY_LEN(perms); i++) if (!strcmp(perms[i].name, name)) return perms[i].deny; return 0; }
 const char *app_permission_text(int i, u32 *deny) { if (i < 0 || i >= (int)ARRAY_LEN(perms)) return NULL; if (deny) *deny = perms[i].deny; return perms[i].text; }
@@ -36,7 +37,7 @@ static bool plain_name(const char *s, bool dots) { /* one part of a path, nothin
 static const char *manifest(const char *text, struct appinfo *a) {
     char exec[64] = "", icon[48] = "", want[96] = "", line[512], minimum[16] = "";
     memset(a, 0, sizeof *a);
-    a->deny = DENY_NET | DENY_FILES | DENY_SOUND | DENY_SPAWN | DENY_SYSTEM;
+    a->deny = DENY_NET | DENY_FILES | DENY_SOUND | DENY_SPAWN | DENY_SYSTEM | DENY_CODE;
     strlcpy(a->group, "Other", sizeof a->group);
     strlcpy(a->version, "1.0", sizeof a->version);
     for (const char *p = text; *p;) {

@@ -3,7 +3,39 @@
 
 int main(int argc, char **argv);
 char **environ;
-NORETURN void xev_main(int argc, char **argv) { environ = argv + argc + 1; exit(main(argc, argv)); }
+
+/* ---- thread-local variables ----
+ * The compiler and the linker expect them right below the thread pointer; the linker script says where their first values are. */
+#ifndef XEV_MODEL
+extern const u8 __tls_start[], __tdata_end[], __tls_end[], __tls_align[];
+static u64 tls_align(void) { return (u64)__tls_align ? (u64)__tls_align : 1; }
+static u64 tls_below(void) { u64 n = (u64)__tls_end - (u64)__tls_start; return n + ((0 - (u64)__tls_start - n) & (tls_align() - 1)); }
+size_t tls_room(void) { return ALIGN_UP(sizeof(struct tcb) + tls_below() + 2 * MAX(tls_align(), 64ul), PAGE_SIZE); }
+struct tcb *tls_tp(void *end) { return (struct tcb *)(((u64)end - sizeof(struct tcb)) & ~(MAX(tls_align(), 64ul) - 1)); }
+void *tls_init(struct tcb *tp) {
+    u8 *to = (u8 *)tp - tls_below();
+    memcpy(to, __tls_start, (u64)__tdata_end - (u64)__tls_start);
+    tp->self = tp;
+    return (void *)((u64)to & ~63ull);
+}
+static void tls_first(void) {
+    static struct tcb plain __attribute__((aligned(64)));
+    struct tcb *tp = &plain;
+    if (tls_below()) {
+        u8 *m = mmap(tls_room());
+        if (!m) _exit(127);
+        tp = tls_tp(m + tls_room());
+    }
+    tls_init(tp);
+    SC(threadptr, tp);
+}
+#else
+static void tls_first(void) {}
+size_t tls_room(void) { return 0; }
+struct tcb *tls_tp(void *end) { return end; }
+void *tls_init(struct tcb *tp) { return tp; }
+#endif
+NORETURN void xev_main(int argc, char **argv) { tls_first(); environ = argv + argc + 1; exit(main(argc, argv)); }
 NORETURN void _exit(int code) { SC(exit, code); for (;;) {} }
 void (*at_exit)(void); /* the standard library has more to do, when it is used */
 NORETURN void exit(int code) { if (at_exit) at_exit(); flush(); _exit(code); }
@@ -18,6 +50,7 @@ void mutex_unlock(struct mutex *m) { if (__atomic_exchange_n(&m->v, 0, __ATOMIC_
 
 #define TSTACK (256 * 1024)
 static void thread_entry(struct thread *t) {
+    SC(threadptr, tls_tp((u8 *)t->stack + TSTACK + tls_room()));
     t->fn(t->arg);
     __atomic_store_n(&t->done, 1, __ATOMIC_RELEASE);
     SC(futex_wake, &t->done, 1000);
@@ -25,16 +58,17 @@ static void thread_entry(struct thread *t) {
 }
 int thread_start(struct thread *t, void (*fn)(void *), void *arg) {
     t->done = 0; t->fn = fn; t->arg = arg;
-    t->stack = mmap(TSTACK);
+    size_t all = TSTACK + tls_room();
+    t->stack = mmap(all);
     if (!t->stack) return -ENOMEM;
-    i64 r = SC(thread_create, thread_entry, t, (u64)t->stack + TSTACK);
-    if (r < 0) munmap(t->stack, TSTACK);
+    i64 r = SC(thread_create, thread_entry, t, tls_init(tls_tp((u8 *)t->stack + all)));
+    if (r < 0) munmap(t->stack, all);
     return (int)r;
 }
 void thread_join(struct thread *t) {
     while (!__atomic_load_n(&t->done, __ATOMIC_ACQUIRE)) SC(futex_wait, &t->done, 0, FOREVER);
     sleep_ms(1); /* the thread still needs its stack for the final system call */
-    munmap(t->stack, TSTACK);
+    munmap(t->stack, TSTACK + tls_room());
 }
 
 int spawn(const char *path, char *const argv[], const int fds[3], u32 flags) {

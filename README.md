@@ -174,7 +174,7 @@ Start with [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Below the desktop
 
-- **Kernel:** preemptive multitasking for programs and threads on all processor cores (up to 64), a separate protected address space per process, memory allocated on first use, 77 system calls, users, file permissions, limits, and a debugging interface.
+- **Kernel:** preemptive multitasking for programs and threads on all processor cores (up to 64), a separate protected address space per process, memory allocated on first use, files in memory, sockets between programs, 82 system calls, users, file permissions, limits, and a debugging interface.
 - **Storage:** NovaFS, a journaling file system that stays consistent after a power cut; SATA and NVMe drives, also behind Intel's VMD; GPT partitions; a live system in memory and an installer.
 - **USB:** xHCI controllers, hubs, keyboards, mice, sticks, drives and card readers, which can be plugged in and out at any time; FAT12, FAT16, FAT32 and exFAT for reading and writing.
 - **Network:** drivers for Intel's gigabit adapters including the I219; Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP, DNS, HTTP client and server.

@@ -24,6 +24,26 @@ static u64 arg(void) {
     default: return rnd(70000);
     }
 }
+static u64 plausible(u32 n, u64 *b, u64 *c) { /* arguments of the calls that take structures: nearly right, so that they get further than the first check */
+    if (n == SYS_map) {
+        struct mapping *m = (void *)area;
+        *m = (struct mapping){.addr = rnd(3) ? 0 : mapped, .size = rnd(4) ? (rnd(20) + 1) * 4096 : arg(), .offset = rnd(3) ? 0 : rnd(4) * 4096, .prot = rnd(8), .flags = rnd(2) ? MAP_PRIVATE : MAP_SHARED, .fd = (i32)rnd(20)};
+        if (rnd(2)) m->flags |= MAP_ANONYMOUS;
+        if (m->addr && rnd(2)) m->flags |= MAP_FIXED;
+        if (m->flags & MAP_FIXED && m->addr + m->size > mapped + mapped_size) m->size = 4096;
+        return (u64)m;
+    }
+    if (n == SYS_vm) { *b = mapped + rnd(4) * 4096; *c = (rnd(5) + 1) * 4096; return rnd(4); }
+    struct localmsg *m = (void *)(area + 512);
+    i32 *fds = (void *)(area + 1024);
+    for (int i = 0; i < 8; i++) fds[i] = (i32)rnd(24);
+    *m = (struct localmsg){area + 4096, rnd(3) ? rnd(3000) : rnd(80000), fds, rnd(9), LOCAL_NOWAIT | rnd(4)}; /* the size may reach behind the area */
+    u64 op = rnd(11);
+    if (op == LOCAL_ACCEPT || op == LOCAL_CONNECT) op = LOCAL_SEND; /* these can wait for ever; the program tools/xcc/mapping.c tests them */
+    *b = op == LOCAL_PAIR || op == LOCAL_NEW ? (u64[]){LOCAL_STREAM, LOCAL_DGRAM, LOCAL_SEQPACKET}[rnd(3)] : rnd(24);
+    *c = op == LOCAL_PAIR || op == LOCAL_PEER ? (u64)area + 2048 : op == LOCAL_SHUTDOWN || op == LOCAL_LISTEN ? rnd(5) : op == LOCAL_BIND ? (u64)"/tmp/fuzz" : (u64)m;
+    return op;
+}
 static int child(u64 seed) { /* one batch; a crash of this process is fine, a crash of the kernel is not */
     s = seed;
     area = mmap(AREA);
@@ -61,7 +81,11 @@ static int child(u64 seed) { /* one batch; a crash of this process is fine, a cr
             if (!st) continue;
             a = (u64)short_thread; c = st + 16384 - 8;
         }
+        if (n == SYS_threadptr && rnd(20)) continue; /* the library does not get far without it */
+        if ((n == SYS_map || n == SYS_vm || n == SYS_local) && rnd(8)) a = plausible(n, &b, &c);
+        else if (n == SYS_vm || n == SYS_local) { if (a <= LOCAL_PEER) continue; }
         i64 res = syscall(n, a, b, c, d, e);
+        if (n == SYS_map && res > 0 && a == (u64)area) { mapped = (u64)res; mapped_size = MIN(((struct mapping *)area)->size, 80ul * 4096); }
         if (n == SYS_mmap && res > 0) { mapped = (u64)res; mapped_size = a; if (a >= 8) *(volatile u64 *)res = 1; }
     }
     if (victim > 0) kill(victim);

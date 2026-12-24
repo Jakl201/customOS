@@ -18,6 +18,9 @@
 #define _SC_NPROCESSORS_ONLN 2
 #define _SC_OPEN_MAX 3
 #define _SC_CLK_TCK 4
+#define _SC_NPROCESSORS_CONF 5
+#define _SC_PHYS_PAGES 6
+#define _SC_PAGE_SIZE _SC_PAGESIZE
 extern char **environ, *optarg;
 extern int optind, opterr, optopt;
 int close(int fd), dup(int fd), dup2(int from, int to), pipe(int fd[2]), isatty(int fd), fsync(int fd), ftruncate(int fd, off_t n), truncate(const char *path, off_t n);
@@ -34,6 +37,7 @@ unsigned sleep(unsigned s);
 int usleep(useconds_t us);
 void sync(void);
 long sysconf(int what);
+int getpagesize(void);
 __attribute__((noreturn)) void _exit(int code);
 int execv(const char *path, char *const argv[]), execvp(const char *name, char *const argv[]), execve(const char *path, char *const argv[], char *const env[]);
 int getopt(int argc, char *const argv[], const char *options);

@@ -6,7 +6,7 @@
 #define XEV_H
 #include <xevyron/abi.h>
 #include <xevyron/string.h>
-#define XEV_VERSION_NUMBER 9                                /* 0.9: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
+#define XEV_VERSION_NUMBER 10                               /* 0.10: 1000 for each whole, 1 for each step behind the point. build.py compares it with XEV_VERSION */
 
 /* ---- raw system calls ---- */
 #ifdef XEV_MODEL /* the program runs on the computer it was compiled on, and the tests play the kernel: tools/hwmodel/program.c */
@@ -109,6 +109,12 @@ bool unhex(const char *s, u8 *out, size_t n);                /* n bytes from 2 *
 int  sha256_file(const char *path, char out[65]);
 static inline void random_get(void *p, size_t n) { SC(random, p, n); }       /* up to 256 bytes */
 
+/* Thread-local variables. Every thread has its own ones right below the address in the register FS, where a struct tcb is. thread_start() and
+ * pthread_create() take care of that; who calls SYS_thread_create directly has to do it, or must not use the library in that thread. */
+struct tcb { struct tcb *self; void *thread; u64 spare[6]; };
+size_t tls_room(void);                                       /* how much of the memory of a thread is needed for them, in whole pages */
+struct tcb *tls_tp(void *end);                               /* where the struct is, if this memory ends here */
+void *tls_init(struct tcb *tp);                              /* fills them in; the memory has to be zero. -> what is below is free */
 struct thread { volatile u32 done; void *stack; void (*fn)(void *); void *arg; };
 int  thread_start(struct thread *t, void (*fn)(void *), void *arg);
 void thread_join(struct thread *t);
@@ -123,6 +129,7 @@ void mutex_unlock(struct mutex *m);
 
 /* ---- memory ---- */
 void *malloc(size_t n);
+void *malloc_aligned(size_t align, size_t n);                /* align: a power of two. free() takes it back */
 void *calloc(size_t n, size_t m);
 void *realloc(void *p, size_t n);
 void  free(void *p);

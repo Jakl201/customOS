@@ -23,6 +23,11 @@ enum syscall_nr {
     SYS_cpuload,                /* u64 *, how many -> the number of cores in use; for each one the nanoseconds it had nothing to do */
     SYS_volume,                 /* VOLUME_* */
     SYS_wifi,                   /* WIFI_GET and so on, argument, how many */
+    SYS_map,                    /* struct mapping * -> the address */
+    SYS_vm,                     /* VM_*, address, size, argument */
+    SYS_memfile,                /* -> a file in memory that has no name and goes away with whoever has it open or mapped */
+    SYS_threadptr,              /* address: what the register FS of this thread points to, for thread-local variables */
+    SYS_local,                  /* LOCAL_*, descriptor, ... */
     SYS_COUNT
 };
 
@@ -47,9 +52,9 @@ enum { FD_FLAGS, FD_SETFLAGS, FD_DUP, FD_TRUNCATE }; /* -> the O_* it has; O_NON
 
 #define PATH_MAX 512
 #define NAME_MAX 247
-#define MAX_FDS 64
+#define MAX_FDS 256
 
-enum { FT_NONE, FT_FILE, FT_DIR, FT_CHAR, FT_PIPE, FT_SOCK, FT_PORT, FT_DISK };
+enum { FT_NONE, FT_FILE, FT_DIR, FT_CHAR, FT_PIPE, FT_SOCK, FT_PORT, FT_DISK, FT_LOCAL };
 
 struct stat {
     u64 ino, size, blocks;
@@ -81,6 +86,7 @@ struct pollfd { i32 fd; i16 events, revents; };
 #define SPAWN_DETACH     2      /* not a child: nobody waits for it */
 #define SPAWN_CRED       4      /* runs as somebody else: uid, gid, caps and home count. Only for uid 0 */
 #define SPAWN_TRACE      8      /* stops before its first instruction and is debugged by the caller */
+#define SPAWN_MORE       16     /* more descriptors than 0, 1 and 2: more and nmore count. Without it the kernel does not read these two */
 struct spawn_opts {
     i32 fds[3]; u32 flags;      /* fds: parent descriptors for 0,1,2; -1 = closed */
     u32 deny;                   /* DENY_*, in addition to what the caller itself is denied */
@@ -89,7 +95,11 @@ struct spawn_opts {
     char *const *envp;          /* the environment, NULL: none */
     const char *confine;        /* with DENY_FILES: the only folder of the user it can still use */
     const char *grant;          /* with DENY_FILES: a single file it can use as well, because the user has opened it with this program */
+    const struct spawn_fd *more;
+    u64 nmore;                  /* up to SPAWN_FDS */
 };
+struct spawn_fd { i32 from, to; }; /* descriptor of the caller, and which one it becomes in the new process: 3 or more */
+#define SPAWN_FDS 32
 #define WAIT_NOHANG 1
 
 
@@ -106,6 +116,7 @@ struct spawn_opts {
 #define DENY_SOUND  4
 #define DENY_SPAWN  8
 #define DENY_SYSTEM 16          /* switching off, keyboard layout, volume */
+#define DENY_CODE   32          /* running code it has made or loaded itself */
 struct cred { u32 uid, gid, caps, deny, ruid, pad; char home[128]; }; /* ruid: who has started a program with S_SETUID */
 
 /* SYS_limit: which, new value or LIMIT_KEEP -> the old one, 0 = no limit. Is passed on; only uid 0 can raise it again */
@@ -141,6 +152,44 @@ struct sysinfo {
     u64 disk_reads, disk_writes, net_rx, net_tx;   /* sectors / bytes */
     char cpu[49], version[31];
 };
+
+/* ---- memory ----
+ * SYS_map: memory of its own (MAP_ANONYMOUS), or a file that appears in memory. With MAP_SHARED all who have mapped the file see the same
+ * memory, and what they change gets into the file; with MAP_PRIVATE changes stay with the process. No page is ever writable and
+ * executable at the same time (-EACCES), and shared ones are never executable. Touching a page behind the end of the file ends the program.
+ * SYS_vm: address and size have to lie in what SYS_map or SYS_mmap have given; both count in whole pages.
+ *   VM_PROTECT: argument = PROT_*. VM_SYNC: what was changed in shared files is on the disk afterwards.
+ *   VM_DROP: the content is not needed any more; memory of its own reads as zeros, a file as it is on the disk */
+#define PROT_NONE  0
+#define PROT_READ  1
+#define PROT_WRITE 2
+#define PROT_EXEC  4
+#define MAP_SHARED    1
+#define MAP_PRIVATE   2
+#define MAP_FIXED     0x10      /* exactly there, instead of what is there now */
+#define MAP_ANONYMOUS 0x20
+#define MAP_FIXED_NOREPLACE 0x100000 /* exactly there, or -EEXIST */
+struct mapping { u64 addr, size, offset; u32 prot, flags; i32 fd; u32 pad; };
+enum { VM_PROTECT, VM_SYNC, VM_DROP };
+
+/* ---- sockets between processes of this computer ----
+ * LOCAL_PAIR: kind, i32 fds[2]; two ends that are connected with each other
+ * LOCAL_NEW: kind -> descriptor. LOCAL_BIND, LOCAL_CONNECT: descriptor, name. LOCAL_LISTEN: descriptor, how many may wait.
+ * LOCAL_ACCEPT: descriptor -> descriptor. LOCAL_SHUTDOWN: descriptor, 1 = no more reading, 2 = no more writing, 3 = both
+ * LOCAL_SEND, LOCAL_RECV: descriptor, struct localmsg * -> bytes. Descriptors travel with the first byte. read() and write() work as well
+ * LOCAL_PEER: descriptor, struct localpeer *; who was at the other end when the connection was made
+ * Names are texts of up to 107 bytes that only exist in memory. Only processes of the same user find them, and an application only those
+ * of programs that are not allowed more than itself. */
+enum { LOCAL_PAIR, LOCAL_NEW, LOCAL_BIND, LOCAL_CONNECT, LOCAL_LISTEN, LOCAL_ACCEPT, LOCAL_SHUTDOWN, LOCAL_SEND, LOCAL_RECV, LOCAL_PEER };
+enum { LOCAL_STREAM = 1, LOCAL_DGRAM = 2, LOCAL_SEQPACKET = 5 }; /* bytes; messages; messages. LOCAL_DGRAM only as a pair */
+#define LOCAL_MAX 65536         /* bytes of one message */
+#define LOCAL_FDS 64            /* descriptors with one message */
+#define LOCAL_NOWAIT 1          /* flags to send and to receive */
+#define LOCAL_PEEK 2            /* it stays where it is; without its descriptors */
+#define LOCAL_CUT 4             /* comes back: the message was longer */
+#define LOCAL_FDS_LOST 8        /* comes back: there was no room for all the descriptors */
+struct localmsg { void *data; u64 size; i32 *fds; u32 nfds, flags; }; /* nfds: how many there is room for, afterwards how many have come */
+struct localpeer { i32 pid; u32 uid, gid; };
 
 /* ---- terminals ---- */
 enum { TTY_GETMODE, TTY_SETMODE, TTY_GETSIZE, TTY_SETSIZE, TTY_SETFG, TTY_ISATTY };

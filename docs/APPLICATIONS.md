@@ -52,6 +52,7 @@ An application may always show windows, read what is part of the system, use its
 | `sound` | playing sounds |
 | `programs` | starting other programs |
 | `system` | volume, keyboard layout, resolution, restart, switching off |
+| `code` | running machine code that the application creates itself, as fast interpreters do |
 
 The file the user has opened with the application (`argv[1]`) is always open to it, and only this file, not its neighbours. `write_file` takes care of that. The choice of files in `ui_filedialog` needs `files`.
 

@@ -1,6 +1,6 @@
 #pragma once
 #include <sys/posix.h>
-typedef struct { int fd[3]; } posix_spawn_file_actions_t; /* for the descriptors 0, 1 and 2; all others are closed in the new process */
+typedef struct { int fd[3], n; struct { int from, to; } more[32]; } posix_spawn_file_actions_t; /* the new process has 0, 1, 2 and what adddup2 names, nothing else */
 typedef int posix_spawnattr_t;
 int posix_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *f, const posix_spawnattr_t *a, char *const argv[], char *const env[]);
 int posix_spawnp(pid_t *pid, const char *name, const posix_spawn_file_actions_t *f, const posix_spawnattr_t *a, char *const argv[], char *const env[]);

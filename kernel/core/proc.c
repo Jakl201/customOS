@@ -132,6 +132,10 @@ int proc_spawn(const char *path, char *const argv[], int argc, int envc, const s
         int fd = o->fds[i];
         if (fd >= 0 && fd < MAX_FDS && parent->fds[fd]) p->fds[i] = file_get(parent->fds[fd]);
     }
+    for (u64 i = 0; parent && o && i < o->nmore; i++) { /* the numbers were checked */
+        struct file *f = parent->fds[o->more[i].from], **to = &p->fds[o->more[i].to];
+        if (f && !*to) *to = file_get(f);
+    }
     p->detached = !parent || (o && (o->flags & SPAWN_DETACH));
     p->parent = p->detached ? NULL : parent;
     p->next = proc_list;
@@ -148,7 +152,7 @@ fail:
 
 int proc_thread_create(u64 entry, u64 arg, u64 stack) {
     struct proc *p = current->proc;
-    if (entry >= USER_TOP || stack >= USER_TOP || p->nthreads >= 64) return -EINVAL;
+    if (entry >= USER_TOP || stack >= USER_TOP || p->nthreads >= 256) return -EINVAL;
     struct thread *t = add_thread(p, entry, arg, (stack & ~15ull) - 8); /* as after a call: compilers rely on that */
     if (!t) return -ENOMEM;
     int tid = t->tid;
@@ -218,16 +222,18 @@ int proc_signal(int pid, int how) {
     return 0;
 }
 /* Memory of another process, page by page, whatever its protection says: a debugger writes breakpoints into program code. */
-static i64 debug_memory(struct proc *p, u64 addr, u64 buf, u64 size, bool write) {
+static i64 debug_memory(int pid, u64 addr, u64 buf, u64 size, bool write) {
     u8 *k = size <= 65536 ? kmalloc(size + 1) : NULL;
     if (!k) return -EINVAL;
     i64 done = 0;
     if (write && copy_from_user(k, (void *)buf, size)) { kfree(k); return -EFAULT; }
+    struct proc *p = proc_find(pid); /* only now: copying may have to wait for a disk, and meanwhile it could have ended */
+    if (!p || p->tracer != current->proc || p->zombie || !p->vm || !p->stopped) { kfree(k); return -ENOENT; }
     while ((u64)done < size) {
         u64 va = addr + (u64)done, n = MIN(size - (u64)done, PAGE_SIZE - (va & PAGE_MASK)), pte;
         if (va < addr || va >= USER_TOP) break;
         if (!(pte = vmm_lookup(p->vm->pml4, va)) && (!vm_fault(p->vm, va, 4) || !(pte = vmm_lookup(p->vm->pml4, va)))) break;
-        if (!vm_is_private(p->vm, va)) break;
+        if (!vm_is_private(p->vm, va) && !(pte & PTE_OWN)) break;
         u8 *m = (u8 *)phys_to_virt(pte & PTE_ADDR) + (va & PAGE_MASK);
         if (write) memcpy(m, k + done, n); else memcpy(k + done, m, n);
         done += (i64)n;
@@ -237,6 +243,8 @@ static i64 debug_memory(struct proc *p, u64 addr, u64 buf, u64 size, bool write)
     return done ? done : -EFAULT;
 }
 i64 debug_call(int op, int pid, u64 addr, u64 buf, u64 size) {
+    struct dbgregs d;
+    if (op == DBG_SETREGS && copy_from_user(&d, (void *)buf, sizeof d)) return -EFAULT; /* first of all, because this may take a while */
     struct proc *p = proc_find(pid), *me = current->proc;
     if (!p || p == me) return -ENOENT;
     if (op == DBG_ATTACH) {
@@ -260,20 +268,18 @@ i64 debug_call(int op, int pid, u64 addr, u64 buf, u64 size) {
     struct thread *t = p->threads;
     while (t && !(t->uregs && (!size || op == DBG_READ || op == DBG_WRITE || (u64)t->tid == size))) t = t->pnext; /* size: which thread */
     switch (op) {
-    case DBG_READ: case DBG_WRITE: return !p->stopped ? -EBUSY : debug_memory(p, addr, buf, size, op == DBG_WRITE);
+    case DBG_READ: case DBG_WRITE: return !p->stopped ? -EBUSY : debug_memory(pid, addr, buf, size, op == DBG_WRITE);
     case DBG_STOP: return proc_signal(pid, KILL_STOP);
     case DBG_DETACH: p->tracer = NULL; p->event.kind = 0; resume(p); return 0;
     case DBG_STEP: if (!p->stopped || !t) return -EBUSY; t->step = true; /* fall through */
     case DBG_CONTINUE: if (!p->stopped) return -EBUSY; p->event.kind = 0; resume(p); return 0;
     case DBG_GETREGS: case DBG_SETREGS: {
-        struct dbgregs d;
         if (!p->stopped || !t) return -EBUSY;
         struct regs *r = t->uregs;
         if (op == DBG_GETREGS) {
             d = (struct dbgregs){r->rax, r->rbx, r->rcx, r->rdx, r->rsi, r->rdi, r->rbp, r->rsp, r->r8, r->r9, r->r10, r->r11, r->r12, r->r13, r->r14, r->r15, r->rip, r->rflags};
             return copy_to_user((void *)buf, &d, sizeof d);
         }
-        if (copy_from_user(&d, (void *)buf, sizeof d)) return -EFAULT;
         if (d.rip >= USER_TOP || d.rsp >= USER_TOP) return -EINVAL; /* sysret does not survive an address that is none */
         r->rax = d.rax; r->rbx = d.rbx; r->rcx = d.rcx; r->rdx = d.rdx; r->rsi = d.rsi; r->rdi = d.rdi; r->rbp = d.rbp; r->rsp = d.rsp;
         r->r8 = d.r8; r->r9 = d.r9; r->r10 = d.r10; r->r11 = d.r11; r->r12 = d.r12; r->r13 = d.r13; r->r14 = d.r14; r->r15 = d.r15;
@@ -336,6 +342,7 @@ void proc_thread_gone(struct thread *t) {
     for (int i = 0; i < MAX_FDS; i++) if (p->fds[i]) { file_put(p->fds[i]); p->fds[i] = NULL; }
     port_proc_exit(p->pid);
     shm_proc_exit(p->pid);
+    vm_unmap(p->vm, USER_BASE, USER_TOP - USER_BASE); /* here, because what was changed in files is written now, and that takes its time */
     for (struct proc *c = proc_list, *n; c; c = n) { /* orphans reap themselves */
         n = c->next;
         if (c->tracer == p) { c->tracer = NULL; kill_locked(c, 137); } /* what it has debugged is full of its breakpoints */

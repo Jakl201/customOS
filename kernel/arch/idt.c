@@ -54,10 +54,15 @@ static void exception(struct regs *r) {
     if (r->vec == 14) {
         u64 addr = read_cr2();
         /* Demand paging: user faults and kernel copies touching lazily allocated user memory. */
-        if (addr < USER_TOP && current && current->proc) {
-            if (vm_fault(current->proc->vm, addr, r->err)) return;
-            /* Out of memory during a copy: the system call fails, the kernel goes on. */
-            if (r->rip >= (u64)user_memcpy && r->rip < (u64)user_memcpy_fail) { r->rip = (u64)user_memcpy_fail; return; }
+        bool copy = r->rip >= (u64)user_memcpy && r->rip < (u64)user_memcpy_fail;
+        if (addr < USER_TOP && current && current->proc && current->proc->vm && (copy || from_user(r))) {
+            if (copy) user_access_end(); /* the frame remembers it. Until then nobody shall have this right: the thread may have to wait for a disk */
+            if (r->rflags & RFLAGS_IF) sti();
+            bool ok = vm_fault(current->proc->vm, addr, r->err);
+            cli();
+            if (ok) return;
+            /* Out of memory during a copy, or the file cannot be read: the system call fails, the kernel goes on. */
+            if (copy) { r->rip = (u64)user_memcpy_fail; return; }
         }
         if (from_user(r)) {
             if (current->proc->tracer) { proc_stop_here(r, DBG_FAULT, 14, addr); return; }

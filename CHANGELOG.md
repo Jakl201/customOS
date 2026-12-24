@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10 (2026-12-24)
+
+What large programs from other systems expect of a kernel. This is the second of the six steps on the way to VLC, GIMP and Firefox. **None of the three runs yet**; [docs/PORTING.md](docs/PORTING.md) says what is missing.
+
+### Added
+
+- **Files in memory:** `mmap`, `munmap`, `mprotect`, `msync`, `madvise`, `memfd_create` and `shm_open`, on NovaFS, in `/tmp` and on USB sticks. Several programs can share a file this way, and what they change is written back by itself.
+- **Local sockets:** `AF_UNIX` with `SOCK_STREAM` and `SOCK_SEQPACKET`, and pairs with `SOCK_DGRAM`. Open files, memory and other sockets can be handed to another program with `sendmsg` (`SCM_RIGHTS`), and `SO_PEERCRED` tells who the other one is.
+- **Thread-local variables** (`_Thread_local`) in programs compiled with `tools/xevcc.py`
+- **A permission `code`** for applications that translate something into machine code and run it. Without it, only the program itself is ever run. Memory is still never writable and executable at the same time, for nobody.
+- `posix_spawn` hands over more than three descriptors, `aligned_alloc` and `posix_memalign` know every power of two, `readv` and `writev`, and `sysconf` tells the real number of cores and the size of the memory
+- For programs: `SYS_map`, `SYS_vm`, `SYS_memfile`, `SYS_threadptr`, `SYS_local`
+
+### Changed
+
+- A program can have 256 files open instead of 64, and up to 256 threads.
+
+### Fixed
+
+- **USB sticks that are pulled out while something is being written.** At a few moments, on sticks with FAT16, FAT32 and exFAT, a file could be left with space that was marked as free. The next file could get the same space, and both were damaged. A file that was being renamed or moved could disappear. Versions 0.9 to 0.9.3 have this fault. Ejecting a stick first was always safe.
+
+Programs made for older versions run unchanged.
+
 ## 0.9.3 (2026-12-24)
 
 ### Added
